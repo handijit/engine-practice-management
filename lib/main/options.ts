@@ -26,8 +26,19 @@ type PracticeProgramOptions = ReturnType<typeof engineProgramOptions> &
 const practiceProgramOptions = (
   program: PracticeProgramDefinition
 ): PracticeProgramOptions => {
+  const own = Object.entries(program.channels);
+  const names = { ...OUTPUT_NAMES, ...program.outputNames };
   const options = engineProgramOptions({
-    channels: PRACTICE_CHANNELS,
+    channels: {
+      ...PRACTICE_CHANNELS,
+      all: [...PRACTICE_CHANNELS.all, ...own.map(([channel]) => channel)],
+      writes: [
+        ...PRACTICE_CHANNELS.writes,
+        ...own.flatMap(([channel, access]) =>
+          access === "write" ? [channel] : []
+        ),
+      ],
+    },
     modules: program.modules,
   });
   return {
@@ -36,7 +47,7 @@ const practiceProgramOptions = (
       ...options.writeChannels,
       PRACTICE_BRIDGE_CHANNELS.attachments,
     ],
-    outputs: () => ({ titleOf: (output: string) => OUTPUT_NAMES[output] }),
+    outputs: () => ({ titleOf: (output: string) => names[output] }),
     encryption: { databaseFile: DATABASE_FILE },
     extension: createAttachmentExtension(),
     jobs: (data) =>

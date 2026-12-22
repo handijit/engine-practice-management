@@ -76,6 +76,10 @@ type PracticeProgramSpec = {
   readonly consentTexts?: readonly ConsentDraft[];
   /** The sector's ready words; default none. */
   readonly lists?: Partial<PracticeLists>;
+  /** The sector's own operations and records' channels: what the page may ask of them. */
+  readonly channels?: Readonly<Record<string, "read" | "write">>;
+  /** The sector's own printouts by their code, as they are called. */
+  readonly outputNames?: Readonly<Record<string, string>>;
 };
 
 /** A program on the engine: the one object its three processes read. */
@@ -104,6 +108,8 @@ const definePracticeProgram = ({
   terms = {},
   consentTexts = clients === "animals" ? ANIMAL_CONSENT_DRAFTS : CONSENT_DRAFTS,
   lists = {},
+  channels = {},
+  outputNames = {},
 }: PracticeProgramSpec): PracticeProgramDefinition => {
   checkProfile(
     { menu, modules },
@@ -125,6 +131,8 @@ const definePracticeProgram = ({
     modules,
     consentTexts,
     lists: { ...NO_LISTS, ...lists },
+    channels,
+    outputNames,
     terms: ENGINE_TERMS.all(terms),
     isModuleOn: (module: string) => modules.includes(module),
     term,

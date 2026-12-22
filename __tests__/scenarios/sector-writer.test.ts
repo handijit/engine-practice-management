@@ -24,8 +24,13 @@ const seen = (lira: number) => {
 
 it("finds a record by its name, and says which one it could not", () => {
   const write = createSectorWriter(openPractice().call);
-  const service = write.service("Muayene", 1_000, 30);
-  expect(write.named("services.service", "Muayene").id).toBe(service.id);
+  const service = write.service("İmplant", 1_000, 30, {
+    stages: ["Cerrahi", "Ölçü"],
+  });
+  expect(write.named("services.service", "İmplant")).toMatchObject({
+    id: service.id,
+    stages: [{ title: "Cerrahi" }, { title: "Ölçü" }],
+  });
   expect(() => write.named("services.service", "Kontrol")).toThrow(
     'services.service: no "Kontrol"'
   );

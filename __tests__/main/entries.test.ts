@@ -29,6 +29,28 @@ it("gives startProgram the page's channels, the guarded writes and the outputs' 
   ]);
 });
 
+it("lets the page ask for the sector's own operations, and names its printouts", () => {
+  const options = practiceProgramOptions(
+    definePracticeProgram({
+      id: "deneme",
+      name: "Deneme",
+      glyph: "program-frame",
+      channels: { "deneme.open": "read", "deneme.save": "write" },
+      outputNames: { "deneme-paper": "Deneme kâğıdı" },
+    })
+  );
+  expect(options.channels).toEqual([
+    ...PRACTICE_CHANNELS.all,
+    "deneme.open",
+    "deneme.save",
+  ]);
+  expect(options.writeChannels).toContain("deneme.save");
+  expect(options.writeChannels).not.toContain("deneme.open");
+  const { titleOf } = options.outputs(undefined as never);
+  expect(titleOf?.("deneme-paper")).toBe("Deneme kâğıdı");
+  expect(titleOf?.("receipt")).toBe(OUTPUT_NAMES["receipt"]);
+});
+
 it("exposes one bridge, window.desktop", () => {
   exposePracticeProgramBridge();
   expect(contextBridge.exposeInMainWorld).toHaveBeenCalledWith(
