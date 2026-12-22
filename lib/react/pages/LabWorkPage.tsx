@@ -30,6 +30,12 @@ const LAB_TONES: Readonly<Record<string, StatusTone>> = {
   returned: "success",
   cancelled: "neutral",
 };
+/** How late a work still away is: the list and its window say it alike. */
+const LateBadge = ({ row }: { readonly row: Row }): ReactElement => (
+  <StatusBadge tone="danger">
+    {`${String(row["late_days"])} gün gecikti`}
+  </StatusBadge>
+);
 type Opened = LabWork & { readonly row: Row; readonly visit: Row | null };
 type Shown = "cancel" | "edit" | "return" | "rework";
 
@@ -118,17 +124,13 @@ const LabWorkDrawer = ({
         {(now) => (
           <>
             <span>
-              <StatusBadge
-                tone={
-                  now.row["is_late"] === true
-                    ? "danger"
-                    : (LAB_TONES[now.status] ?? "neutral")
-                }
-              >
-                {now.row["is_late"] === true
-                  ? `${String(now.row["late_days"])} gün gecikti`
-                  : labelOf(LAB_STATUSES, now.status)}
-              </StatusBadge>
+              {now.row["is_late"] === true ? (
+                <LateBadge row={now.row} />
+              ) : (
+                <StatusBadge tone={LAB_TONES[now.status] ?? "neutral"}>
+                  {labelOf(LAB_STATUSES, now.status)}
+                </StatusBadge>
+              )}
             </span>
             <Facts
               facts={[
@@ -243,9 +245,8 @@ const LabWorkPage = ({
     {
       key: "late",
       label: "Gecikme",
-      isNumeric: true,
       render: (row) =>
-        row["is_late"] === true ? `${String(row["late_days"])} gün` : "–",
+        row["is_late"] === true ? <LateBadge row={row} /> : "–",
     },
     {
       ...money("cost", "Maliyet"),
