@@ -386,7 +386,7 @@ type Host = Awaited<ReturnType<typeof launchReadOnlyHost>>;
 type Gate = {
   readonly routes: readonly { readonly name: string }[];
   readonly folder: string;
-  readonly check: "buttons" | "tour";
+  readonly check: "buttons" | "tour" | "typing";
 };
 
 const gate = async (
@@ -409,10 +409,10 @@ const gate = async (
       targets: targetsOf(
         folder.startsWith("animals") ? "Hayvanlar" : "Danışanlar"
       ),
-      // What a button does depends on neither theme nor size.
-      ...(check === "buttons"
-        ? { viewports: [{ width: 1280, height: 800 }], themes: ["light"] }
-        : {}),
+      // What a button does, and a letter typed, depends on neither theme nor size.
+      ...(check === "tour"
+        ? {}
+        : { viewports: [{ width: 1280, height: 800 }], themes: ["light"] }),
     }),
     { out: join(import.meta.dirname, "../qa-report", folder), checks: [check] }
   );
@@ -442,14 +442,15 @@ for (const [name, routes] of [
   ["files", peopleRoutes({ hasDialogs: true })],
   ["work", workRoutes],
 ] as const)
-  test(`QA gates of people's ${name}`, async () => {
-    test.setTimeout(60 * 60_000);
-    await gate(await openPeople(), {
-      routes,
-      folder: `people-${name}`,
-      check: "tour",
+  for (const check of ["tour", "typing"] as const)
+    test(`QA ${check} of people's ${name}`, async () => {
+      test.setTimeout(60 * 60_000);
+      await gate(await openPeople(), {
+        routes,
+        folder: `people-${name}-${check}`,
+        check,
+      });
     });
-  });
 
 for (let from = 0; from < PEOPLE.length; from += GROUP) {
   const routes = PEOPLE.slice(from, from + GROUP);
@@ -463,7 +464,7 @@ for (let from = 0; from < PEOPLE.length; from += GROUP) {
   });
 }
 
-for (const check of ["tour", "buttons"] as const)
+for (const check of ["tour", "typing", "buttons"] as const)
   test(`QA ${check} of animals' files`, async () => {
     test.setTimeout(30 * 60_000);
     await gate(await openAnimals(), {
