@@ -1,0 +1,630 @@
+import { formatDateTime } from "@handijitcom/app-kit";
+import {
+  ProgramRecordDialog,
+  ReasonDialog,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
+import {
+  RecordPage,
+  Reference,
+  TableCard,
+  useNavigation,
+  WriteButton,
+} from "@handijitcom/app-kit/react";
+import type { RecordAction } from "@handijitcom/app-kit/react";
+import {
+  GOAL_LEVELS,
+  GOAL_STATUSES,
+  PLAN_ITEM_STATUSES,
+  PLAN_STATUSES,
+  QUOTE_DECISIONS,
+} from "@handijitcom/engine-practice-management";
+import {
+  Alert,
+  ConfirmDialog,
+  DataTable,
+  formatMoney,
+  toast,
+  UIVariant,
+} from "@handijitcom/ui";
+import type { ReactElement } from "react";
+import { useState } from "react";
+
+import { choice, day, money, state, text, textOf } from "../columns";
+import type { Column } from "../columns";
+import { BookingDialog } from "../dialogs/booking";
+import { InstalmentPlanDialog } from "../dialogs/instalments";
+import { DecisionDialog, QuoteDialog } from "../dialogs/plan";
+import type { PlanItem } from "../dialogs/plan";
+import {
+  act,
+  labelOf,
+  LIST_LIMIT,
+  RowButton,
+  useEngine,
+  useOpen,
+} from "../kit";
+import type { Page, Row } from "../kit";
+import { ITEM_TONES, PLAN_TONES, QUOTE_TONES } from "../plans";
+import type { Route } from "../routes";
+
+type PlanRow = Row & {
+  readonly title: string;
+  readonly client: string;
+  readonly client_name: string;
+  readonly staff: string | null;
+  readonly staff_name: string | null;
+  readonly plan_status: string;
+  readonly revision: number;
+  readonly total: number;
+  readonly open_total: number;
+};
+type Item = PlanItem & {
+  readonly service: string;
+  readonly item_status: string;
+  readonly stage: string | null;
+  readonly stage_index: number;
+  readonly stages: readonly { readonly title: string }[];
+};
+type Revision = {
+  readonly id: string;
+  readonly revision: number;
+  readonly status: string;
+  readonly reason: string;
+  readonly at: string;
+};
+
+const ITEM_FIELDS = [
+  "service",
+  "phase",
+  "area",
+  "detail",
+  "quantity",
+  "unit_price",
+  "discount",
+  "stages",
+] as const;
+const GOAL_FIELDS = [
+  "text",
+  "level",
+  "parent",
+  "criterion",
+  "goal_status",
+  "progress",
+] as const;
+
+type Dialog =
+  | { readonly kind: "book"; readonly item: Item | undefined }
+  | { readonly kind: "goal"; readonly row: Row | null }
+  | { readonly kind: "item"; readonly row: Item | null }
+  | {
+      readonly kind:
+        "decide" | "edit" | "instalments" | "quote" | "remove" | "revise";
+    };
+
+/** Plan: its items by phase, what the client said, its goals and its quotes. */
+const PlanPage = ({
+  id,
+  tab = "items",
+}: {
+  readonly id: string;
+  readonly tab?: string;
+}): ReactElement => {
+  const { call, lower, print, term } = useEngine();
+  const navigation = useNavigation<Route>();
+  const open = useOpen();
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const load = useLoad(async () => {
+    const [plan, items, goals, { rows: revisions }] = await Promise.all([
+      call<PlanRow>("plans.plan:get", id),
+      call<Page<Item>>("plans.item:list", {
+        filters: { plan: [id] },
+        limit: LIST_LIMIT,
+      }),
+      call<Page<Row>>("plans.goal:list", {
+        filters: { plan: [id] },
+        limit: LIST_LIMIT,
+      }),
+      call<{ rows: readonly Revision[] }>("plans.revisions", { plan: id }),
+    ]);
+    const quotes = await call<Page<Row>>("quotes.quote:list", {
+      filters: { plan: revisions.map((each) => each.id) },
+      limit: LIST_LIMIT,
+    });
+    return {
+      plan,
+      items: items.rows,
+      goals: goals.rows,
+      quotes: quotes.rows,
+      revisions,
+    };
+  }, [id]);
+  const {
+    plan = null,
+    items = [],
+    goals = [],
+    quotes = [],
+    revisions = [],
+  } = load.data ?? {};
+  const status = plan?.plan_status ?? "";
+  const isDraft = status === "draft";
+  const isOld = status === "superseded";
+  const waiting = items.filter(({ item_status }) =>
+    ["planned", "postponed"].includes(item_status)
+  );
+  const agreed = items.filter(({ item_status }) =>
+    ["accepted", "in_progress"].includes(item_status)
+  );
+  const close = (): void => setDialog(null);
+  const changed = (): void => {
+    close();
+    load.reload();
+  };
+  const run = (channel: string, input: object, said?: string): void =>
+    void act(async () => {
+      await call(channel, input);
+      load.reload();
+      if (said !== undefined) toast.success(said);
+    });
+  const client = {
+    id: plan?.client ?? "",
+    name: plan?.client_name ?? "",
+  };
+  const next = isDraft
+    ? items.length === 0
+      ? {
+          label: "Kalem ekle",
+          onClick: () => setDialog({ kind: "item", row: null }),
+        }
+      : {
+          label: "Sun",
+          onClick: () =>
+            run("plans.present", { plan: id }, `${term("plan")} sunuldu.`),
+        }
+    : waiting.length > 0 && !isOld
+      ? {
+          label: "Kararı yaz",
+          onClick: () => setDialog({ kind: "decide" }),
+        }
+      : agreed.length > 0 && !isOld
+        ? {
+            label: "Randevu ver",
+            onClick: () => setDialog({ kind: "book", item: agreed[0] }),
+          }
+        : undefined;
+  const opens = (
+    kind: "decide" | "edit" | "instalments" | "quote" | "remove" | "revise",
+    label: string,
+    more: Partial<RecordAction> = {}
+  ): RecordAction => ({
+    id: kind,
+    label,
+    isWrite: true,
+    onSelect: () => setDialog({ kind }),
+    ...more,
+  });
+  const itemColumns: Column[] = [
+    {
+      key: "service",
+      label: term("service"),
+      isAlwaysVisible: true,
+      render: (row) => (row as Item).service_name,
+    },
+    text("phase", "Faz"),
+    text("area", term("planArea")),
+    {
+      key: "stage",
+      label: "Aşama",
+      render: (row) => {
+        const { stage, stages, item_status } = row as Item;
+        return stages.length === 0
+          ? "–"
+          : item_status === "done"
+            ? `${String(stages.length)}/${String(stages.length)}`
+            : `${stage ?? ""} (${String((row as Item).stage_index + 1)}/${String(stages.length)})`;
+      },
+    },
+    {
+      key: "quantity",
+      label: "Adet",
+      isNumeric: true,
+      render: (row) => String(row["quantity"]),
+    },
+    money("total", "Tutar"),
+    state("item_status", PLAN_ITEM_STATUSES, ITEM_TONES),
+    ...(agreed.length === 0
+      ? []
+      : [
+          {
+            key: "actions",
+            srLabel: "İşlemler",
+            isAlwaysVisible: true,
+            render: (row: Row) => {
+              const { item_status, stage_index, stages } = row as Item;
+              return ["accepted", "in_progress"].includes(item_status) ? (
+                <span className="hd-practice-actions">
+                  {stage_index > 0 && (
+                    <RowButton
+                      label="Aşamayı geri al"
+                      onClick={() =>
+                        run("plans.item.retreat", { item: row.id })
+                      }
+                    />
+                  )}
+                  <RowButton
+                    label={
+                      stage_index + 1 < stages.length
+                        ? "Aşama bitti"
+                        : "Yapıldı"
+                    }
+                    onClick={() => run("plans.item.advance", { item: row.id })}
+                  />
+                </span>
+              ) : item_status === "done" ? (
+                <RowButton
+                  label="Yapılmadı"
+                  onClick={() => run("plans.item.retreat", { item: row.id })}
+                />
+              ) : null;
+            },
+          } as Column,
+        ]),
+  ];
+  const addButton = (label: string, kind: "goal" | "item"): ReactElement => (
+    <WriteButton
+      type="button"
+      variant={UIVariant.SECONDARY}
+      onClick={() => setDialog({ kind, row: null })}
+    >
+      {label}
+    </WriteButton>
+  );
+  return (
+    <>
+      <RecordPage
+        title={plan?.title ?? term("plan")}
+        {...(plan === null
+          ? {}
+          : {
+              status: {
+                label: labelOf(PLAN_STATUSES, status),
+                tone: PLAN_TONES[status] ?? "neutral",
+              },
+              meta: (
+                <>
+                  <Reference
+                    text={client.name}
+                    onOpen={open("client", client.id)}
+                  />
+                  {plan.staff_name !== null && (
+                    <>
+                      {" · "}
+                      <Reference
+                        text={plan.staff_name}
+                        onOpen={open("employee", plan.staff)}
+                      />
+                    </>
+                  )}
+                  {` · ${formatMoney(plan.total)}`}
+                  {plan.revision > 1 && ` · ${String(plan.revision)}. sürüm`}
+                </>
+              ),
+            })}
+        back={{
+          label: term("plan.menu"),
+          onClick: () => navigation.navigate({ view: "plans" }),
+        }}
+        {...(next === undefined
+          ? {}
+          : { nextStep: { ...next, isWrite: true } })}
+        actions={
+          plan === null
+            ? []
+            : [
+                {
+                  id: "print",
+                  label: "Planı yazdır",
+                  onSelect: () => void print({ output: "plan", record: id }),
+                },
+                ...(isOld
+                  ? []
+                  : [
+                      ...(items.some(
+                        ({ item_status }) => item_status === "planned"
+                      )
+                        ? [opens("quote", "Teklif hazırla")]
+                        : []),
+                      ...(agreed.length === 0
+                        ? []
+                        : [opens("instalments", "Ödeme planı yap")]),
+                      opens("edit", "Bilgileri düzenle"),
+                      ...(isDraft
+                        ? [
+                            opens("remove", "Boş planı sil", {
+                              isDanger: true,
+                            }),
+                          ]
+                        : [opens("revise", "Yeni sürüm aç")]),
+                    ]),
+              ]
+        }
+        activeTabId={tab}
+        onTabChange={(to) => navigation.replace({ view: "plan", id, tab: to })}
+        isLoading={load.isLoading && plan === null}
+        error={load.error}
+        onRetry={load.reload}
+        testId="plan"
+        tabs={[
+          {
+            id: "items",
+            label: "Kalemler",
+            count: items.length,
+            frame: "cards",
+            content: (
+              <>
+                {plan !== null && textOf(plan, "decline_reason") !== null && (
+                  <Alert tone="info" title="Vazgeçme nedeni">
+                    {textOf(plan, "decline_reason")}
+                  </Alert>
+                )}
+                <TableCard
+                  title="Kalemler"
+                  toolbar={
+                    isDraft && items.length > 0
+                      ? addButton("Kalem ekle", "item")
+                      : undefined
+                  }
+                >
+                  <DataTable<Row>
+                    label="Kalemler"
+                    rows={[...items]}
+                    getRowKey={(row) => row.id}
+                    emptyMessage="Yapılacak işleri kalem kalem yazın."
+                    columns={itemColumns}
+                    {...(isDraft
+                      ? {
+                          onRowActivate: (row: Row) =>
+                            setDialog({ kind: "item", row: row as Item }),
+                        }
+                      : {})}
+                  />
+                </TableCard>
+              </>
+            ),
+          },
+          {
+            id: "goals",
+            label: term("goal.plural"),
+            count: goals.length,
+            frame: "cards",
+            content: (
+              <TableCard
+                title={term("goal.plural")}
+                toolbar={
+                  isOld ? undefined : addButton(`${term("goal")} ekle`, "goal")
+                }
+              >
+                <DataTable<Row>
+                  label={term("goal.plural")}
+                  rows={[...goals]}
+                  getRowKey={(row) => row.id}
+                  emptyMessage={`Yazılmış ${lower("goal")} yok.`}
+                  columns={[
+                    { ...text("text", term("goal")), isAlwaysVisible: true },
+                    choice("level", "Düzey", GOAL_LEVELS),
+                    text("criterion", "Ölçüt"),
+                    {
+                      key: "progress",
+                      label: "İlerleme",
+                      isNumeric: true,
+                      render: (row) => `%${String(row["progress"])}`,
+                    },
+                    state("goal_status", GOAL_STATUSES, {
+                      open: "info",
+                      achieved: "success",
+                    }),
+                  ]}
+                  {...(isOld
+                    ? {}
+                    : {
+                        onRowActivate: (row: Row) =>
+                          setDialog({ kind: "goal", row }),
+                      })}
+                />
+              </TableCard>
+            ),
+          },
+          {
+            id: "quotes",
+            label: term("quote.plural"),
+            count: quotes.length,
+            content: (
+              <DataTable<Row>
+                label={term("quote.plural")}
+                rows={[...quotes]}
+                getRowKey={(row) => row.id}
+                emptyMessage="Verilmiş teklif yok."
+                onRowActivate={(row) =>
+                  void print({ output: "quote", record: row.id })
+                }
+                columns={[
+                  { ...text("number", "No"), isAlwaysVisible: true },
+                  day("date", "Tarih"),
+                  money("payable", "Tutar"),
+                  state("decision", QUOTE_DECISIONS, QUOTE_TONES),
+                  {
+                    key: "actions",
+                    srLabel: "İşlemler",
+                    isAlwaysVisible: true,
+                    render: (row) =>
+                      row["decision"] === "waiting" ? (
+                        <RowButton
+                          label="Kabul edildi"
+                          onClick={() =>
+                            run(
+                              "quotes.accept",
+                              { quote: row.id },
+                              "Teklif kabul edildi."
+                            )
+                          }
+                        />
+                      ) : null,
+                  },
+                ]}
+              />
+            ),
+          },
+          ...(revisions.length < 2
+            ? []
+            : [
+                {
+                  id: "revisions",
+                  label: "Sürümler",
+                  content: (
+                    <DataTable<Revision>
+                      label="Sürümler"
+                      rows={[...revisions]}
+                      getRowKey={(row) => row.id}
+                      emptyMessage=""
+                      onRowActivate={(row) =>
+                        navigation.navigate({ view: "plan", id: row.id })
+                      }
+                      columns={[
+                        {
+                          key: "revision",
+                          label: "Sürüm",
+                          isAlwaysVisible: true,
+                          render: (row) => `${String(row.revision)}. sürüm`,
+                        },
+                        {
+                          key: "at",
+                          label: "Açıldı",
+                          render: (row) => formatDateTime(row.at),
+                        },
+                        {
+                          key: "reason",
+                          label: "Nedeni",
+                          render: (row) => row.reason || "–",
+                        },
+                        {
+                          key: "status",
+                          label: "Durum",
+                          render: (row) => labelOf(PLAN_STATUSES, row.status),
+                        },
+                      ]}
+                    />
+                  ),
+                },
+              ]),
+        ]}
+      />
+      {plan === null || dialog === null ? null : dialog.kind === "item" ? (
+        <ProgramRecordDialog
+          record="plan_item"
+          title={dialog.row === null ? "Kalem ekle" : dialog.row.service_name}
+          row={dialog.row}
+          fields={ITEM_FIELDS}
+          {...(dialog.row === null ? { initial: { plan: id } } : {})}
+          onClose={close}
+          onSaved={changed}
+        />
+      ) : dialog.kind === "goal" ? (
+        <ProgramRecordDialog
+          record="goal"
+          title={dialog.row === null ? `${term("goal")} ekle` : term("goal")}
+          row={dialog.row}
+          fields={GOAL_FIELDS}
+          {...(dialog.row === null ? { initial: { plan: id } } : {})}
+          onClose={close}
+          onSaved={changed}
+        />
+      ) : dialog.kind === "edit" ? (
+        <ProgramRecordDialog
+          record="plan"
+          title={plan.title}
+          row={plan}
+          fields={["title", "plan_kind", "staff", "valid_to"]}
+          onClose={close}
+          onSaved={changed}
+        />
+      ) : dialog.kind === "decide" ? (
+        <DecisionDialog
+          plan={id}
+          items={waiting}
+          onClose={close}
+          onDone={() => {
+            toast.success("Karar yazıldı.");
+            changed();
+          }}
+        />
+      ) : dialog.kind === "quote" ? (
+        <QuoteDialog
+          plan={{ id, name: plan.title }}
+          onClose={close}
+          onDone={(quote) => {
+            changed();
+            void print({ output: "quote", record: quote.id });
+          }}
+        />
+      ) : dialog.kind === "instalments" ? (
+        <InstalmentPlanDialog
+          client={client}
+          planItems={agreed.map((item) => item.id)}
+          onClose={close}
+          onDone={changed}
+        />
+      ) : dialog.kind === "book" ? (
+        <BookingDialog
+          ask={{
+            client,
+            ...(plan.staff === null ? {} : { staff: plan.staff }),
+            ...(dialog.item === undefined
+              ? {}
+              : {
+                  service: {
+                    id: dialog.item.service,
+                    name: dialog.item.service_name,
+                  },
+                  planItem: dialog.item.id,
+                }),
+          }}
+          onClose={close}
+          onBooked={changed}
+        />
+      ) : dialog.kind === "revise" ? (
+        <ReasonDialog
+          title="Yeni sürüm açılsın mı?"
+          description="Bu sürüm olduğu gibi kalır; yapılan kalemler yeni sürüme geçer, ötekiler orada değiştirilir."
+          submitLabel="Yeni sürüm aç"
+          onClose={close}
+          onSubmit={async (reason) => {
+            const { id: made } = await call<{ id: string }>("plans.revise", {
+              plan: id,
+              reason,
+            });
+            close();
+            navigation.navigate({ view: "plan", id: made });
+          }}
+        />
+      ) : (
+        <ConfirmDialog
+          isOpen
+          variant="destructive"
+          title={`${plan.title} silinsin mi?`}
+          description="Yalnız kalemi ve hedefi olmayan, sunulmamış plan silinir."
+          confirmLabel="Sil"
+          onClose={close}
+          onConfirm={() =>
+            act(async () => {
+              await call("plans.plan:remove", { id, version: plan.version });
+              navigation.navigate({ view: "plans" });
+              toast.success(`${plan.title} silindi.`);
+            })
+          }
+        />
+      )}
+    </>
+  );
+};
+
+export { PlanPage };

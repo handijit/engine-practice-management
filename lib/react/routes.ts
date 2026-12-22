@@ -9,6 +9,7 @@ type ServicesTab = "services" | "packages" | "price-lists";
 type InstitutionsTab = "institutions" | "coverage";
 type FormsTab = "templates" | "measures" | "diagnoses" | "fields";
 type CalendarTab = "calendar" | "places" | "rules" | "waitlist";
+type PlansTab = "presented" | "partial" | "running" | "postponed" | "all";
 type BillingTab =
   | "unpaid"
   | "instalments"
@@ -31,6 +32,8 @@ type Route =
   | { readonly view: "clients"; readonly tab?: ClientsTab }
   | { readonly view: "client"; readonly id: string; readonly tab?: string }
   | { readonly view: "new-client" }
+  | { readonly view: "plans"; readonly tab?: PlansTab }
+  | { readonly view: "plan"; readonly id: string; readonly tab?: string }
   | { readonly view: "owner"; readonly id: string; readonly tab?: string }
   | { readonly view: "institution"; readonly id: string; readonly tab?: string }
   | { readonly view: "procedure"; readonly id: string }
@@ -60,6 +63,7 @@ export type {
   ClientsTab,
   FormsTab,
   InstitutionsTab,
+  PlansTab,
   PrivacyTab,
   Route,
   ServicesTab,

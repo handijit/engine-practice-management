@@ -54,6 +54,10 @@ const ENGINE_TERMS = createTerms({
   plan: "Plan",
   "plan.plural": "Planlar",
   "plan.acc": "planı",
+  // The sidebar's word: "Tedavi planları", "Beslenme planları".
+  "plan.menu": "Planlar",
+  // A plan being carried out: "Tedavide", "Uygulanıyor".
+  "plan.running": "Sürüyor",
   planItem: "Plan kalemi",
   "planItem.plural": "Plan kalemleri",
   "planItem.acc": "plan kalemini",

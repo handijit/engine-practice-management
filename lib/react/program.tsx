@@ -28,6 +28,8 @@ import { EncounterPage } from "./pages/EncounterPage";
 import { FormsPage } from "./pages/FormsPage";
 import { InstitutionsPage } from "./pages/InstitutionsPage";
 import { InvoicePage } from "./pages/InvoicePage";
+import { PlanPage } from "./pages/PlanPage";
+import { PlansPage } from "./pages/PlansPage";
 import { PrivacyPage } from "./pages/PrivacyPage";
 import { ServicesPage } from "./pages/ServicesPage";
 import { StaffPage } from "./pages/StaffPage";
@@ -107,6 +109,18 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
       case "client":
         return (
           <ClientPage
+            key={route.id}
+            id={route.id}
+            {...(route.tab === undefined ? {} : { tab: route.tab })}
+          />
+        );
+      case "plans":
+        return (
+          <PlansPage {...(route.tab === undefined ? {} : { tab: route.tab })} />
+        );
+      case "plan":
+        return (
+          <PlanPage
             key={route.id}
             id={route.id}
             {...(route.tab === undefined ? {} : { tab: route.tab })}

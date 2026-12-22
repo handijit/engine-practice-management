@@ -40,6 +40,8 @@ import { balanceOf } from "../account";
 import type { Custom } from "../dialogs/client";
 import { act, labelOf, useEngine, useOpen } from "../kit";
 import type { AccountNow, ClientRow, Row } from "../kit";
+import { whenText } from "../visit";
+import type { VisitLine } from "../visit";
 
 type RelationRow = Row & {
   readonly name: string;
@@ -75,6 +77,15 @@ type Opened = {
   readonly custom: Custom;
   readonly consentMissing: readonly string[];
   readonly hasNoticeText: boolean;
+  readonly openEncounters?: readonly { readonly id: string }[];
+  readonly nextControlOn?: string | null;
+  readonly appointments?: readonly VisitLine[];
+  readonly noShows?: number;
+  readonly followups?: readonly {
+    readonly id: string;
+    readonly kindLabel: string;
+    readonly detail: string;
+  }[];
 };
 type TimelineRow = {
   readonly kind: string;
@@ -268,6 +279,20 @@ const SummaryTab = ({
               />
             )
           )}
+          {value(
+            "Sıradaki randevu",
+            opened.appointments?.[0] === undefined
+              ? null
+              : `${whenText(opened.appointments[0].startsAt)} · ${opened.appointments[0].serviceName}`
+          )}
+          {value(
+            "Sonraki kontrol",
+            opened.nextControlOn == null
+              ? null
+              : formatDay(opened.nextControlOn)
+          )}
+          {(opened.noShows ?? 0) > 0 &&
+            value("Gelmediği randevu", String(opened.noShows))}
           {value("Nereden geldi", client.source_channel)}
           {value(
             "Son geliş",

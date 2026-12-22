@@ -1,5 +1,5 @@
-import { formatDay } from "@handijitcom/app-kit";
-import { MessageDialog } from "@handijitcom/app-kit/program-react";
+import { formatDay, todayIso } from "@handijitcom/app-kit";
+import { MessageDialog, useLoad } from "@handijitcom/app-kit/program-react";
 import type { MessageAsk } from "@handijitcom/app-kit/program-react";
 import { MESSAGE_TEXTS } from "@handijitcom/engine-practice-management";
 import type { ReactElement } from "react";
@@ -60,5 +60,43 @@ const visitAsks = (
   }));
 };
 
+/** "Mesaj yaz" of a file: about its next appointment, or its control when it has none. */
+const FileMessage = ({
+  client,
+  appointment,
+  onClose,
+}: {
+  readonly client: string;
+  readonly appointment?:
+    | {
+        readonly id: string;
+        readonly startsAt: string;
+        readonly staffName?: string | null;
+      }
+    | undefined;
+  readonly onClose: () => void;
+}): ReactElement | null => {
+  const { call } = useEngine();
+  const recipient = useLoad(
+    () => call<Recipient>("messaging.recipient", { client }),
+    [client]
+  ).data;
+  return recipient === null ? null : (
+    <Message
+      to={{
+        ...recipient,
+        asks: [
+          ...(appointment === undefined ? [] : visitAsks(appointment)),
+          { kind: "followup", values: { tarih: formatDay(todayIso()) } },
+        ],
+        ...(appointment === undefined
+          ? {}
+          : { remind: { appointment: appointment.id, client } }),
+      }}
+      onClose={onClose}
+    />
+  );
+};
+
 export type { MessageTo, Recipient };
-export { Message, visitAsks };
+export { FileMessage, Message, visitAsks };

@@ -49,12 +49,12 @@ export const sampleOf =
     const visit = service("Muayene", 1_500, {
       checklist: [{ title: "Kimlik fotokopisi" }],
     });
-    service("Kontrol", 750);
-    service("Küçük girişim", 4_000, {
+    const control = service("Kontrol", 750);
+    const procedure = service("Küçük girişim", 4_000, {
       duration: 60,
       consent_risks: "Örnek metin: bu bölümü hekim yazar.",
     });
-    add("services.package", {
+    const pack = add("services.package", {
       name: "10 seanslık paket",
       service: visit.id,
       sessions: 10,
@@ -251,5 +251,117 @@ export const sampleOf =
       template: template.id,
       owner: entity,
       target: entity,
+    });
+
+    // The calendar: today's visits, a few of the days around it, and who waits for an hour.
+    const room = add("calendar.resource", { name: "Oda 1" });
+    add("calendar.resource", { name: "Oda 2" });
+    const second = files[1] as Row;
+    const third = files[2] as Row;
+    const book = (
+      client: Row,
+      day: number,
+      time: string,
+      staff: Row,
+      more: Values = {}
+    ): string =>
+      call<{ id: string }>("calendar.book", {
+        client: client.id,
+        service: visit.id,
+        staff: staff.id,
+        startsAt: `${daysFrom(today, day)}T${time}`,
+        // The sample stands on any day, a Sunday too.
+        override: "Örnek veri",
+        ...more,
+      }).id;
+    call("calendar.confirm", {
+      appointment: book(first, 0, "10:00", elif, { resources: [room.id] }),
+    });
+    book(second, 0, "11:00", murat);
+    book(third, 0, "14:30", elif, { service: control.id });
+    book(second, 1, "09:30", murat);
+    book(third, 1, "15:00", elif);
+    book(first, 3, "10:30", elif, { service: procedure.id });
+    add("calendar.waitlist", { client: second.id, service: control.id });
+
+    // Two weeks ago: seen, written, and paid in part.
+    const seen = (client: Row, days: number, notes: Values): string => {
+      const { ids } = call<{ ids: string[] }>("encounters.open", {
+        client: client.id,
+        staff: elif.id,
+        kind: "Kontrol",
+        // Today's began just now: eight o'clock may still be to come.
+        ...(days === 0
+          ? {}
+          : { startedAt: `${daysFrom(today, days)}T08:00:00.000Z` }),
+      });
+      const encounter = ids[0] as string;
+      call("encounters.save", { encounter, version: 1, ...notes });
+      return encounter;
+    };
+    const past = seen(first, -14, {
+      complaint: "Boğaz ağrısı ve ateş.",
+      findings: "Boğaz kızarık, ateş 38,2.",
+      summary: "Bol sıvı alın, on gün sonra kontrole gelin.",
+      diagnoses: [
+        {
+          system: "icd10",
+          code: "J06.9",
+          text: "Üst solunum yolu enfeksiyonu",
+          rank: "primary",
+          chronicGroup: "",
+        },
+      ],
+      medications: [
+        {
+          name: "Örnek ilaç 500 mg",
+          dose: "1 tablet",
+          usage: "Günde 2 kez, tok",
+          duration: "7 gün",
+          weight: null,
+        },
+      ],
+    });
+    call("encounters.close", {
+      encounter: past,
+      services: [{ service: control.id }],
+      nextControlOn: daysFrom(today, 3),
+    });
+    const debt = call<{
+      account: string;
+      charges: { charge: string; amount: number }[];
+    } | null>("billing.encounter.debt", { encounter: past });
+    if (debt !== null)
+      call("billing.collect", {
+        account: debt.account,
+        amount: kurus(100),
+        method: "cash",
+        charges: [{ charge: debt.charges[0]?.charge, amount: kurus(100) }],
+      });
+    seen(second, 0, {
+      ...(isAnimals ? {} : { complaint: "Yeni başvuru." }),
+    });
+
+    // A package sold, a plan that waits for an answer, and the till's day.
+    call("plans.package.sell", { client: second.id, package: pack.id });
+    const plan = add("plans.plan", {
+      client: first.id,
+      title: "Tedavi planı",
+      plan_kind: "treatment",
+    });
+    for (const item of [procedure, control])
+      add("plans.item", { plan: plan.id, service: item.id, quantity: 1 });
+    call("plans.present", { plan: plan.id });
+    call("billing.deposit.take", {
+      client: second.id,
+      amount: kurus(1_000),
+      method: "card",
+    });
+    const kind = add("billing.expense-kind", { name: "Kırtasiye" });
+    call("treasury.expense", {
+      amount: kurus(50),
+      method: "cash",
+      kind: kind.id,
+      description: "Dosya kâğıdı",
     });
   };

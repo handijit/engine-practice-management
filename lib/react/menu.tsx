@@ -7,6 +7,7 @@ import {
   CashCoin,
   Gear,
   House,
+  ListCheck,
   People,
   PersonBadge,
   ShieldLock,
@@ -55,6 +56,12 @@ const menuOf = (
         "encounter",
       ],
       icon: <People />,
+    },
+    plans: {
+      label: program.term("plan.menu"),
+      route: { view: "plans" },
+      matches: ["plan"],
+      icon: <ListCheck />,
     },
     billing: {
       label: "Tahsilat ve kasa",

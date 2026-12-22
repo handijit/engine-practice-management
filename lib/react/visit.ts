@@ -58,7 +58,7 @@ type Visit = {
   }[];
 };
 
-const TONES: Readonly<Record<VisitStatus, StatusTone>> = {
+const VISIT_TONES: Readonly<Record<VisitStatus, StatusTone>> = {
   planned: "warning",
   confirmed: "info",
   arrived: "info",
@@ -68,11 +68,11 @@ const TONES: Readonly<Record<VisitStatus, StatusTone>> = {
 };
 const visitBadge = (status: VisitStatus): Badge => ({
   label: labelOf(APPOINTMENT_STATUSES, status),
-  tone: TONES[status],
+  tone: VISIT_TONES[status],
 });
 /** The box in the calendar; a confirmed hour stands in the program's own colour. */
 const eventTone = (status: VisitStatus): CalendarEvent["tone"] =>
-  status === "confirmed" ? "primary" : TONES[status];
+  status === "confirmed" ? "primary" : VISIT_TONES[status];
 
 /** An hour that can still be given to another time. */
 const isWaiting = (status: VisitStatus): boolean =>
@@ -99,6 +99,7 @@ export {
   minutesBetween,
   spanText,
   timeOf,
+  VISIT_TONES,
   visitBadge,
   whenText,
 };

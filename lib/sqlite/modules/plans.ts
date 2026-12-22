@@ -167,7 +167,8 @@ const itemRecord = (
       t.stage_chain_json AS stage_chain_json, t.stage_index AS stage_index,
       t.quantity * t.unit_price - t.discount AS total,
       t.status AS item_status, t.reason AS reason, t.remind_on AS remind_on,
-      t.sort_order AS sort_order${namesOf({ service: "t.service_id" })}`,
+      t.sort_order AS sort_order, l.title AS plan_name,
+      l.client_id AS client${namesOf({ service: "t.service_id", client: "l.client_id" })}`,
     read: (row) => ({
       stages: stagesOf(row).map((title) => ({ title })),
       stage: stagesOf(row)[row["stage_index"] as number] ?? null,

@@ -11,6 +11,7 @@ const MENU_ITEMS = Object.freeze([
   "today",
   "calendar",
   "clients",
+  "plans",
   "billing",
   "services",
   "staff",

@@ -87,6 +87,10 @@ const quotesModule = (
         };
       },
       filters: {
+        plan: (row, value) =>
+          (value as readonly string[]).includes(
+            (row as unknown as Record<string, string>)["plan"] as string
+          ),
         decision: (row, value) =>
           (value as readonly string[]).includes(
             (row as unknown as Record<string, string>)["decision"] as string

@@ -295,7 +295,7 @@ const BillingPage = ({
               refColumn("client", term("client"), "client"),
               { ...text("what", "Ne için"), isAlwaysVisible: true },
               refColumn("institution", term("institution"), "institution"),
-              money("client_share", "Ödeyecek"),
+              money("total", "Tutar"),
               money("open", "Kalan"),
               text("external_no", "Belge no"),
             ],

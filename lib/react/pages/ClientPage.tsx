@@ -1,4 +1,4 @@
-import { formatDay } from "@handijitcom/app-kit";
+import { formatDay, todayIso } from "@handijitcom/app-kit";
 import {
   ProgramRecordDialog,
   useLoad,
@@ -9,20 +9,26 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { AccountTab } from "../account";
+import { BookingDialog } from "../dialogs/booking";
 import { CustomFieldsDialog, MergeDialog } from "../dialogs/client";
 import { DisposalDialog } from "../dialogs/disposal";
 import { MeasurementDialog } from "../dialogs/measurement";
+import { FileMessage } from "../dialogs/message";
+import { OpenEncounterDialog } from "../dialogs/open-encounter";
 import { StartFormDialog } from "../dialogs/start-form";
 import { act, statusBadge, useEngine } from "../kit";
 import type { Named } from "../kit";
 import { subjectOf } from "../menu";
 import type { Route } from "../routes";
 import { useSlots } from "../slots";
+import { useOpenEncounter } from "../visit-drawer";
 import { ConsentsTab } from "./client-consents";
 import { DocumentsTab } from "./client-documents";
 import { FormsTab } from "./client-forms";
+import { PlansTab } from "./client-plans";
 import { SummaryTab } from "./client-summary";
 import type { Opened } from "./client-summary";
+import { VisitsTab } from "./client-visits";
 
 const CARD_FIELDS = [
   "name",
@@ -53,6 +59,7 @@ const ANIMAL_FIELDS = [
 ] as const;
 
 type Dialog =
+  | "book"
   | "contact"
   | "custom"
   | "dispose"
@@ -60,6 +67,8 @@ type Dialog =
   | "fill"
   | "measure"
   | "merge"
+  | "message"
+  | "open"
   | "remove";
 
 /** Dosya: who it is and what must be known on top, then everything kept about them. */
@@ -73,6 +82,7 @@ const ClientPage = ({
   const { call, excel, print, profile, term } = useEngine();
   const navigation = useNavigation<Route>();
   const slots = useSlots();
+  const openEncounter = useOpenEncounter();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   // What the tabs read again after an act.
   const [round, setRound] = useState(0);
@@ -94,10 +104,36 @@ const ClientPage = ({
     navigation.replace({ view: "client", id, tab: next });
   const card = { output: "client-card", record: id };
   const missing = opened?.consentMissing.length ?? 0;
-  const fill = {
-    label: "Form doldur",
-    isWrite: true,
-    onClick: () => setDialog("fill"),
+  const current = opened?.openEncounters?.[0]?.id;
+  /** Whoever is here is written about; whoever is not is given an hour. */
+  const usual =
+    current !== undefined
+      ? {
+          label: `${term("encounter")} sürüyor`,
+          onClick: () =>
+            navigation.navigate({ view: "encounter", id: current }),
+        }
+      : opened?.appointments?.[0]?.startsAt.slice(0, 10) === todayIso()
+        ? {
+            label: `${term("encounter")} aç`,
+            isWrite: true,
+            onClick: () => see(),
+          }
+        : {
+            label: "Randevu ver",
+            isWrite: true,
+            onClick: () => setDialog("book"),
+          };
+  /** With whom: today's appointment says; else the file's own, or it is asked for. */
+  const see = (): void => {
+    const [visit] = opened?.appointments ?? [];
+    if (visit !== undefined && visit.startsAt.slice(0, 10) === todayIso())
+      void act(() => openEncounter({ appointment: visit.id }));
+    else if (client?.primary_staff == null) setDialog("open");
+    else
+      void act(() =>
+        openEncounter({ client: id, staff: client.primary_staff })
+      );
   };
   const opens = (kind: Dialog, label: string) => ({
     id: kind,
@@ -151,7 +187,7 @@ const ClientPage = ({
                         label: "Rızayı tamamla",
                         onClick: () => show("consents"),
                       }
-                    : fill,
+                    : usual,
             })}
         actions={[
           {
@@ -161,7 +197,15 @@ const ClientPage = ({
           },
           opens("edit", "Bilgileri düzenle"),
           ...(isAnimal ? [] : [opens("contact", "İletişimi düzenle")]),
-          { ...opens("fill", fill.label) },
+          opens("book", "Randevu ver"),
+          {
+            id: "see",
+            label: `${term("encounter")} aç`,
+            isWrite: true,
+            onSelect: see,
+          },
+          { ...opens("message", "Mesaj yaz"), isWrite: false },
+          opens("fill", "Form doldur"),
           opens("measure", "Ölçüm gir"),
           {
             id: "excel",
@@ -194,6 +238,29 @@ const ClientPage = ({
                 />
               ),
           },
+          {
+            id: "encounters",
+            label: term("encounter.plural"),
+            frame: "cards",
+            content: (
+              <VisitsTab
+                key={round}
+                client={id}
+                onBook={() => setDialog("book")}
+                onChanged={changed}
+              />
+            ),
+          },
+          ...(profile.isModuleOn("plans")
+            ? [
+                {
+                  id: "plans",
+                  label: term("plan.plural"),
+                  frame: "cards" as const,
+                  content: <PlansTab client={named} onChanged={changed} />,
+                },
+              ]
+            : []),
           ...(slots.clientTabs ?? []).map(({ render, ...slot }) => ({
             ...slot,
             frame: "cards" as const,
@@ -265,6 +332,20 @@ const ClientPage = ({
           custom={opened.custom}
           onClose={close}
           onSaved={changed}
+        />
+      ) : dialog === "book" ? (
+        <BookingDialog
+          ask={{ client: named, staff: client.primary_staff }}
+          onClose={close}
+          onBooked={changed}
+        />
+      ) : dialog === "open" ? (
+        <OpenEncounterDialog client={named} onClose={close} />
+      ) : dialog === "message" ? (
+        <FileMessage
+          client={id}
+          appointment={opened.appointments?.[0]}
+          onClose={close}
         />
       ) : dialog === "fill" ? (
         <StartFormDialog client={named} onClose={close} />

@@ -11,11 +11,21 @@
 @import "@handijitcom/domain-custom-field/styles.css";
 @import "@handijitcom/domain-dynamic-form/styles.css";
 
+/* A quarter of an hour has a line to write its name in. */
+:root {
+  --ui-calendar-hour-height: 6rem;
+}
+
 /* Buttons side by side: a row's own actions, a form's foot. */
 .hd-practice-actions {
   display: inline-flex;
   flex-wrap: wrap;
   gap: var(--hd-space-2);
+}
+
+/* A row stays one line high. */
+td .hd-practice-actions {
+  flex-wrap: nowrap;
 }
 
 .hd-practice-actions--end {

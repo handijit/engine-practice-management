@@ -1,0 +1,213 @@
+import { formatDay } from "@handijitcom/app-kit";
+import { ReasonDialog, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  PatternState,
+  TableCard,
+  useNavigation,
+  WriteButton,
+} from "@handijitcom/app-kit/react";
+import { DataTable, StatusBadge, toast, UIVariant } from "@handijitcom/ui";
+import type { StatusTone } from "@handijitcom/ui";
+import type { ReactElement } from "react";
+import { useState } from "react";
+
+import { useRefColumn } from "../columns";
+import { GrantDialog, PackageSaleDialog } from "../dialogs/package-sale";
+import { NewPlanDialog } from "../dialogs/plan";
+import { LIST_LIMIT, RowButton, useEngine } from "../kit";
+import type { Named, Page, Row } from "../kit";
+import type { Route } from "../routes";
+import { planColumns } from "./PlansPage";
+
+/** A right as `plans.entitlement.balance` answers it. */
+type Right = {
+  readonly id: string;
+  readonly serviceName: string;
+  readonly source: string;
+  readonly saleId: string | null;
+  readonly note: string;
+  readonly startsOn: string;
+  readonly expiresOn: string | null;
+  readonly granted: number;
+  readonly used: number;
+  readonly remaining: number;
+  readonly state: string;
+};
+const SOURCES: Readonly<Record<string, string>> = {
+  package: "Paket",
+  report: "Rapor",
+  approval: "Kurum onayı",
+};
+const RIGHT_STATES: Readonly<
+  Record<string, { readonly label: string; readonly tone: StatusTone }>
+> = {
+  active: { label: "Sürüyor", tone: "info" },
+  pending: { label: "Başlamadı", tone: "neutral" },
+  used_up: { label: "Bitti", tone: "neutral" },
+  closed: { label: "Kapatıldı", tone: "neutral" },
+  expired: { label: "Süresi geçti", tone: "danger" },
+  cancelled: { label: "İptal", tone: "neutral" },
+};
+
+/** Planlar: what is going to be done, and the sessions bought or given before. */
+const PlansTab = ({
+  client,
+  onChanged,
+}: {
+  readonly client: Named;
+  readonly onChanged: () => void;
+}): ReactElement => {
+  const { call, lower, term } = useEngine();
+  const navigation = useNavigation<Route>();
+  const refColumn = useRefColumn();
+  const [dialog, setDialog] = useState<
+    "grant" | "plan" | "sell" | { readonly sale: string } | null
+  >(null);
+  const load = useLoad(async () => {
+    const [plans, balance] = await Promise.all([
+      call<Page<Row>>("plans.plan:list", {
+        filters: { client: [client.id] },
+        limit: LIST_LIMIT,
+      }),
+      call<{ rights: readonly Right[] }>("plans.entitlement.balance", {
+        client: client.id,
+      }),
+    ]);
+    return { plans: plans.rows, rights: balance.rights };
+  }, [client.id]);
+  const { plans = [], rights = [] } = load.data ?? {};
+  const open = (id: string): void => navigation.navigate({ view: "plan", id });
+  const close = (): void => setDialog(null);
+  const done = (said: string) => (): void => {
+    toast.success(said);
+    close();
+    load.reload();
+    onChanged();
+  };
+  const button = (label: string, next: "grant" | "plan" | "sell") => (
+    <WriteButton
+      type="button"
+      variant={UIVariant.SECONDARY}
+      onClick={() => setDialog(next)}
+    >
+      {label}
+    </WriteButton>
+  );
+  return (
+    <PatternState
+      isLoading={load.data === null}
+      error={load.error}
+      onRetry={load.reload}
+      skeletonRows={4}
+    >
+      <TableCard
+        title={term("plan.plural")}
+        toolbar={button(`Yeni ${lower("plan")}`, "plan")}
+      >
+        <DataTable<Row>
+          label={term("plan.plural")}
+          rows={[...plans]}
+          getRowKey={(row) => row.id}
+          emptyMessage={`Henüz ${lower("plan")} yok.`}
+          onRowActivate={(row) => open(row.id)}
+          columns={[
+            ...planColumns([refColumn("staff", term("staff"), "employee")]),
+          ]}
+        />
+      </TableCard>
+      <TableCard
+        title={term("entitlement.plural")}
+        toolbar={
+          <span className="hd-practice-actions">
+            {button("Hak yükle", "grant")}
+            {button(`${term("package")} sat`, "sell")}
+          </span>
+        }
+      >
+        <DataTable<Right>
+          label={term("entitlement.plural")}
+          rows={[...rights]}
+          getRowKey={(row) => row.id}
+          emptyMessage="Satılmış paket ya da yüklenmiş hak yok."
+          columns={[
+            {
+              key: "service",
+              label: term("service"),
+              isAlwaysVisible: true,
+              render: (row) => row.serviceName,
+            },
+            {
+              key: "source",
+              label: "Neye göre",
+              render: (row) =>
+                [SOURCES[row.source], row.note].filter(Boolean).join(" · "),
+            },
+            {
+              key: "remaining",
+              label: "Kalan",
+              isNumeric: true,
+              isAlwaysVisible: true,
+              render: (row) =>
+                `${String(row.remaining)} / ${String(row.granted)}`,
+            },
+            {
+              key: "until",
+              label: "Bitiş",
+              render: (row) =>
+                row.expiresOn === null ? "Süresiz" : formatDay(row.expiresOn),
+            },
+            {
+              key: "state",
+              label: "Durum",
+              render: ({ state }) => (
+                <StatusBadge tone={RIGHT_STATES[state]?.tone ?? "neutral"}>
+                  {RIGHT_STATES[state]?.label ?? ""}
+                </StatusBadge>
+              ),
+            },
+            {
+              key: "actions",
+              srLabel: "İşlemler",
+              isAlwaysVisible: true,
+              render: ({ saleId, state }) =>
+                saleId !== null && ["active", "pending"].includes(state) ? (
+                  <RowButton
+                    label="Paketi iptal et"
+                    onClick={() => setDialog({ sale: saleId })}
+                  />
+                ) : null,
+            },
+          ]}
+        />
+      </TableCard>
+      {dialog === null ? null : dialog === "plan" ? (
+        <NewPlanDialog client={client.id} onClose={close} onSaved={open} />
+      ) : dialog === "sell" ? (
+        <PackageSaleDialog
+          client={client}
+          onClose={close}
+          onDone={done(`${term("package")} satıldı.`)}
+        />
+      ) : dialog === "grant" ? (
+        <GrantDialog
+          client={client}
+          onClose={close}
+          onDone={done("Hak yüklendi.")}
+        />
+      ) : (
+        <ReasonDialog
+          title="Paket iptal edilsin mi?"
+          description="Kullanılmayan seanslar silinir; ücret, kullanılan kadarına iner."
+          submitLabel="Paketi iptal et"
+          onClose={close}
+          onSubmit={async (reason) => {
+            await call("plans.package.cancel", { sale: dialog.sale, reason });
+            done("Paket iptal edildi.")();
+          }}
+        />
+      )}
+    </PatternState>
+  );
+};
+
+export { PlansTab };
