@@ -37,7 +37,8 @@ const OPEN = `COALESCE((SELECT SUM(o.open_amount) FROM party_movement m
   JOIN party_open_item o ON o.movement_id = m.id
   WHERE m.source_type = '${CHARGE_TYPE}' AND m.source_id = t.id AND m.side = 'debit'), 0)`;
 const STATUS = `CASE WHEN t.status = 'cancelled' THEN 'cancelled'
-  WHEN ${OPEN} > 0 THEN 'open' ELSE 'paid' END`;
+  WHEN ${OPEN} > 0 THEN 'open'
+  WHEN t.plan_id IS NOT NULL THEN 'planned' ELSE 'paid' END`;
 
 const chargeRecord = ({ data }: PracticeWorld): RecordService => {
   const refuse = (): never => {
@@ -151,7 +152,10 @@ const billingModule = (
     }
   );
   hooks.events.on("practice.plan_item.undone", ({ itemId }) => {
-    cancelAll({ type: planItem, id: itemId }, "Plan kalemi geri açıldı.");
+    // Agreed to be paid in instalments, it is owed whether it is done yet or not.
+    for (const row of charges.ofSource({ type: planItem, id: itemId }))
+      if (row.plan_id === null)
+        charges.cancel(row.id, "Plan kalemi geri açıldı.");
   });
   hooks.events.on(
     "practice.package.sold",
@@ -310,6 +314,7 @@ const billingModule = (
             source: { type: row.source_type, id: row.source_id },
             isCancelled: row.status === "cancelled",
             externalNo: row.external_no,
+            plan: row.plan_id,
             debts: debtOf(row),
           };
         },

@@ -86,7 +86,14 @@ export {
   CHARGE,
   CHARGE_SOURCES,
   CHARGE_STATUSES,
+  EXPENSE_KIND,
   EXTERNAL_KINDS,
+  INSTALMENT,
+  INSTALMENT_STATUSES,
+  PAY_METHOD_OPTIONS,
+  PAYMENT,
+  PAYMENT_KINDS,
+  PAYMENT_STATUSES,
 } from "./shared/records/billing";
 export { FOLLOWUP_RULE, measureField } from "./shared/records/followups";
 export {

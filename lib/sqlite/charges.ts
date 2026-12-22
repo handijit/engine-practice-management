@@ -36,6 +36,8 @@ type ChargeRow = {
   readonly staff_id: string | null;
   readonly external_no: string;
   readonly status: "cancelled" | "live";
+  readonly plan_id: string | null;
+  readonly planned_share: number;
 };
 
 type ChargeSource = { readonly type: string; readonly id: string };
@@ -72,6 +74,18 @@ type PracticeCharges = {
       readonly institution?: string | null | undefined;
     }
   ) => void;
+  /** What the client would owe of a line charged today. */
+  readonly clientShareOf: (
+    line: Pick<ChargeInput, "client" | "product"> & {
+      readonly quantity: number;
+      readonly price: number;
+      readonly discount: number;
+    }
+  ) => number;
+  /** Moves what is open of the client's share to a payment plan, or back (null). */
+  readonly plan: (id: string, plan: string | null) => void;
+  /** What of the client's share is still open on its account. */
+  readonly openShare: (row: ChargeRow) => number;
   /** Takes a charge back: nobody owes it, and what was paid of it pays the next debt. */
   readonly cancel: (id: string, reason: string) => void;
   /** The institution whose policy covers the file on a day; the newest one of several. */
@@ -82,7 +96,7 @@ const createCharges = (
   world: PracticeWorld,
   prices: PracticePrices
 ): PracticeCharges => {
-  const { data, services } = world;
+  const { clock, data, services } = world;
   const { ledger } = services.party;
   const table = createStore(data, PRACTICE_TABLE.charge);
   const isService = data.db.prepare(
@@ -105,6 +119,15 @@ const createCharges = (
     const row = get(id);
     if (row.status !== "live")
       throw practiceError("WRONG_STATUS", "Bu ücret iptal edilmiş.");
+    return row;
+  };
+  /** An agreed payment plan stands until it is taken back; its charges do not move under it. */
+  const needFree = (row: ChargeRow): ChargeRow => {
+    if (row.plan_id !== null)
+      throw practiceError(
+        "WRONG_STATUS",
+        "Bu ücret ödeme planına bağlandı; önce ödeme planını iptal edin."
+      );
     return row;
   };
   const institutionOn: PracticeCharges["institutionOn"] = (clientId, on) =>
@@ -158,7 +181,7 @@ const createCharges = (
       );
     };
     if (row.status === "live") {
-      owe(row.payer_account_id, row.client_share);
+      owe(row.payer_account_id, row.client_share - row.planned_share);
       if (row.institution_account_id !== null)
         owe(row.institution_account_id, row.institution_share);
     }
@@ -217,8 +240,15 @@ const createCharges = (
     return row["id"] as string;
   };
 
+  const openShare: PracticeCharges["openShare"] = (row) =>
+    ledger.findSourceDebt({
+      accountId: row.payer_account_id as AccountId,
+      sourceType: CHARGE_TYPE,
+      sourceId: row.id,
+    })?.openAmount ?? 0;
+
   const change: PracticeCharges["change"] = (id, patch) => {
-    const row = needLive(id);
+    const row = needFree(needLive(id));
     settle(
       rowOf(
         table.update(
@@ -248,8 +278,23 @@ const createCharges = (
       }) as unknown as ChargeRow[],
     post,
     change,
-    cancel: (id, reason) => {
+    openShare,
+    clientShareOf: ({ client, ...line }) =>
+      amountsOf({ ...line, institution: institutionOn(client, clock.today()) })
+        .client_share,
+    plan: (id, plan) => {
       const row = needLive(id);
+      settle(
+        rowOf(
+          table.update(id, row.version, {
+            plan_id: plan,
+            planned_share: plan === null ? 0 : openShare(row),
+          })
+        )
+      );
+    },
+    cancel: (id, reason) => {
+      const row = needFree(needLive(id));
       settle(
         rowOf(
           table.update(id, row.version, { status: "cancelled" }, { reason })

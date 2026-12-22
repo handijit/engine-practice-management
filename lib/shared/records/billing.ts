@@ -14,6 +14,7 @@ const CHARGE_SOURCES = Object.freeze([
 
 const CHARGE_STATUSES = Object.freeze([
   { value: "open", label: "Ödenmedi" },
+  { value: "planned", label: "Taksitli" },
   { value: "paid", label: "Ödendi" },
   { value: "cancelled", label: "İptal" },
 ] as const);
@@ -112,4 +113,177 @@ const CHARGE = defineRecord({
   print: false,
 });
 
-export { CHARGE, CHARGE_SOURCES, CHARGE_STATUSES, EXTERNAL_KINDS };
+const PAY_METHOD_OPTIONS = Object.freeze([
+  { value: "cash", label: "Nakit" },
+  { value: "card", label: "Kart" },
+  { value: "wire_transfer", label: "Havale" },
+] as const);
+
+const PAYMENT_KINDS = Object.freeze([
+  { value: "collection", label: "Tahsilat" },
+  { value: "down_payment", label: "Kapora" },
+  { value: "refund", label: "İade" },
+] as const);
+
+const PAYMENT_STATUSES = Object.freeze([
+  { value: "live", label: "Geçerli" },
+  { value: "taken_back", label: "Geri alındı" },
+] as const);
+
+/** Tahsilat (`billing.payment`): money taken from a client or an institution, and given back. */
+const PAYMENT = defineRecord({
+  id: "payment",
+  module: "billing",
+  class: "main",
+  channel: "billing.payment",
+  terms: { one: "payment", many: "payment.plural" },
+  fields: {
+    date: { kind: "date", label: "Tarih", readOnly: true },
+    number: { kind: "text", label: "No", readOnly: true },
+    payer: { kind: "text", label: "Ödeyen", readOnly: true },
+    kind: {
+      kind: "choice",
+      label: "Tür",
+      options: PAYMENT_KINDS,
+      readOnly: true,
+    },
+    method: {
+      kind: "choice",
+      label: "Ödeme şekli",
+      options: PAY_METHOD_OPTIONS,
+      readOnly: true,
+    },
+    amount: money("Tutar"),
+    note: { kind: "text", label: "Açıklama", readOnly: true },
+    payment_status: {
+      kind: "choice",
+      label: "Durum",
+      options: PAYMENT_STATUSES,
+      readOnly: true,
+    },
+  } as FieldMap,
+  title: "number",
+  list: {
+    columns: [
+      { field: "date" },
+      { field: "number", sortable: false, priority: 2 },
+      { field: "payer", sortable: false },
+      { field: "kind", sortable: false, priority: 1 },
+      { field: "method", sortable: false },
+      { field: "amount", sortable: false },
+      { field: "payment_status", sortable: false, priority: 3 },
+    ],
+    defaultSort: { field: "date", direction: "desc" },
+    filters: [
+      { id: "date", label: "Tarih", field: "date", kind: "date-range" },
+      { id: "method", label: "Ödeme şekli", field: "method", kind: "choice" },
+      { id: "kind", label: "Tür", field: "kind", kind: "choice" },
+    ],
+  },
+  import: false,
+  export: {
+    columns: [
+      "date",
+      "number",
+      "payer",
+      "kind",
+      "method",
+      "amount",
+      "note",
+      "payment_status",
+    ],
+  },
+  print: false,
+});
+
+const INSTALMENT_STATUSES = Object.freeze([
+  { value: "late", label: "Gecikti" },
+  { value: "open", label: "Ödenecek" },
+  { value: "paid", label: "Ödendi" },
+] as const);
+
+/** Taksit (`billing.instalment`): one line of a payment plan and what is left of it. */
+const INSTALMENT = defineRecord({
+  id: "instalment",
+  module: "billing",
+  class: "main",
+  channel: "billing.instalment",
+  terms: { one: "instalment", many: "instalment.plural" },
+  fields: {
+    due_on: { kind: "date", label: "Ödeme tarihi", readOnly: true },
+    payer: { kind: "text", label: "Ödeyen", readOnly: true },
+    line: { kind: "text", label: "Taksit", readOnly: true },
+    amount: money("Tutar"),
+    open: money("Kalan"),
+    instalment_status: {
+      kind: "choice",
+      label: "Durum",
+      options: INSTALMENT_STATUSES,
+      readOnly: true,
+    },
+  } as FieldMap,
+  title: "line",
+  list: {
+    columns: [
+      { field: "due_on" },
+      { field: "payer", sortable: false },
+      { field: "line", sortable: false },
+      { field: "amount", sortable: false, priority: 1 },
+      { field: "open", sortable: false },
+      { field: "instalment_status", sortable: false },
+    ],
+    defaultSort: { field: "due_on", direction: "asc" },
+    filters: [
+      { id: "due", label: "Ödeme tarihi", field: "due_on", kind: "date-range" },
+      {
+        id: "status",
+        label: "Durum",
+        field: "instalment_status",
+        kind: "choice",
+      },
+    ],
+  },
+  import: false,
+  export: {
+    columns: ["due_on", "payer", "line", "amount", "open", "instalment_status"],
+  },
+  print: false,
+});
+
+/** Masraf türü (`billing.expense-kind`): what money leaves the practice for. */
+const EXPENSE_KIND = defineRecord({
+  id: "expense_kind",
+  module: "billing",
+  class: "main",
+  channel: "billing.expense-kind",
+  terms: { one: "expenseKind", many: "expenseKind.plural" },
+  fields: {
+    name: { kind: "text", label: "Ad", required: true, maxLength: 60 },
+    active: { kind: "boolean", label: "Kullanımda" },
+  } as FieldMap,
+  title: "name",
+  list: {
+    columns: [{ field: "name" }, { field: "active", sortable: false }],
+    defaultSort: { field: "name", direction: "asc" },
+    filters: [
+      { id: "active", label: "Kullanımda", field: "active", kind: "boolean" },
+    ],
+  },
+  import: false,
+  export: { columns: ["name", "active"] },
+  print: false,
+});
+
+export {
+  CHARGE,
+  CHARGE_SOURCES,
+  CHARGE_STATUSES,
+  EXPENSE_KIND,
+  EXTERNAL_KINDS,
+  INSTALMENT,
+  INSTALMENT_STATUSES,
+  PAY_METHOD_OPTIONS,
+  PAYMENT,
+  PAYMENT_KINDS,
+  PAYMENT_STATUSES,
+};

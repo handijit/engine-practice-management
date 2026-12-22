@@ -436,9 +436,16 @@ const TABLES = {
       external_no: text,
       external_date: optionalDay,
       status: choice(["live", "cancelled"], "live"),
+      // What of the client's share is paid by the instalments of a payment plan.
+      plan_id: optionalRef("billingschedule_plan"),
+      planned_share: scaled("kurus"),
     },
-    index: [["client_id", "charged_on"], ["payer_account_id"]],
-    checks: ["institution_share + client_share = total"],
+    index: [["client_id", "charged_on"], ["payer_account_id"], ["plan_id"]],
+    checks: [
+      "institution_share + client_share = total",
+      "planned_share <= client_share",
+      "(plan_id IS NULL) = (planned_share = 0)",
+    ],
     raw: [
       "CREATE UNIQUE INDEX $_source_idx ON $ (source_type, source_id, product_id) WHERE status = 'live' AND deleted_at IS NULL",
     ],

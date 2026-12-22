@@ -1,0 +1,324 @@
+import type { Movement } from "@handijitcom/domain-treasury";
+import type { RecordService } from "@handijitcom/engine-kit";
+import {
+  inClause,
+  operation,
+  operationTable,
+  rangeClause,
+  tableView,
+} from "@handijitcom/engine-kit/sqlite";
+import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import { BILLING_SCHEDULE_TABLES } from "@handijitcom/domain-billing-schedule/sqlite";
+import { TREASURY_TABLES } from "@handijitcom/domain-treasury/sqlite";
+import {
+  INSTALMENT,
+  PAYMENT,
+  practiceError,
+} from "@handijitcom/engine-practice-management";
+import { z } from "zod";
+
+import { needFile } from "../client";
+import { day, id, kurus, optionalText, reason } from "../input";
+import { ACCRUAL_TYPE, lineLabel } from "../instalments";
+import type { PracticeInstalments } from "../instalments";
+import { PAY_METHODS } from "../money";
+import type { PracticeMoney } from "../money";
+import type { PracticeWorld } from "../world";
+
+const method = z.enum(PAY_METHODS);
+
+/** A record that is only read: its writes are the module's own operations. */
+const readOnly = (
+  view: ReturnType<typeof tableView>,
+  sentence: string
+): RecordService => {
+  const refuse = (): never => {
+    throw practiceError("WRONG_STATUS", sentence);
+  };
+  return { ...view, save: refuse, remove: refuse, restore: refuse };
+};
+
+const paymentRecord = ({ data }: PracticeWorld): RecordService => {
+  const status = `CASE WHEN t.reversed_by IS NOT NULL OR EXISTS (
+      SELECT 1 FROM treasury_movement b WHERE b.document_ref_type = 'treasury.movement'
+        AND b.document_ref_id = t.id AND b.reversed_by IS NULL)
+    THEN 'taken_back' ELSE 'live' END`;
+  return readOnly(
+    tableView(data, {
+      table: TREASURY_TABLES.movement,
+      select: `t.date AS date, t.number AS number, t.party_name AS payer, t.kind AS kind,
+        t.method AS method, ABS(t.amount) AS amount, t.description AS note,
+        ${status} AS payment_status`,
+      where: `t.party_account_id IS NOT NULL AND t.reversal_of IS NULL
+        AND t.kind IN ('collection','down_payment','refund')`,
+      name: "t.created_at",
+      sorts: { date: "t.date" },
+      filters: {
+        method: (value) => inClause("t.method", value),
+        kind: (value) => inClause("t.kind", value),
+        date: (value) => rangeClause("t.date", value),
+      },
+    }),
+    "Tahsilat değiştirilmez; geri alın ya da iade edin."
+  );
+};
+
+const instalmentRecord = ({ clock, data }: PracticeWorld): RecordService => {
+  const open = `COALESCE((SELECT o.open_amount FROM party_open_item o
+    WHERE o.movement_id = a.party_movement_id), 0)`;
+  const status = (): string => `CASE WHEN ${open} = 0 THEN 'paid'
+    WHEN t.due_date < '${clock.today()}' THEN 'late' ELSE 'open' END`;
+  return readOnly(
+    tableView(data, {
+      table: BILLING_SCHEDULE_TABLES.installment,
+      joins: `JOIN billingschedule_plan p ON p.id = t.plan_id
+        JOIN billingschedule_accrual a ON a.id = t.accrual_id
+        JOIN party_account c ON c.id = p.account_id`,
+      select:
+        () => `t.due_date AS due_on, c.name AS payer, t.seq AS seq, p.count AS count,
+        p.id AS plan, t.amount AS amount, ${open} AS open, ${status()} AS instalment_status`,
+      where: "p.status = 'active' AND t.status = 'accrued'",
+      read: (row) => ({
+        line: lineLabel(row["seq"] as number, row["count"] as number),
+      }),
+      search: "c.search",
+      name: "t.due_date",
+      sorts: { due_on: "t.due_date" },
+      filters: {
+        status: (value) => inClause(status(), value),
+        due: (value) => rangeClause("t.due_date", value),
+      },
+    }),
+    "Taksit değiştirilmez; ödeme planını iptal edip yenisini yazın."
+  );
+};
+
+/** `billing`: the money that is taken, given back and paid in instalments. */
+const paymentsModule = (
+  world: PracticeWorld,
+  {
+    instalments,
+    money,
+  }: {
+    readonly instalments: PracticeInstalments;
+    readonly money: PracticeMoney;
+  }
+): OperationTable => {
+  const { bridge, clock, data, hooks, operations, outputs, services } = world;
+  const { ledger } = services.party;
+  /** The paper of the day is kept as it was given. */
+  const receiptOf = ({ id: payment, number }: Movement) => {
+    outputs.render({ output: "receipt", record: payment });
+    return { id: payment, number };
+  };
+
+  hooks.statementSources.set(ACCRUAL_TYPE, (accrual) => {
+    const found = instalments.labelOf(accrual);
+    return found === null
+      ? null
+      : {
+          document: "instalmentPlan",
+          documentId: found.plan,
+          number: "",
+          label: found.label,
+        };
+  });
+  hooks.timeline.push({
+    kind: "payment",
+    label: "Tahsilat",
+    find: (clientId, { before, limit }) =>
+      (
+        data.db
+          .prepare(
+            `SELECT m.id AS id, m.created_at AS at, m.kind AS kind, m.number AS number
+             FROM treasury_movement m JOIN practice_client c ON c.account_id = m.party_account_id
+             WHERE c.id = ? AND m.created_at < ? AND m.reversal_of IS NULL AND m.reversed_by IS NULL
+               AND m.kind IN ('collection','down_payment','refund')
+             ORDER BY m.created_at DESC, m.id DESC LIMIT ?`
+          )
+          .all(clientId, before, limit) as {
+          id: string;
+          at: string;
+          kind: "collection" | "down_payment" | "refund";
+          number: string;
+        }[]
+      ).map(({ kind, number, ...entry }) => ({
+        ...entry,
+        kind: "payment",
+        title: {
+          collection: "Tahsilat",
+          down_payment: "Kapora",
+          refund: "İade",
+        }[kind],
+        detail: number,
+      })),
+  });
+
+  const planDetail = (plan: string) => {
+    const standing = services.billingSchedule.getPlanStanding(plan as never, {
+      asOf: clock.today(),
+    });
+    const { count, note, date, status } = services.billingSchedule.getPlan(
+      plan as never
+    );
+    return {
+      id: plan,
+      date,
+      note,
+      isCancelled: status === "cancelled",
+      total: standing.total,
+      paid: standing.paid,
+      open: standing.open,
+      overdue: standing.overdue,
+      lines: standing.lines.map((line) => ({
+        id: line.id,
+        label: lineLabel(line.seq, count),
+        dueOn: line.effectiveDueDate,
+        amount: line.amount,
+        open: line.open,
+        state: line.state,
+      })),
+      charges: instalments.chargesOf(plan).map(({ id: charge }) => charge),
+    };
+  };
+  const terms = {
+    client: id,
+    charges: z.array(id).max(200).default([]),
+    planItems: z.array(id).max(200).default([]),
+    downPayment: z.number().int().min(0).max(100_000_000_000).default(0),
+    count: z
+      .number()
+      .int()
+      .min(1, "En az bir taksit yazın.")
+      .max(60, "En çok 60 taksit yazılır."),
+    firstDue: day,
+  };
+
+  return {
+    ...bridge(PAYMENT, paymentRecord(world)),
+    ...bridge(INSTALMENT, instalmentRecord(world)),
+    ...operationTable(operations, "billing", {
+      "billing.collect": operation({
+        input: z.object({
+          account: id,
+          amount: kurus,
+          method,
+          /** The debts it is given for, by their charge; the oldest ones when none is named. */
+          charges: z
+            .array(z.object({ charge: id, amount: kurus }))
+            .max(200)
+            .default([]),
+          note: optionalText,
+        }),
+        write: true,
+        run: ({ charges, ...paying }) => {
+          return receiptOf(
+            money.collect({
+              ...paying,
+              debts: charges.map(({ charge, amount }) => {
+                const debt = ledger.findSourceDebt({
+                  accountId: paying.account as never,
+                  sourceType: "practice.charge",
+                  sourceId: charge,
+                });
+                if (debt === null)
+                  throw practiceError(
+                    "WRONG_STATUS",
+                    "Seçilen ücretlerden birinin borcu yok; listeyi yenileyin."
+                  );
+                return { debt: debt.id, amount };
+              }),
+            })
+          );
+        },
+      }),
+      "billing.deposit.take": operation({
+        input: z.object({
+          client: id,
+          amount: kurus,
+          method,
+          note: optionalText,
+        }),
+        write: true,
+        run: ({ client, ...paying }) => {
+          return receiptOf(
+            money.deposit({
+              ...paying,
+              account: needFile(world, client).account_id,
+            })
+          );
+        },
+      }),
+      "billing.payment.open": operation({
+        input: z.object({ payment: id }),
+        run: ({ payment }) => {
+          const row = money.payment(payment);
+          return {
+            id: row.id,
+            number: row.number,
+            kind: row.kind,
+            method: row.method,
+            amount: row.amount,
+            refundable: money.refundable(payment),
+            date: row.date,
+            payer: row.partyName,
+            account: row.partyAccountId,
+            note: row.description,
+            isTakenBack: row.reversedBy !== null || row.takenBackBy !== null,
+            paid: ledger
+              .allocations(row.partyMovementId as never)
+              .map(({ amount, debitId }) => ({ debt: debitId, amount })),
+          };
+        },
+      }),
+      "billing.collect.reverse": operation({
+        input: z.object({ payment: id, reason }),
+        write: true,
+        run: ({ payment, reason: why }) => {
+          const back = money.takeBack(payment, why);
+          // A payment of a closed day goes back with a receipt of its own.
+          for (const row of back) if (row.number !== null) receiptOf(row);
+          return { movements: back.map((row) => row.id) };
+        },
+      }),
+      "billing.refund": operation({
+        input: z.object({ payment: id, amount: kurus, method, reason }),
+        write: true,
+        run: (input) => receiptOf(money.refund(input)),
+      }),
+      "billing.plan.preview": operation({
+        input: z.object(terms),
+        run: instalments.preview,
+      }),
+      "billing.plan.create": operation({
+        input: z.object({
+          ...terms,
+          method: method.nullable().default(null),
+          note: optionalText,
+        }),
+        write: true,
+        run: (input) => {
+          const { plan, payment } = instalments.create(input);
+          return {
+            id: plan.id,
+            payment: payment === null ? null : receiptOf(payment).id,
+          };
+        },
+      }),
+      "billing.plan.open": operation({
+        input: z.object({ plan: id }),
+        run: ({ plan }) => planDetail(plan),
+      }),
+      "billing.plan.cancel": operation({
+        input: z.object({ plan: id, reason }),
+        write: true,
+        run: ({ plan, reason: why }) => {
+          instalments.cancel(plan, why);
+          return { id: plan };
+        },
+      }),
+    }),
+  };
+};
+
+export { paymentsModule };

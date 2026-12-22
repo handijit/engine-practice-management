@@ -48,7 +48,8 @@ const saysTheSame = ({ op, previous, row }: WriteEvent): boolean =>
   );
 
 /**
- * What a write may not change (engine document section 3.4/1): an encounter, its diagnoses,
+ * What a write may not change (engine document section 3.4/1): the till of a day that was counted
+ * and closed (its money goes back with a row of an open day), and an encounter, its diagnoses,
  * medication, measurements and forms, once a day has passed since it was closed. It is asked by
  * the file's own context, so "Geri al" and every module's write meet it alike.
  */
@@ -56,6 +57,14 @@ const createWriteGuard =
   (now: () => number) =>
   (db: Rows): BeforeWrite =>
   (event) => {
+    if (
+      event.table.name === "treasury_session" &&
+      event.previous?.["status"] === "closed"
+    )
+      throw practiceError(
+        "PERIOD_LOCKED",
+        "Bu günün kasası kapandı; kapanmış gün değişmez."
+      );
     const encounterId = ENCOUNTER_OF[event.table.name]?.(
       event.previous ?? event.row,
       db

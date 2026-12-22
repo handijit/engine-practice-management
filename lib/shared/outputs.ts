@@ -5,6 +5,8 @@ const OUTPUT_NAMES: Readonly<Record<string, string>> = Object.freeze({
   "procedure-consent": "Bilgilendirme ve rıza formu",
   "client-card": "Dosya dökümü",
   "account-statement": "Hesap dökümü",
+  receipt: "Tahsilat makbuzu",
+  "cash-close": "Gün sonu tutanağı",
   form: "Form",
   handover: "Devir tutanağı",
   "disposal-report": "Kişisel veri imha tutanağı",

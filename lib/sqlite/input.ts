@@ -11,5 +11,7 @@ const kurus = z
 /** An operation that asks for nothing. */
 const nothing = z.object({}).optional();
 const reason = z.string().trim().min(1, "Nedenini yazın.").max(300);
+/** A note that may stay empty. */
+const optionalText = z.string().trim().max(300).default("");
 
-export { day, id, kurus, nothing, reason };
+export { day, id, kurus, nothing, optionalText, reason };
