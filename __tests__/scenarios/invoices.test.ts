@@ -160,6 +160,35 @@ describe("an invoice", () => {
     expect(html).toContain("600,00");
   });
 
+  it("says an institution its period, with names or without (S03)", () => {
+    const office = openOffice();
+    office.owe(office.exam);
+    const ask = (output: string, params: Record<string, unknown>) =>
+      office.call<{ html: string }>(output, {
+        output: "institution-statement",
+        record: office.axaAccount,
+        params,
+      });
+    const period = { from: "2026-12-01", to: "2026-12-31" };
+    const { html } = ask("outputs.render", period);
+    expect(html).toContain("AXA Sigorta");
+    expect(html).toContain("Ayşe Demir");
+    const blind = { ...period, anonymous: true };
+    expect(ask("outputs.render", blind).html).not.toContain("Ayşe");
+    expect(JSON.stringify(ask("outputs.excel", period))).toContain("Ayşe");
+    expect(JSON.stringify(ask("outputs.excel", blind))).not.toContain("Ayşe");
+    const refused = (record: string, params: Record<string, unknown>) =>
+      office.refusal("outputs.render", {
+        output: "institution-statement",
+        record,
+        params,
+      });
+    expect(refused(office.axaAccount, { from: "2026-12-01" })).toBe(
+      "Dönemi seçin."
+    );
+    expect(refused(office.ayse.id, period)).toBe("Kurum bulunamadı.");
+  });
+
   it("given back takes the debt with it, once no invoice of the charge is left (S20)", () => {
     const office = openOffice();
     const [exam, extra] = [office.owe(office.exam), office.owe(office.extra)];

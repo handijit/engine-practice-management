@@ -1,4 +1,5 @@
 import { RECORDS_CHANNEL } from "@handijitcom/domain-attachment";
+import { commissionPeriodOperations } from "@handijitcom/domain-commission";
 import { formOperations } from "@handijitcom/domain-dynamic-form";
 import {
   ENGINE_KIT_INTERNAL_CHANNELS,
@@ -133,6 +134,7 @@ const PRACTICE_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "billing.institution.statement": "read",
     "quotes.fromPlan": "write",
     "quotes.accept": "write",
+    ...commissionPeriodOperations("commission", { pay: true }),
     "treasury.session.read": "write",
     "treasury.session.close": "write",
     "treasury.session.list": "read",

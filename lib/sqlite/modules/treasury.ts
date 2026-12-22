@@ -270,7 +270,7 @@ const treasuryModule = (world: PracticeWorld): OperationTable => {
           if (row.sourceType !== null || row.partyAccountId !== null)
             throw practiceError(
               "WRONG_STATUS",
-              "Bu hareket kendi tahsilatından geri alınır."
+              "Bu hareket kendi kaydından geri alınır."
             );
           return {
             movements: treasury

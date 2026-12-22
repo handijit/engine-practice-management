@@ -137,7 +137,13 @@ const billingModule = (
     ({ clientId, itemId, on, staffId }) => {
       const source = { type: planItem, id: itemId };
       // An accepted plan paid in instalments was charged when the instalments were agreed.
-      if (charges.ofSource(source).length > 0) return;
+      const [agreed] = charges.ofSource(source);
+      if (agreed !== undefined) {
+        // Who did it is known only now.
+        if (staffId !== null && staffId !== agreed.staff_id)
+          table.update(agreed.id, agreed.version, { staff_id: staffId });
+        return;
+      }
       const item = plans.item(itemId);
       charges.post({
         client: clientId,

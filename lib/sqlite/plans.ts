@@ -289,6 +289,7 @@ const createPlans = ({
     items.update(itemId, chosen.version, {
       stage_index: stage,
       status: isDone ? "done" : "in_progress",
+      done_on: isDone ? clock.today() : null,
     });
     // A revision still being prepared is presented first; its items say nothing of it yet.
     if (row.status !== "draft") settle(row.id);
@@ -312,6 +313,7 @@ const createPlans = ({
     items.update(itemId, chosen.version, {
       stage_index: stage,
       status: stage === 0 ? "accepted" : "in_progress",
+      done_on: null,
     });
     if (row.status !== "draft") settle(row.id);
     if (chosen.status === "done")

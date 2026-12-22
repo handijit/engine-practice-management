@@ -148,6 +148,28 @@ ${sign("YETKİLİ")}
 </div>`
 );
 
+/** What an institution owes of a period, a line for each work; without names when asked. */
+const INSTITUTION_STATEMENT = A4(
+  "institution-statement",
+  "report",
+  `<div class="hd-boxes">
+${box("KURUM", "{{institution}}", " hd-field--2")}
+${box("DÖNEM", "{{from | day}} – {{to | day}}", " hd-field--2")}
+</div>
+<table class="hd-table">
+<thead><tr><th>Tarih</th><th>Dosya no</th>{{#if hasNames}}<th>Ad</th><th>Poliçe no</th>{{/if}}<th>İşlem</th><th class="num">Tutar</th><th class="num">Kurum payı</th></tr></thead>
+<tbody>
+{{#each rows as row}}
+<tr><td>{{row.on | day}}</td><td>{{row.fileNo}}</td>{{#if hasNames}}<td>{{row.name}}</td><td>{{row.policyNo}}</td>{{/if}}<td>{{row.what}}</td><td class="num">{{row.total | amount}}</td><td class="num">{{row.share | amount}}</td></tr>
+{{/each}}
+</tbody>
+</table>
+<table class="hd-totals">
+<tr><td>İşlem tutarı</td><td>{{total | money}}</td></tr>
+<tr><td>Kurum payı</td><td>{{share | money}}</td></tr>
+</table>`
+);
+
 /** A destruction's record: codes, ways and reasons, never a name (KVKK art. 7). */
 const DISPOSAL_REPORT = A4(
   "disposal-report",
@@ -173,6 +195,7 @@ export {
   DISPOSAL_REPORT,
   FORM,
   HANDOVER,
+  INSTITUTION_STATEMENT,
   NOTICE,
   PROCEDURE_CONSENT,
 };

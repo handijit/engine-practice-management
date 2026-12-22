@@ -4,8 +4,10 @@ import type { RecordService } from "@handijitcom/engine-kit";
 import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import {
+  INSTITUTION_STATEMENT,
   INVOICE,
   omit,
+  OUTPUT_NAMES,
   practiceError,
 } from "@handijitcom/engine-practice-management";
 import { z } from "zod";
@@ -62,6 +64,85 @@ const institutionRows = (
       }).length > 0,
   }));
 
+const statementChoices = z.object({
+  from: day,
+  to: day,
+  /** Without the names and the policies: only the file numbers. */
+  anonymous: z.boolean().default(false),
+});
+type StatementChoices = z.infer<typeof statementChoices>;
+
+const readChoices = (given: unknown): StatementChoices => {
+  const { data: choices } = statementChoices.safeParse(given);
+  if (choices === undefined || choices.to < choices.from)
+    throw practiceError("INVALID", "Dönemi seçin.", "from");
+  return choices;
+};
+
+/** The institution's paper of a period, on A4 and as a sheet. */
+const registerStatement = (world: PracticeWorld): void => {
+  const { outputs, services } = world;
+  const nameOf = (account: string): string => {
+    const holder = services.party.accounts.get(account as never);
+    if (holder === null) throw practiceError("NOT_FOUND", "Kurum bulunamadı.");
+    return (services.party.contacts.get(holder.contactId) as { name: string })
+      .name;
+  };
+  const title = OUTPUT_NAMES["institution-statement"] as string;
+  outputs.register({
+    code: "institution-statement",
+    layouts: { A4: INSTITUTION_STATEMENT },
+    title: (account) => `${title} · ${nameOf(account)}`,
+    data: (account, company, params) => {
+      const { from, to, anonymous } = readChoices(params);
+      const rows = institutionRows(world, { account, from, to });
+      return {
+        company,
+        document: { title, subtitle: "" },
+        institution: nameOf(account),
+        from,
+        to,
+        hasNames: !anonymous,
+        rows: anonymous
+          ? rows.map((row) => ({ ...row, name: "", policyNo: "" }))
+          : rows,
+        total: rows.reduce((sum, { total }) => sum + total, 0),
+        share: rows.reduce((sum, { share }) => sum + share, 0),
+      };
+    },
+    excel: (account, params) => {
+      const { from, to, anonymous } = readChoices(params);
+      const lira = (kurus: number): number => kurus / 100;
+      return {
+        fileName: `kurum-dokumu-${from}-${to}.xlsx`,
+        tables: [
+          {
+            name: "Kurum dökümü",
+            columns: [
+              { header: "Tarih", kind: "date" },
+              { header: "Dosya no" },
+              ...(anonymous ? [] : [{ header: "Ad" }, { header: "Poliçe no" }]),
+              { header: "İşlem" },
+              { header: "Tutar", kind: "money" },
+              { header: "Kurum payı", kind: "money" },
+              { header: "Kalan", kind: "money" },
+            ],
+            rows: institutionRows(world, { account, from, to }).map((row) => [
+              new Date(`${row.on}T00:00:00Z`),
+              row.fileNo,
+              ...(anonymous ? [] : [row.name, row.policyNo]),
+              row.what,
+              lira(row.total),
+              lira(row.share),
+              lira(row.open),
+            ]),
+          },
+        ],
+      };
+    },
+  });
+};
+
 /** `billing`: the invoices, their e-documents and the institutions' periods. */
 const invoicesModule = (
   world: PracticeWorld,
@@ -69,6 +150,7 @@ const invoicesModule = (
 ): OperationTable => {
   const { bridge, operations, outputs, services } = world;
   const { documents, invoices: papers } = services;
+  registerStatement(world);
 
   // Without a restore: a removed draft is prepared again from its charges, which may have
   // another invoice by then.

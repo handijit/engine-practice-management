@@ -35,6 +35,7 @@ import { createStockService } from "@handijitcom/domain-stock/sqlite";
 import { createTreasuryService } from "@handijitcom/domain-treasury/sqlite";
 import type { TreasuryService } from "@handijitcom/domain-treasury/sqlite";
 import {
+  COMMISSION_WORDS,
   PRACTICE_RECORD_TYPES,
   RESOURCE_KINDS,
 } from "@handijitcom/engine-practice-management";
@@ -316,6 +317,7 @@ const createServices = (
   const entitlement = createEntitlementService(data, { onEvent });
   const commission = createCommissionService(data, {
     staff: employee.staff as never,
+    texts: COMMISSION_WORDS,
     onEvent,
   });
   const movers: readonly Mover[] = [

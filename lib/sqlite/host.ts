@@ -13,6 +13,7 @@ import type {
 
 import { createAccounts } from "./account";
 import { PRACTICE_MIGRATION_CHAIN } from "./chain";
+import { createCommission } from "./commission";
 import { createCalendar } from "./calendar";
 import { createCharges } from "./charges";
 import { createEncounters } from "./encounters";
@@ -25,6 +26,7 @@ import { createMoney } from "./money";
 import { attachmentsModule } from "./modules/attachments";
 import { billingModule } from "./modules/billing";
 import { calendarModule } from "./modules/calendar";
+import { commissionModule } from "./modules/commission";
 import { consentModule } from "./modules/consent";
 import { coreModule } from "./modules/core";
 import { dashboardModule } from "./modules/dashboard";
@@ -135,6 +137,7 @@ const createPracticeDataHost = ({
         }),
         ...treasuryModule(world),
         ...invoicesModule(world, invoices),
+        ...commissionModule(world, createCommission(world)),
         ...retentionModule(world),
         ...shellModule(world),
         ...dashboardModule(world),

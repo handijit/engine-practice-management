@@ -82,8 +82,8 @@ type PracticeCharges = {
       readonly discount: number;
     }
   ) => number;
-  /** Moves what is open of the client's share to a payment plan, or back (null). */
-  readonly plan: (id: string, plan: string | null) => void;
+  /** Moves so much of the client's share to a payment plan, or all of it back (null). */
+  readonly plan: (id: string, plan: string | null, share?: number) => void;
   /** What of the client's share is still open on its account. */
   readonly openShare: (row: ChargeRow) => number;
   /** Takes a charge back: nobody owes it, and what was paid of it pays the next debt. */
@@ -293,13 +293,13 @@ const createCharges = (
     clientShareOf: ({ client, ...line }) =>
       amountsOf({ ...line, institution: institutionOn(client, clock.today()) })
         .client_share,
-    plan: (id, plan) => {
+    plan: (id, plan, share = 0) => {
       const row = needLive(id);
       settle(
         rowOf(
           table.update(id, row.version, {
             plan_id: plan,
-            planned_share: plan === null ? 0 : openShare(row),
+            planned_share: share,
           })
         )
       );

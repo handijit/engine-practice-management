@@ -287,6 +287,55 @@ describe("a payment plan", () => {
     charges: string[];
   };
 
+  it("is closed first by the deposit; a finished item owes nothing twice (S14)", () => {
+    const till = openTill();
+    const plan = till.add("plans.plan", {
+      client: till.ayse.id,
+      title: "İmplant",
+      plan_kind: "treatment",
+    });
+    const items = [1, 2].map(() =>
+      till.add("plans.item", {
+        plan: plan.id,
+        service: till.exam.id,
+        quantity: 1,
+        unit_price: tl(6000),
+      })
+    );
+    till.call("plans.decide", {
+      plan: plan.id,
+      items: items.map(({ id }) => ({ item: id, decision: "accepted" })),
+    });
+    till.call("billing.deposit.take", {
+      client: till.ayse.id,
+      amount: tl(2000),
+      method: "cash",
+    });
+    const { id } = till.call<{ id: string }>("billing.plan.create", {
+      ...terms(till),
+      planItems: items.map((item) => item.id),
+      downPayment: tl(2000),
+      count: 5,
+      method: null,
+    });
+    expect(till.balance()).toBe(tl(10_000));
+    const lines = () =>
+      till.call<Plan>("billing.plan.open", { plan: id }).lines;
+    expect(lines().map(({ open }) => open)).toEqual([
+      0,
+      ...Array.from({ length: 5 }, () => tl(2000)),
+    ]);
+    for (const item of items)
+      till.call("plans.item.advance", { item: item.id });
+    expect(till.balance()).toBe(tl(10_000));
+    till.collect(4000);
+    till.later(95);
+    const late = till.list("billing.instalment", {
+      filters: { status: ["late"] },
+    });
+    expect(late.rows).toMatchObject([{ line: "3/5. taksit" }]);
+  });
+
   it("divides what is owed; the client owes the same (S06)", () => {
     const till = openTill();
     const charge = till.owe(4000);
@@ -542,7 +591,7 @@ describe("the day's end", () => {
         movement: collected?.id,
         reason: "Yanlış",
       })
-    ).toBe("Bu hareket kendi tahsilatından geri alınır.");
+    ).toBe("Bu hareket kendi kaydından geri alınır.");
     expect(till.call<{ total: number }>("treasury.movements", {}).total).toBe(
       8
     );

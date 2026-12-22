@@ -202,9 +202,10 @@ const TABLES = {
       ]),
       reason: text,
       remind_on: optionalDay,
+      done_on: optionalDay,
       sort_order: whole("$ >= 0", 0),
     },
-    index: [["plan_id"], ["status", "remind_on"]],
+    index: [["plan_id"], ["status", "remind_on"], ["done_on"]],
     checks: [
       "status NOT IN ('declined','postponed') OR (reason <> '' AND remind_on IS NOT NULL)",
     ],
@@ -440,7 +441,12 @@ const TABLES = {
       plan_id: optionalRef("billingschedule_plan"),
       planned_share: scaled("kurus"),
     },
-    index: [["client_id", "charged_on"], ["payer_account_id"], ["plan_id"]],
+    index: [
+      ["charged_on"],
+      ["client_id", "charged_on"],
+      ["payer_account_id"],
+      ["plan_id"],
+    ],
     checks: [
       "institution_share + client_share = total",
       "planned_share <= client_share",

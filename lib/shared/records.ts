@@ -15,6 +15,7 @@ import { APPOINTMENT, RESOURCE, WAITLIST } from "./records/calendar";
 import { CONSENT_NOTICE, CONSENT_RECORD } from "./records/consent";
 import { ENCOUNTER } from "./records/encounters";
 import { CHARGE, EXPENSE_KIND, INSTALMENT, PAYMENT } from "./records/billing";
+import { COMMISSION_RULE } from "./records/commission";
 import { INVOICE, QUOTE } from "./records/invoices";
 import { FOLLOWUP_RULE } from "./records/followups";
 import { DIAGNOSIS_CODE, FORM_TEMPLATE, MEASURE_TYPE } from "./records/forms";
@@ -61,6 +62,7 @@ const SERVICE_RECORDS: readonly RecordDefinition[] = Object.freeze([
   EXPENSE_KIND,
   INVOICE,
   QUOTE,
+  COMMISSION_RULE,
   FORM_TEMPLATE,
   MEASURE_TYPE,
   DIAGNOSIS_CODE,

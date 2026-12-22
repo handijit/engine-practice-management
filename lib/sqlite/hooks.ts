@@ -203,6 +203,8 @@ type PracticeHooks = {
   readonly statementSources: Map<string, StatementSource>;
   /** Why a file must not be destroyed yet (an open plan); null when nothing holds it. */
   readonly disposalHolds: ((clientId: string) => string | null)[];
+  /** What a charged work cost outside (a laboratory's bill), by its charge, in kuruş. */
+  readonly workCost: ((chargeId: string) => number)[];
   /** The rows of other packages that go with a file, or stay without it. */
   readonly disposalGroups: ((
     destroyed: DestroyedFiles
@@ -218,6 +220,7 @@ const createHooks = (events: EventBus): PracticeHooks => ({
   dossier: [],
   statementSources: new Map(),
   disposalHolds: [],
+  workCost: [],
   disposalGroups: [],
 });
 

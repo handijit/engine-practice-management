@@ -202,19 +202,25 @@ const createInstalments = (
     },
     create: ({ method, note, ...terms }) => {
       const { items } = amountOf(terms);
-      const chosen = [...terms.charges, ...chargeItems(terms.client, items)];
-      if (chosen.length === 0)
+      const shares = new Map<string, number>([
+        ...terms.charges.map(
+          (id) => [id, charges.openShare(charges.get(id))] as const
+        ),
+        // The whole of what is charged for the agreement: a deposit pays the first instalment.
+        ...chargeItems(terms.client, items).map(
+          (id) => [id, charges.get(id).client_share] as const
+        ),
+      ]);
+      if (shares.size === 0)
         throw practiceError(
           "INVALID",
           "Ödeme planına girecek borcu seçin.",
           "charges"
         );
-      const total = chosen.reduce(
-        (sum, id) => sum + charges.openShare(charges.get(id)),
-        0
-      );
+      const total = [...shares.values()].reduce((sum, share) => sum + share, 0);
       const plan = billingSchedule.createPlan(planOf(terms, total, note));
-      for (const id of chosen) charges.plan(id, plan.id);
+      for (const [id, share] of shares)
+        if (share > 0) charges.plan(id, plan.id, share);
       const debts = data.db
         .prepare(
           `SELECT a.party_movement_id AS debt FROM billingschedule_installment i
