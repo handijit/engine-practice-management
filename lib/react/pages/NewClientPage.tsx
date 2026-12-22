@@ -2,6 +2,7 @@ import { useLoad } from "@handijitcom/app-kit/program-react";
 import {
   DuplicateNotice,
   useNavigation,
+  useOnScreen,
   Wizard,
 } from "@handijitcom/app-kit/react";
 import {
@@ -167,6 +168,7 @@ type Written = { client?: string; owner?: string; relation?: string | null };
 const NewPerson = (): ReactElement => {
   const { call, lower, term } = useEngine();
   const navigation = useNavigation<Route>();
+  const isOnScreen = useOnScreen();
   const person = useFields("client");
   const relative = useFields("relation");
   const policy = useFields("coverage");
@@ -311,7 +313,7 @@ const NewPerson = (): ReactElement => {
           relative.values["can_consent"] === true ? done.relation : null
         );
         toast.success(`${name} kaydedildi.`);
-        navigation.replace({ view: "client", id: client });
+        if (isOnScreen()) navigation.replace({ view: "client", id: client });
       }}
     />
   );
@@ -321,6 +323,7 @@ const NewPerson = (): ReactElement => {
 const NewAnimal = (): ReactElement => {
   const { call, lower, term } = useEngine();
   const navigation = useNavigation<Route>();
+  const isOnScreen = useOnScreen();
   const [known, setKnown] = useState<Named | null>(null);
   const owner = useFields("owner");
   const animal = useFields("animal");
@@ -378,7 +381,8 @@ const NewAnimal = (): ReactElement => {
         ).id;
         await told.save(done.client, null);
         toast.success(`${String(animal.values["name"])} kaydedildi.`);
-        navigation.replace({ view: "client", id: done.client });
+        if (isOnScreen())
+          navigation.replace({ view: "client", id: done.client });
       }}
     />
   );

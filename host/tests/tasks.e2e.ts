@@ -1,9 +1,9 @@
 // The first slice's work, done as a user does it: by clicks, in the built host. The words a
 // patient brings are looked for in every file of the user folder afterwards, and not found.
-import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { qaFolder } from "@handijitcom/qa";
 import { expect, test } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 
@@ -63,7 +63,7 @@ const openFile = async (page: Page, name: RegExp) => {
   await tab(page, /^Tümü/);
   await openRow(page, name);
 };
-const outside = mkdtempSync(join(tmpdir(), "qa-files-"));
+const outside = qaFolder("qa-files-");
 const outsideFile = (name: string, content: Buffer | string): string => {
   const path = join(outside, name);
   writeFileSync(path, content);

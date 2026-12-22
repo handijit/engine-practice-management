@@ -1,6 +1,7 @@
 import { moduleTables, sampleOps } from "@handijitcom/engine-kit/sqlite";
 import type {
   OperationTable,
+  SamplePart,
   SampleScript,
 } from "@handijitcom/engine-kit/sqlite";
 
@@ -8,10 +9,29 @@ import { PRACTICE_MIGRATION_CHAIN } from "../chain";
 import type { PracticeWorld } from "../world";
 
 const FOLLOWUPS = "reminder_followup";
+/** What a record of this engine is whole with: a file with its card, a visit with its notes and debt. */
+const PARTS: readonly SamplePart[] = [
+  ["party_movement", "source_id"],
+  ["practice_appointment", "source_id"],
+  ["practice_charge", "source_id"],
+  ["practice_client", "contact_id"],
+  ["practice_client_group_member", "group_id"],
+  ["practice_coverage", "client_id"],
+  ["practice_diagnosis", "encounter_id"],
+  ["practice_encounter_addendum", "encounter_id"],
+  ["practice_form_profile", "template_id"],
+  ["practice_goal", "plan_id"],
+  ["practice_measurement", "encounter_id"],
+  ["practice_medication", "encounter_id"],
+  ["practice_package", "product_id"],
+  ["practice_plan_item", "plan_id"],
+  ["practice_price_list", "price_list_id"],
+  ["practice_service", "product_id"],
+];
 
 /** `sample`: the sector's sample through the engine's own operations, removed row by row. */
 const sampleModule = (
-  { clock, data, operations, ops, undo }: PracticeWorld,
+  { clock, data, operations, ops, services, undo }: PracticeWorld,
   script: SampleScript,
   /** Writes what a new day brings: whom to call. */
   startDay: () => void
@@ -27,17 +47,26 @@ const sampleModule = (
     registry: moduleTables(PRACTICE_MIGRATION_CHAIN),
     clock,
     undo,
-    // The nights since wrote calls for the sample's files too.
+    // The nights since wrote calls for the sample's files too; a call somebody made is theirs.
     alsoCleared: () => ({
       [FOLLOWUPS]: (
         data.db
           .prepare(
             `SELECT f.id AS id FROM ${FOLLOWUPS} f JOIN data_sample s
-             ON s.table_name = 'practice_client' AND s.row_id = f.subject_id`
+             ON s.table_name = 'practice_client' AND s.row_id = f.subject_id
+             WHERE f.rule_id IS NOT NULL AND f.attempts = 0`
           )
           .all() as { id: string }[]
       ).map(({ id }) => id),
     }),
+    keep: { parts: PARTS },
+    // What the accounts, the tills and the shelves hold is worked out from the rows that stay.
+    afterClear: () => {
+      services.treasury.rebuildBalances();
+      services.party.ledger.rebuildBalances();
+      services.stock.rebuild();
+      services.scheduling.rebuild();
+    },
   });
 
 export { sampleModule };

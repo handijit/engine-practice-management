@@ -3,17 +3,16 @@
 // the documents open again, byte for byte.
 import {
   copyFileSync,
-  mkdtempSync,
   readFileSync,
   readdirSync,
   statSync,
   truncateSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateRawSync } from "node:zlib";
 
+import { qaFolder } from "@handijitcom/qa";
 import { expect, test } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 
@@ -23,7 +22,7 @@ import { launchHost, passFirstStart, unlock } from "./launch";
 
 const PATIENT = "Zeynep Karadağ";
 const PLAIN = ["Karadağ", "karadag", "tahlil", "Hemoglobin"];
-const outside = mkdtempSync(join(tmpdir(), "qa-files-"));
+const outside = qaFolder("qa-files-");
 
 const crc = (bytes: Buffer): number => {
   let sum = ~0;

@@ -1,10 +1,10 @@
 // S22 on the real program: the process killed while it writes, its journal cut in the middle of
 // the last line, the file opened again with the printed code, and no plain word on the disk: the
 // data, the journal, the documents with their thumbnails, the backup, the logs, the page's cache.
-import { mkdtempSync, statSync, truncateSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { statSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { qaFolder } from "@handijitcom/qa";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
@@ -45,7 +45,7 @@ test("S22: the encrypted file survives a kill and holds no plain word", async ()
     alert_note: "Penisilin alerjisi",
   });
   // The documents come from a folder outside the program's own.
-  const outside = mkdtempSync(join(tmpdir(), "qa-files-"));
+  const outside = qaFolder("qa-files-");
   for (const [file, bytes] of [
     ["tahlil-sonucu.pdf", PDF],
     ["tahlil-sonucu.png", PNG],
