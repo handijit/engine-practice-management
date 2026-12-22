@@ -64,7 +64,8 @@ describe("the engine's lists", () => {
   it("puts every record and report in a module of the engine", () => {
     for (const { module } of [...RECORDS, ...SERVICE_RECORDS])
       expect(MODULE_LIST).toContain(module);
-    for (const { group } of practiceReports(String)) expect(MODULE_LIST).toContain(group);
+    for (const { group } of practiceReports(String))
+      expect(MODULE_LIST).toContain(group);
   });
 
   it("has a default for every message text, with only the marks the text fills", () => {

@@ -11,6 +11,7 @@ coverage/
 .env.*
 !.env.example
 host/out/
+host/out-animals/
 host/dist/
 host/test-results/
 host/qa-report/

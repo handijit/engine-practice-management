@@ -1,0 +1,37 @@
+import { definePracticeProgram } from "@handijitcom/engine-practice-management";
+import { describe, expect, it } from "vitest";
+
+import { sampleOf } from "../../host/sample";
+import { openPractice } from "../support/practice";
+
+describe.each(["people", "animals"] as const)(
+  "the host's sample of %s",
+  (clients) => {
+    it("fills every screen and is cleared without a trace", () => {
+      const practice = openPractice({
+        program: definePracticeProgram({
+          id: "sample-test",
+          name: "Sample Test",
+          glyph: "program-frame",
+          clients,
+        }),
+        sector: { sample: sampleOf(clients) },
+      });
+      const files = clients === "animals" ? "party.animal" : "party.client";
+      practice.call("sample.load");
+      expect(practice.list(files).total).toBeGreaterThan(2);
+      expect(
+        practice.call<{ rows: object[] }>("forms.response.open", { limit: 5 })
+      ).toMatchObject({ total: 1, rows: [{ name: "Başvuru formu" }] });
+      practice.call("sample.clear");
+      for (const channel of [
+        files,
+        "services.service",
+        "staff.employee",
+        "forms.template",
+        "party.institution",
+      ])
+        expect(practice.list(channel).total, channel).toBe(0);
+    });
+  }
+);

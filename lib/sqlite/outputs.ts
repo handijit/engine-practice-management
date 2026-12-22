@@ -6,6 +6,11 @@ import type {
   ResponseId,
   TemplateId,
 } from "@handijitcom/domain-dynamic-form";
+import {
+  accountStatementData,
+  accountStatementFile,
+  accountStatementTemplate,
+} from "@handijitcom/domain-party";
 import { PRIVACY_TEXTS } from "@handijitcom/domain-privacy";
 import {
   blanksOf,
@@ -292,6 +297,40 @@ const registerOutputs = (
       fileName: `dosya-${needFile(world, clientId).file_no}.xlsx`,
       tables: dossierTables(world, account, clientId),
     }),
+  });
+
+  /** An account's statement (ORTAK section 17): a person's, an owner's or an institution's. */
+  const statementOf = (accountId: string, params: unknown) => {
+    const range = read(
+      z.object({ from: day.optional(), to: day.optional() }),
+      params
+    );
+    const holder = needed(
+      services.party.accounts.get(accountId as never),
+      "Hesap bulunamadı."
+    );
+    const contact = services.party.contacts.get(holder.contactId) as {
+      name: string;
+      phoneE164: string;
+    };
+    return {
+      statement: account.statement(accountId, {
+        ...(range.from === undefined ? {} : { from: range.from }),
+        ...(range.to === undefined ? {} : { to: range.to }),
+      }),
+      customer: { name: contact.name, phone: contact.phoneE164 || null },
+      today: clock.today(),
+    };
+  };
+  outputs.register({
+    code: "account-statement",
+    layouts: { A4: accountStatementTemplate({ partyLabel: "Hesap sahibi" }) },
+    data: (accountId, company, params) => ({
+      company,
+      ...accountStatementData(statementOf(accountId, params)),
+    }),
+    excel: (accountId, params) =>
+      accountStatementFile(statementOf(accountId, params)),
   });
 
   /** A form's questions by their sections; a table under its own question. */

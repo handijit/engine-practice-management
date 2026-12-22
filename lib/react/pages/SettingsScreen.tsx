@@ -15,9 +15,20 @@ import {
   isImported,
   MESSAGE_TEXTS,
 } from "@handijitcom/engine-practice-management";
+import { Alert } from "@handijitcom/ui";
 import type { FC } from "react";
 
+import { useEngine } from "../kit";
 import type { Route, SettingsSection } from "../routes";
+import {
+  ConsentSettings,
+  FormSettings,
+  InstitutionSettings,
+  ServiceSettings,
+  StaffSettings,
+  useConsentSettings,
+} from "./settings-lists";
+import { RetentionSettings } from "./settings-retention";
 
 type SettingsScreenProps = {
   readonly bridge: ProgramBridge;
@@ -32,12 +43,69 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
   section = "company",
 }) => {
   const navigation = useNavigation<Route>();
-  const company = useCompanySettings();
+  const company = useCompanySettings({
+    texts: {
+      name: "Kurum adı",
+      nameRequired: "Kurum adını yazın.",
+      saved: "Kurum bilgileri kaydedildi.",
+    },
+  });
   const messages = useMessageTextSettings({ texts: MESSAGE_TEXTS });
+  const consents = useConsentSettings();
+  const { term } = useEngine();
   return (
     <SettingsPage<SettingsSection>
       sections={[
-        { id: "company", label: "Firma", ...company },
+        {
+          id: "company",
+          label: "Kurum bilgisi",
+          description: "Yazdırdığınız her belgenin başında görünür.",
+          ...company,
+        },
+        {
+          id: "staff",
+          label: "Personel",
+          description: `Dosyada sorumlu olan ${term("staff.plural").toLocaleLowerCase("tr-TR")}. Programa girişle ilgisi yoktur.`,
+          content: <StaffSettings />,
+        },
+        {
+          id: "services",
+          label: "Hizmet ve paketler",
+          description: "Fiyatlar KDV dahildir; belgede böyle geçer.",
+          content: <ServiceSettings />,
+        },
+        {
+          id: "institutions",
+          label: term("institution.plural"),
+          description:
+            "Ücretin bir bölümünü ödeyen sigorta, firma ve kurumlar.",
+          content: <InstitutionSettings />,
+        },
+        {
+          id: "forms",
+          label: "Formlar ve ölçümler",
+          content: <FormSettings />,
+        },
+        {
+          id: "consents",
+          label: "Aydınlatma ve rıza metinleri",
+          description:
+            "Aydınlatma ile her açık rıza ayrı metindir, ayrı basılır ve ayrı imzalanır.",
+          content: (
+            <ConsentSettings
+              isHealth={consents.form?.isHealth ?? true}
+              onHealth={(isHealth) => consents.setForm({ isHealth })}
+            />
+          ),
+          onSave: consents.save,
+          isDirty: consents.isDirty,
+          isSaving: consents.isSaving,
+        },
+        {
+          id: "retention",
+          label: "Saklama ve imha",
+          content: <RetentionSettings />,
+        },
         ...(MESSAGE_TEXTS.length === 0
           ? []
           : [
@@ -65,7 +133,20 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
         {
           id: "backup",
           label: "Yedekleme",
-          content: <BackupSettings bridge={bridge} />,
+          content: (
+            <div className="hd-practice-stack">
+              <Alert
+                tone="info"
+                title="Programda giriş yoktur"
+                variant="inline"
+              >
+                Bu bilgisayarı açan herkes dosyaları görür. Bilgisayarınıza
+                parola koyun ve masadan kalkarken ekranı kilitleyin. Dosyalar
+                diskte ve yedekte şifrelidir.
+              </Alert>
+              <BackupSettings bridge={bridge} />
+            </div>
+          ),
         },
         {
           id: LICENSE_SECTION,

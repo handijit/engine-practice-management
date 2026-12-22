@@ -26,9 +26,16 @@ const alias = [
 
 const target = resolveBuildTarget(process.env);
 
+// The host is built twice: people's files, and animals' with their owners (`out-animals`).
+const clients =
+  process.env["HOST_CLIENTS"] === "animals" ? "animals" : "people";
+const out = clients === "animals" ? "out-animals" : "out";
+const hostDefine = { __HOST_CLIENTS__: JSON.stringify(clients) };
+
 export default defineConfig({
   main: {
     define: {
+      ...hostDefine,
       __BUILD_TARGET__: JSON.stringify(target),
       __IS_LOCAL_BUILD__: JSON.stringify(target.name === "local"),
       // Read here: the packed application has no stylesheet files to read at start.
@@ -36,7 +43,7 @@ export default defineConfig({
     },
     resolve: { alias },
     build: {
-      outDir: dir("out/main"),
+      outDir: dir(`${out}/main`),
       externalizeDeps: false,
       rollupOptions: {
         input: {
@@ -52,7 +59,7 @@ export default defineConfig({
   preload: {
     resolve: { alias },
     build: {
-      outDir: dir("out/preload"),
+      outDir: dir(`${out}/preload`),
       externalizeDeps: false,
       rollupOptions: {
         input: { index: dir("src/preload/index.ts") },
@@ -63,12 +70,13 @@ export default defineConfig({
     },
   },
   renderer: {
+    define: hostDefine,
     root: dir("src/renderer"),
     resolve: { alias, dedupe: ["react", "react-dom"] },
     logLevel: "error",
     oxc: { jsx: { runtime: "automatic" } },
     build: {
-      outDir: dir("out/renderer"),
+      outDir: dir(`${out}/renderer`),
       rollupOptions: { input: { index: dir("src/renderer/index.html") } },
     },
   },

@@ -2,6 +2,7 @@ build/
 coverage/
 package-lock.json
 host/out/
+host/out-animals/
 host/dist/
 host/test-results/
 host/qa-report/

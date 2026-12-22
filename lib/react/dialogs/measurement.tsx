@@ -1,0 +1,237 @@
+import { todayIso } from "@handijitcom/app-kit";
+import { useLoad } from "@handijitcom/app-kit/program-react";
+import { WriteButton, WriteFormDialog } from "@handijitcom/app-kit/react";
+import {
+  DateField,
+  Field,
+  FormGrid,
+  FormGridItem,
+  formatNumber,
+  QuantityInput,
+  Select,
+  Text,
+  UIVariant,
+} from "@handijitcom/ui";
+import type { ReactElement } from "react";
+import { useState } from "react";
+
+import { LIST_LIMIT, useEngine, useSave } from "../kit";
+import type { Named, Page, Row } from "../kit";
+
+type MeasureType = Row & {
+  readonly name: string;
+  readonly unit: string | null;
+  readonly ref_low: number | null;
+  readonly ref_high: number | null;
+  readonly formula: string | null;
+  readonly qualifiers: readonly { readonly name: string }[];
+};
+/** A measurement as `forms.measure.list` answers it. */
+type Measured = {
+  readonly id: string;
+  readonly version: number;
+  readonly type: string;
+  readonly name: string;
+  readonly unit: string;
+  readonly qualifier: string;
+  /** qty4 */
+  readonly value: number;
+  readonly measured_on: string;
+  readonly is_outside: boolean;
+  readonly is_computed: boolean;
+};
+
+const QTY = 10_000;
+const DIGITS = 4;
+/** The measures drawn at once; the others are added by name (TASARIM section 4). */
+const DRAWN = 5;
+/** A measured value as it is read ("72,5 kg"). */
+const measureText = (value: number, unit: string | null): string =>
+  [
+    formatNumber(value / QTY, DIGITS),
+    unit === null || unit === "" ? null : unit,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+/** The range a healthy value stands in, in words. */
+const rangeText = ({ ref_low, ref_high, unit }: MeasureType): string | null =>
+  ref_low === null && ref_high === null
+    ? null
+    : `Beklenen: ${
+        ref_low !== null && ref_high !== null
+          ? `${measureText(ref_low, null)}–${measureText(ref_high, unit)}`
+          : ref_low === null
+            ? `en çok ${measureText(ref_high as number, unit)}`
+            : `en az ${measureText(ref_low, unit)}`
+      }`;
+
+/**
+ * Ölçüm gir: what was measured on a day, only the ones filled in; the computed ones follow by
+ * themselves. With `row`, the one measurement is corrected.
+ */
+const MeasurementDialog = ({
+  client,
+  row = null,
+  onClose,
+  onSaved,
+  onRemove,
+}: {
+  readonly client: Named;
+  readonly row?: Measured | null;
+  /** Deletes the one being corrected. */
+  readonly onRemove?: () => void;
+  readonly onClose: () => void;
+  readonly onSaved: () => void;
+}): ReactElement => {
+  const { call, lower } = useEngine();
+  const [on, setOn] = useState(row?.measured_on ?? todayIso());
+  const [values, setValues] = useState<Readonly<Record<string, number | null>>>(
+    row === null ? {} : { [row.type]: row.value }
+  );
+  const [places, setPlaces] = useState<Readonly<Record<string, string>>>(
+    row === null ? {} : { [row.type]: row.qualifier }
+  );
+  const [added, setAdded] = useState<readonly string[]>([]);
+  const save = useSave(["on"]);
+  const types = useLoad(
+    () =>
+      call<Page<MeasureType>>("forms.measure-type:list", { limit: LIST_LIMIT }),
+    []
+  );
+  const measured = (types.data?.rows ?? []).filter(
+    ({ formula, id }) =>
+      (formula ?? "") === "" && (row === null || row.type === id)
+  );
+  const drawn = measured.filter(
+    ({ id }, index) => index < DRAWN || added.includes(id)
+  );
+  const others = measured.filter((type) => !drawn.includes(type));
+  const items = drawn.flatMap(({ id }) => {
+    const value = values[id] ?? null;
+    return value === null
+      ? []
+      : [
+          {
+            type: id,
+            qualifier: places[id] ?? "",
+            value,
+            ...(row === null ? {} : { id: row.id, version: row.version }),
+          },
+        ];
+  });
+  return (
+    <WriteFormDialog
+      isOpen
+      onClose={onClose}
+      title={`${row === null ? "Ölçüm gir" : row.name} · ${client.name}`}
+      submitLabel="Kaydet"
+      isSubmitting={save.isSaving}
+      isDirty={items.length > 0}
+      isSubmitDisabled={items.length === 0}
+      submitDisabledReason="En az bir ölçüm yazın."
+      error={save.error}
+      onSubmit={async () => {
+        const isDone = await save.run(() =>
+          call("forms.measure.save", { client: client.id, on, items })
+        );
+        if (isDone) onSaved();
+      }}
+      size="standard"
+      testId="measurement-dialog"
+    >
+      <FormGrid>
+        <FormGridItem span={6}>
+          <Field label="Tarih" isRequired error={save.fieldError("on")}>
+            {(props) => (
+              <DateField
+                {...props}
+                max={todayIso()}
+                value={on}
+                onChange={(event) => setOn(event.target.value)}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+        {types.data !== null && drawn.length === 0 && (
+          <FormGridItem span={12}>
+            <Text>
+              Önce Ayarlar › Formlar ve ölçümler bölümünde{" "}
+              {lower("measureType")} ekleyin.
+            </Text>
+          </FormGridItem>
+        )}
+        {drawn.map((type) => {
+          const { id, name, unit, qualifiers } = type;
+          const range = rangeText(type);
+          return (
+            <FormGridItem key={id} span={6}>
+              <Field label={name} {...(range === null ? {} : { hint: range })}>
+                {(props) => (
+                  <QuantityInput
+                    {...props}
+                    unitDigits={DIGITS}
+                    {...(unit === null ? {} : { unit })}
+                    value={values[id] ?? null}
+                    onChange={(value) =>
+                      setValues((now) => ({ ...now, [id]: value }))
+                    }
+                  />
+                )}
+              </Field>
+              {qualifiers.length > 0 && (
+                <Select<string>
+                  label={`${name}: yer ya da yön`}
+                  options={[
+                    { value: "", label: "Yer ya da yön yok" },
+                    ...qualifiers.map((each) => ({
+                      value: each.name,
+                      label: each.name,
+                    })),
+                  ]}
+                  value={places[id] ?? ""}
+                  onChange={(place) =>
+                    setPlaces((now) => ({ ...now, [id]: place }))
+                  }
+                />
+              )}
+            </FormGridItem>
+          );
+        })}
+        {onRemove !== undefined && (
+          <FormGridItem span={12}>
+            <WriteButton
+              type="button"
+              variant={UIVariant.SECONDARY}
+              onClick={onRemove}
+            >
+              Bu ölçümü sil
+            </WriteButton>
+          </FormGridItem>
+        )}
+        {others.length > 0 && (
+          <FormGridItem span={6}>
+            <Field label="Başka ölçüm ekle">
+              {(props) => (
+                <Select<string>
+                  {...props}
+                  label="Başka ölçüm ekle"
+                  placeholder="Seçin"
+                  options={others.map(({ id, name }) => ({
+                    value: id,
+                    label: name,
+                  }))}
+                  value={null}
+                  onChange={(id) => setAdded((now) => [...now, id])}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+        )}
+      </FormGrid>
+    </WriteFormDialog>
+  );
+};
+
+export type { Measured, MeasureType };
+export { MeasurementDialog, measureText };

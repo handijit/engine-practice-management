@@ -1,0 +1,271 @@
+import {
+  ProgramRecordDialog,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
+import {
+  ContentCard,
+  RecordPage,
+  TableCard,
+  useNavigation,
+} from "@handijitcom/app-kit/react";
+import {
+  ConfirmDialog,
+  DataTable,
+  formatPhone,
+  FormGrid,
+  FormGridItem,
+  ReadOnlyValue,
+  StatusBadge,
+  toast,
+} from "@handijitcom/ui";
+import type { ReactElement } from "react";
+import { useState } from "react";
+
+import { AccountTab } from "../account";
+import { act, LIST_LIMIT, statusBadge, useEngine } from "../kit";
+import type { ClientRow, Page, Row } from "../kit";
+import type { Route } from "../routes";
+
+type PartyRow = Row & {
+  readonly name: string;
+  readonly phone: string | null;
+  readonly email: string | null;
+  readonly tax_number: string | null;
+  readonly tax_office: string | null;
+  readonly address: string | null;
+  readonly district: string | null;
+  readonly city: string | null;
+};
+/** Whose card it is, and what hangs on it. */
+type PartyKind = {
+  readonly record: "institution" | "owner";
+  readonly back: Route;
+  readonly fields: readonly string[];
+  /** The account its work is written to: an institution's record is its account. */
+  readonly accountOf: (row: PartyRow) => string | null;
+};
+
+const CONTACT_FIELDS = [
+  "phone",
+  "email",
+  "address",
+  "district",
+  "city",
+] as const;
+const KINDS: Readonly<Record<PartyKind["record"], PartyKind>> = {
+  owner: {
+    record: "owner",
+    back: { view: "clients", tab: "owners" },
+    fields: ["name", "tax_number", "tax_office"],
+    accountOf: (row) => row["account"] as string | null,
+  },
+  institution: {
+    record: "institution",
+    back: { view: "settings", section: "institutions" },
+    fields: ["name", "kind", "tax_number", "tax_office", "e_invoice"],
+    accountOf: (row) => row.id,
+  },
+};
+
+/** The animals of an owner, each opening its file. */
+const Animals = ({ owner }: { readonly owner: string }): ReactElement => {
+  const { call, lower, term } = useEngine();
+  const navigation = useNavigation<Route>();
+  const load = useLoad(
+    () =>
+      call<Page<ClientRow>>("party.animal:list", {
+        filters: { owner: [owner] },
+        limit: LIST_LIMIT,
+      }),
+    [owner]
+  );
+  return (
+    <TableCard title={term("animal.plural")}>
+      <DataTable<ClientRow>
+        label={term("animal.plural")}
+        rows={[...(load.data?.rows ?? [])]}
+        getRowKey={(row) => row.id}
+        isLoading={load.data === null && load.error === null}
+        emptyMessage={load.error ?? `Henüz ${lower("animal")} yok.`}
+        onRowActivate={(row) =>
+          navigation.navigate({ view: "client", id: row.id })
+        }
+        columns={[
+          {
+            key: "name",
+            label: "Ad",
+            isAlwaysVisible: true,
+            render: (row) => row.name,
+          },
+          { key: "file", label: "Dosya no", render: (row) => row.file_no },
+          {
+            key: "status",
+            label: "Durum",
+            render: (row) => {
+              const { label, tone } = statusBadge(row.client_status);
+              return <StatusBadge tone={tone}>{label}</StatusBadge>;
+            },
+          },
+        ]}
+      />
+    </TableCard>
+  );
+};
+
+/** Sahip or kurum: a card with its phone and tax details, and its account. */
+const PartyPage = ({
+  kind,
+  id,
+  tab = "info",
+}: {
+  readonly kind: PartyKind["record"];
+  readonly id: string;
+  readonly tab?: string;
+}): ReactElement => {
+  const { call, term } = useEngine();
+  const navigation = useNavigation<Route>();
+  const { accountOf, back, fields, record } = KINDS[kind];
+  const [dialog, setDialog] = useState<"card" | "contact" | "remove" | null>(
+    null
+  );
+  const load = useLoad(
+    () => call<PartyRow>(`party.${record}:get`, id),
+    [record, id]
+  );
+  const row = load.data;
+  const account = row === null ? null : accountOf(row);
+  const close = (): void => setDialog(null);
+  const shown = (label: string, value: string | null, span: 4 | 6 | 12 = 4) => (
+    <FormGridItem span={span}>
+      <ReadOnlyValue label={label} value={value === "" ? null : value} />
+    </FormGridItem>
+  );
+  return (
+    <>
+      <RecordPage
+        title={row?.name ?? term(record)}
+        meta={
+          row === null || row.phone === null || row.phone === ""
+            ? term(record)
+            : `${term(record)} · ${formatPhone(row.phone)}`
+        }
+        back={{
+          label: term(`${record}.plural`),
+          onClick: () => navigation.navigate(back),
+        }}
+        actions={[
+          {
+            id: "card",
+            label: "Bilgileri düzenle",
+            isWrite: true,
+            onSelect: () => setDialog("card"),
+          },
+          {
+            id: "contact",
+            label: "İletişimi düzenle",
+            isWrite: true,
+            onSelect: () => setDialog("contact"),
+          },
+          {
+            id: "remove",
+            label: "Kaydı sil",
+            isDanger: true,
+            onSelect: () => setDialog("remove"),
+          },
+        ]}
+        activeTabId={tab}
+        onTabChange={(next) =>
+          navigation.replace({ view: record, id, tab: next })
+        }
+        isLoading={load.isLoading && row === null}
+        error={load.error}
+        onRetry={load.reload}
+        testId={record}
+        tabs={[
+          {
+            id: "info",
+            label: "Bilgiler",
+            frame: "cards",
+            content:
+              row === null ? null : (
+                <>
+                  <ContentCard title="Bilgiler">
+                    <FormGrid>
+                      {shown(
+                        "Telefon",
+                        row.phone === null || row.phone === ""
+                          ? null
+                          : formatPhone(row.phone)
+                      )}
+                      {shown("E-posta", row.email)}
+                      {shown("TCKN ya da vergi no", row.tax_number)}
+                      {shown(
+                        "Adres",
+                        [row.address, row.district, row.city]
+                          .filter(Boolean)
+                          .join(", "),
+                        12
+                      )}
+                    </FormGrid>
+                  </ContentCard>
+                  {kind === "owner" && <Animals owner={id} />}
+                </>
+              ),
+          },
+          {
+            id: "account",
+            label: "Hesap",
+            frame: "cards",
+            content: account === null ? null : <AccountTab account={account} />,
+          },
+        ]}
+      />
+      {row === null || dialog === null ? null : dialog === "remove" ? (
+        <ConfirmDialog
+          isOpen
+          variant="destructive"
+          title={`${row.name} silinsin mi?`}
+          description="Dosyası, poliçesi ya da hesap hareketi olan kayıt silinmez."
+          confirmLabel="Kaydı sil"
+          onClose={close}
+          onConfirm={() =>
+            act(async () => {
+              const gone = await call<{ version: number }>(
+                `party.${record}:remove`,
+                { id, version: row.version }
+              );
+              navigation.navigate(back);
+              toast.success(`${row.name} silindi.`, {
+                action: {
+                  label: "Geri al",
+                  onClick: () =>
+                    void act(async () => {
+                      await call(`party.${record}:restore`, {
+                        id,
+                        version: gone.version,
+                      });
+                      navigation.navigate({ view: record, id });
+                    }),
+                },
+              });
+            })
+          }
+        />
+      ) : (
+        <ProgramRecordDialog
+          record={record}
+          row={row}
+          fields={dialog === "card" ? fields : CONTACT_FIELDS}
+          title={row.name}
+          onClose={close}
+          onSaved={() => {
+            close();
+            load.reload();
+          }}
+        />
+      )}
+    </>
+  );
+};
+
+export { PartyPage };

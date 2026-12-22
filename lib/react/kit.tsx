@@ -1,0 +1,237 @@
+import { fieldError, ProgramRefusalError } from "@handijitcom/app-kit";
+import {
+  sayError,
+  useEngine as useKitEngine,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
+import type { Engine } from "@handijitcom/app-kit/program-react";
+import { useOpen as useOpenRoute } from "@handijitcom/app-kit/react";
+import { CLIENT_STATUSES } from "@handijitcom/engine-practice-management";
+import type { PracticeProgramDefinition } from "@handijitcom/engine-practice-management";
+import { Combobox, Field, toast } from "@handijitcom/ui";
+import type { StatusTone } from "@handijitcom/ui";
+import type { ReactElement } from "react";
+import { useState } from "react";
+
+import type { Route } from "./routes";
+
+/** A record list's page as `<record>:list` answers it. */
+type Page<Row> = { readonly rows: readonly Row[]; readonly total: number };
+type Named = { readonly id: string; readonly name: string };
+/** Any record's row: its id, its version and its fields. */
+type Row = Readonly<Record<string, unknown>> & {
+  readonly id: string;
+  readonly version: number;
+};
+
+/** The most rows a list draws; past it the search narrows. */
+const LIST_LIMIT = 200;
+
+const useEngine = (): Engine<PracticeProgramDefinition> =>
+  useKitEngine<PracticeProgramDefinition>();
+
+/** What opens a record's page, for a `Reference`; nothing without an id. */
+const useOpen = (): ReturnType<typeof useOpenRoute<Route>> =>
+  useOpenRoute<Route>();
+
+/** A person's or an animal's file as its list and its page read it. */
+type ClientRow = Row & {
+  readonly name: string;
+  readonly file_no: string;
+  readonly phone?: string | null;
+  readonly email?: string | null;
+  readonly tax_number?: string | null;
+  readonly address?: string | null;
+  readonly district?: string | null;
+  readonly city?: string | null;
+  readonly owner?: string;
+  readonly owner_phone?: string | null;
+  readonly birth_date: string | null;
+  readonly sex: string;
+  readonly client_status: string;
+  readonly source_channel: string | null;
+  readonly alert_note: string | null;
+  readonly primary_staff: string | null;
+  readonly last_visit: string | null;
+  readonly balance?: number | null;
+};
+
+/** An account now (`party.account.state`). */
+type AccountNow = {
+  readonly balance: number;
+  readonly overdue: number;
+  readonly dueDate: string | null;
+};
+
+type Badge = { readonly label: string; readonly tone: StatusTone };
+
+const STATUS_TONES: Readonly<Record<string, StatusTone>> = {
+  active: "info",
+  prospect: "warning",
+  passive: "neutral",
+  deceased: "neutral",
+};
+/** The badge of a file's state (ux/practice-management.md section 2). */
+const statusBadge = (status: string): Badge => ({
+  label: labelOf(CLIENT_STATUSES, status),
+  tone: STATUS_TONES[status] ?? "neutral",
+});
+
+type Option = { readonly value: string; readonly label: string };
+
+/** A choice's word; nothing for a value the list does not have. */
+const labelOf = (options: readonly Option[], value: unknown): string =>
+  options.find((option) => option.value === value)?.label ?? "";
+
+/** Runs an act of a page; a refusal is said in its own sentence. */
+const act = async (work: () => Promise<unknown>): Promise<void> => {
+  try {
+    await work();
+  } catch (cause) {
+    toast.error(sayError(cause));
+  }
+};
+
+/**
+ * A form's save: busy while it runs, a refusal said on its field (`fields`, those the form
+ * draws) or else over the buttons; `run` answers whether it was saved.
+ */
+const useSave = (
+  fields: readonly string[] = []
+): {
+  readonly isSaving: boolean;
+  readonly error: string | null;
+  readonly fieldError: (field: string) => string | undefined;
+  readonly run: (work: () => Promise<unknown>) => Promise<boolean>;
+} => {
+  const [isSaving, setSaving] = useState(false);
+  const [failure, setFailure] = useState<unknown>(null);
+  const isOnField =
+    failure instanceof ProgramRefusalError &&
+    failure.fields.some((issue) => fields.includes(issue.field));
+  return {
+    isSaving,
+    error: failure === null || isOnField ? null : sayError(failure),
+    fieldError: (field) =>
+      failure === null ? undefined : fieldError(failure, field),
+    run: async (work) => {
+      setSaving(true);
+      setFailure(null);
+      try {
+        await work();
+        return true;
+      } catch (cause) {
+        setFailure(cause);
+        return false;
+      } finally {
+        setSaving(false);
+      }
+    },
+  };
+};
+
+/** A record picked by searching its name: a file, an institution, a service. */
+const RecordChoice = ({
+  channel,
+  label,
+  value,
+  onChange,
+  error,
+  hint,
+  filters,
+  exclude,
+  placeholder = "Ad ya da numara",
+  isRequired = false,
+}: {
+  /** The record's channels (`party.dossier`). */
+  readonly channel: string;
+  readonly label: string;
+  readonly value: Named | null;
+  readonly onChange: (row: Named | null) => void;
+  readonly error?: string | undefined;
+  readonly hint?: string;
+  readonly filters?: Readonly<Record<string, unknown>>;
+  /** One that is not offered (the file already kept). */
+  readonly exclude?: string;
+  readonly placeholder?: string;
+  readonly isRequired?: boolean;
+}): ReactElement => {
+  const { call } = useEngine();
+  const [search, setSearch] = useState("");
+  const page = useLoad(
+    () =>
+      call<Page<Row & Named>>(`${channel}:list`, {
+        ...(search === "" ? {} : { search }),
+        ...(filters === undefined ? {} : { filters }),
+        limit: 20,
+      }),
+    [channel, search]
+  );
+  const rows = (page.data?.rows ?? []).filter((row) => row.id !== exclude);
+  const options = rows.map((row) => ({
+    value: row.id,
+    label: [row.name, row["file_no"], row["owner_name"]]
+      .filter((part) => typeof part === "string" && part !== "")
+      .join(" · "),
+  }));
+  const chosen =
+    value === null || options.some((option) => option.value === value.id)
+      ? options
+      : [{ value: value.id, label: value.name }, ...options];
+  return (
+    <Field
+      label={label}
+      isRequired={isRequired}
+      error={error}
+      {...(hint === undefined ? {} : { hint })}
+    >
+      {({ id, ...aria }) => (
+        <Combobox<string>
+          {...aria}
+          id={id}
+          label={label}
+          options={chosen}
+          value={value?.id ?? null}
+          onChange={(picked) => {
+            const row = rows.find((each) => each.id === picked);
+            onChange(row === undefined ? null : { id: row.id, name: row.name });
+          }}
+          onSearch={setSearch}
+          isLoading={page.isLoading}
+          labels={{
+            placeholder: "Seçin",
+            searchPlaceholder: placeholder,
+            emptyMessage: "Bulunamadı.",
+            clearLabel: "Seçimi kaldır",
+          }}
+        />
+      )}
+    </Field>
+  );
+};
+
+/** "12 kayıt", or how many of them are drawn when the list is longer. */
+const countText = (page: Page<unknown> | null, noun: string): string =>
+  page === null
+    ? ""
+    : page.total > page.rows.length
+      ? `${String(page.total)} ${noun}; ilk ${String(page.rows.length)} gösteriliyor, aramayla daraltın`
+      : `${String(page.total)} ${noun}`;
+
+/** A sentence's first letter in capitals, the Turkish way. */
+const capital = (text: string): string =>
+  `${text.charAt(0).toLocaleUpperCase("tr-TR")}${text.slice(1)}`;
+
+export type { AccountNow, Badge, ClientRow, Named, Page, Row };
+export {
+  act,
+  capital,
+  countText,
+  labelOf,
+  LIST_LIMIT,
+  RecordChoice,
+  statusBadge,
+  useEngine,
+  useOpen,
+  useSave,
+};

@@ -1,13 +1,13 @@
 import { checkProfile } from "@handijitcom/engine-kit";
 import type { TermWords, TextRef } from "@handijitcom/engine-kit";
 
-import { CONSENT_DRAFTS } from "./consent-texts";
+import { ANIMAL_CONSENT_DRAFTS, CONSENT_DRAFTS } from "./consent-texts";
 import type { ConsentDraft } from "./consent-texts";
 import { MODULE_LIST, MODULE_NEEDS } from "./modules";
 import { ENGINE_TERMS } from "./terms";
 
 /** The sidebar's items the engine has, Bugün first and Raporlar last. */
-const MENU_ITEMS = Object.freeze(["today", "reports"] as const);
+const MENU_ITEMS = Object.freeze(["today", "clients", "reports"] as const);
 
 type MenuItemId = (typeof MENU_ITEMS)[number];
 
@@ -19,13 +19,20 @@ type PracticeProgramSpec = {
   readonly name: string;
   /** The logo's pictogram (`@handijitcom/program-identity`). */
   readonly glyph: string;
+  /**
+   * Whose files the program keeps: people's (default), or animals' with their owners. It picks the
+   * list, the new file's steps and the ready texts.
+   */
+  readonly clients?: "people" | "animals";
+  /** Whether couples, families and groups come to one session (a psychologist's). Default false. */
+  readonly hasGroups?: boolean;
   /** The sidebar, in order; default every item of the engine. */
   readonly menu?: readonly MenuItemId[];
   /** The program's modules; default every module of the engine. */
   readonly modules?: readonly string[];
   /** The sector's words over the engine's. */
   readonly terms?: TermWords;
-  /** The ready notice and consent texts; default those of a practice for people. */
+  /** The ready notice and consent texts; default those of `clients`. */
   readonly consentTexts?: readonly ConsentDraft[];
 };
 
@@ -45,10 +52,12 @@ const definePracticeProgram = ({
   id,
   name,
   glyph,
+  clients = "people",
+  hasGroups = false,
   menu = MENU_ITEMS,
   modules = MODULE_LIST,
   terms = {},
-  consentTexts = CONSENT_DRAFTS,
+  consentTexts = clients === "animals" ? ANIMAL_CONSENT_DRAFTS : CONSENT_DRAFTS,
 }: PracticeProgramSpec): PracticeProgramDefinition => {
   checkProfile(
     { menu, modules },
@@ -64,6 +73,8 @@ const definePracticeProgram = ({
     id,
     name,
     glyph,
+    clients,
+    hasGroups,
     menu,
     modules,
     consentTexts,

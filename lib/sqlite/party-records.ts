@@ -136,7 +136,9 @@ const ownerRecord = ({
     extension: {
       from: "JOIN json_each(c.roles) o ON o.value = 'owner'",
       select: `(SELECT COUNT(*) FROM practice_client f WHERE f.contact_id = c.id
-        AND f.kind = 'animal' AND f.deleted_at IS NULL) AS animals`,
+        AND f.kind = 'animal' AND f.deleted_at IS NULL) AS animals,
+        (SELECT p.id FROM party_account p WHERE p.contact_id = c.id AND p.kind = 'person'
+          AND p.deleted_at IS NULL ORDER BY p.created_at, p.id LIMIT 1) AS account`,
       save: ({ contactId }) => {
         services.syncNames(contactId);
       },
@@ -162,7 +164,7 @@ const animalRecord = (world: PracticeWorld): RecordService => {
     table: "client",
     joins: "JOIN party_contact c ON c.id = t.contact_id",
     where: "t.kind = 'animal'",
-    select: `t.display_name AS name, t.contact_id AS owner,
+    select: `t.display_name AS name, t.contact_id AS owner, c.name AS owner_name,
       NULLIF(c.phone_e164, '') AS owner_phone, t.birth_date AS birth_date,
       ${fileSelect("t")}`,
     search: "(t.search || ' ' || c.search)",

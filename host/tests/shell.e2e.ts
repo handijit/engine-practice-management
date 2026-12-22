@@ -9,15 +9,15 @@ test("the shared parts work in the built host", async () => {
   await passFirstStart(page, { company: "Demir Ticaret", isSample: false });
 
   await test.step("the company typed at the first start is in Ayarlar and is changed there", async () => {
-    await settings(page, "Firma");
-    await expect(page.getByRole("textbox", { name: /Firma adı/ })).toHaveValue(
+    await settings(page, "Kurum bilgisi");
+    await expect(page.getByRole("textbox", { name: /Kurum adı/ })).toHaveValue(
       "Demir Ticaret"
     );
     await page
       .getByRole("textbox", { name: "İl", exact: true })
       .fill("Kocaeli");
     await page.getByRole("button", { name: "Kaydet" }).first().click();
-    await expect(page.getByText("Firma bilgileri kaydedildi.")).toBeVisible();
+    await expect(page.getByText("Kurum bilgileri kaydedildi.")).toBeVisible();
   });
 
   await test.step("every menu item opens", async () => {
@@ -38,7 +38,7 @@ test("the shared parts work in the built host", async () => {
 // on a page's action, or a dialog that is not `WriteFormDialog`, stays open and fails.
 test("the program is read-only while its license is not valid", async () => {
   const { app, page } = await launchReadOnlyHost("Demir Ticaret");
-  await settings(page, "Firma");
+  await settings(page, "Kurum bilgisi");
   const save = page.getByRole("button", { name: "Kaydet" }).first();
   await expect(save).toBeDisabled();
   await save.locator('xpath=ancestor::*[@tabindex="0"][1]').focus();

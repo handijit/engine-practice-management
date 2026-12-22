@@ -1,6 +1,6 @@
-import type { MenuItemId } from "@handijitcom/engine-practice-management";
+import type { PracticeProgramDefinition } from "@handijitcom/engine-practice-management";
 import type { ReactNode } from "react";
-import { BarChart, Gear, House } from "react-bootstrap-icons";
+import { BarChart, Gear, House, People } from "react-bootstrap-icons";
 
 import type { Route } from "./routes";
 
@@ -12,22 +12,48 @@ type MenuItem = {
   readonly icon: ReactNode;
 };
 
-/** Every item of the sidebar; the program's menu names those it has, in its order. */
-const MENU: Readonly<Record<MenuItemId, MenuItem>> = {
-  today: { label: "Bugün", route: { view: "today" }, icon: <House /> },
-  reports: {
-    label: "Raporlar",
-    route: { view: "reports" },
-    matches: ["report"],
-    icon: <BarChart />,
-  },
+/** The word the program calls its files by: its people, or its animals. */
+const subjectOf = ({
+  clients,
+}: Pick<PracticeProgramDefinition, "clients">): "animal" | "client" =>
+  clients === "animals" ? "animal" : "client";
+
+/** The program's sidebar, in its own order and words. */
+const menuOf = (
+  program: PracticeProgramDefinition
+): readonly (MenuItem & { readonly id: string })[] => {
+  const items: Readonly<
+    Record<PracticeProgramDefinition["menu"][number], MenuItem>
+  > = {
+    today: { label: "Bugün", route: { view: "today" }, icon: <House /> },
+    clients: {
+      label: program.term(`${subjectOf(program)}.plural`),
+      route: { view: "clients" },
+      matches: ["client", "new-client", "owner", "procedure", "form"],
+      icon: <People />,
+    },
+    reports: {
+      label: "Raporlar",
+      route: { view: "reports" },
+      matches: ["report"],
+      icon: <BarChart />,
+    },
+  };
+  return program.menu.map((id) => ({ id, ...items[id] }));
 };
 
 const SETTINGS_ITEM = {
   id: "settings",
   route: { view: "settings" } as Route,
-  matches: ["import"] as const,
+  matches: [
+    "import",
+    "institution",
+    "form-template",
+    "employee",
+    "service",
+    "disposal",
+  ] as const,
   icon: <Gear />,
 };
 
-export { MENU, SETTINGS_ITEM };
+export { menuOf, SETTINGS_ITEM, subjectOf };

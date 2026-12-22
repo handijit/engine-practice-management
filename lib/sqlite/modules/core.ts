@@ -17,7 +17,11 @@ const messageText = z
 
 /** The rule of a setting's value, by its key; a setting without one keeps any JSON value. */
 const schemaOf = (key: string): z.ZodType | undefined =>
-  key.startsWith("messaging.text.") ? messageText : undefined;
+  key.startsWith("messaging.text.")
+    ? messageText
+    : key === "consent.healthProfession"
+      ? z.boolean()
+      : undefined;
 
 const outputItem = z.object({
   output: z.string(),

@@ -50,15 +50,19 @@ export {
 } from "./shared/records";
 export {
   ANIMAL,
+  ANIMAL_SEXES,
   CLIENT,
+  CLIENT_STATUSES,
   COVERAGE,
   DOSSIER,
   GROUP,
+  GROUP_KINDS,
   INSTITUTION,
   INSTITUTION_KINDS,
   OWNER,
   RELATION,
   RELATION_KINDS,
+  SEXES,
 } from "./shared/records/party";
 export {
   CONSENT_CHANNELS,

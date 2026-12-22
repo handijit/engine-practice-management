@@ -8,48 +8,125 @@ import {
   ProgramSearch,
 } from "@handijitcom/app-kit/program-react";
 import type { ProgramFrameProps } from "@handijitcom/app-kit/program-react";
+import type { SearchHit } from "@handijitcom/app-kit/react";
 import { ALL_RECORDS } from "@handijitcom/engine-practice-management";
 import type { PracticeProgramDefinition } from "@handijitcom/engine-practice-management";
 import { useMemo, useState } from "react";
 import type { FC, ReactNode } from "react";
 
-import { HELP } from "./help";
-import { MENU, SETTINGS_ITEM } from "./menu";
+import { createDocuments, DocumentsContext } from "./documents";
+import { helpOf } from "./help";
+import { menuOf, SETTINGS_ITEM, subjectOf } from "./menu";
+import { ClientPage } from "./pages/ClientPage";
+import { ClientsPage } from "./pages/ClientsPage";
+import { DisposalPage } from "./pages/DisposalPage";
+import { EmployeePage } from "./pages/EmployeePage";
+import { FormPage } from "./pages/FormPage";
+import { NewClientPage } from "./pages/NewClientPage";
+import { PartyPage } from "./pages/PartyPage";
+import { ProcedurePage } from "./pages/ProcedurePage";
 import { ReportDetailScreen, ReportsScreen } from "./pages/ReportsScreen";
+import { ServicePage } from "./pages/ServicePage";
 import { SettingsScreen } from "./pages/SettingsScreen";
+import { TemplatePage } from "./pages/TemplatePage";
 import { TodayPage } from "./pages/TodayPage";
 import type { Route } from "./routes";
+import { SlotsContext } from "./slots";
+import type { PracticeSlots } from "./slots";
 
 type PracticeProgramProps = {
   readonly program: PracticeProgramDefinition;
   /** The page's `window.desktop` as a client (`createClient()` of electron/renderer). */
   readonly bridge: ProgramBridge;
+  /** What the sector adds to the engine's screens. */
+  readonly slots?: PracticeSlots;
 };
 
+const NO_SLOTS: PracticeSlots = {};
+
+/** The page of what the search found (`shell.search`). */
+const routeOf = ({ kind, id }: SearchHit): Route | null =>
+  kind === "client" || kind === "animal"
+    ? { view: "client", id: String(id) }
+    : kind === "owner" || kind === "institution"
+      ? { view: kind, id: String(id) }
+      : null;
+
 /** A whole program on the engine: app-kit's frame with the program's menu and screens. */
-const PracticeProgram: FC<PracticeProgramProps> = ({ program, bridge }) => {
+const PracticeProgram: FC<PracticeProgramProps> = ({
+  program,
+  bridge,
+  slots = NO_SLOTS,
+}) => {
   const glyph = program.glyph as ProgramFrameProps<Route>["glyph"];
   // An import may be taken back from its message while another screen is open: that screen is
   // then drawn again and reads what is left.
   const [imports, setImports] = useState(0);
-  const items = useMemo(
-    () => program.menu.map((id) => ({ id, ...MENU[id] })),
-    [program]
-  );
+  const items = useMemo(() => menuOf(program), [program]);
+  const help = useMemo(() => helpOf(program), [program]);
+  const documents = useMemo(() => createDocuments(bridge), [bridge]);
   const helpScreenOf = useMemo(
     () => createHelpScreenOf([...items, SETTINGS_ITEM]),
     [items]
   );
+  const list = program
+    .term(`${subjectOf(program)}.plural`)
+    .toLocaleLowerCase("tr-TR");
   const screenOf = (route: Route): ReactNode => {
     switch (route.view) {
       case "today":
         return <TodayPage key={imports} />;
+      case "clients":
+        return (
+          <ClientsPage
+            key={imports}
+            {...(route.tab === undefined ? {} : { tab: route.tab })}
+          />
+        );
+      case "client":
+        return (
+          <ClientPage
+            key={route.id}
+            id={route.id}
+            {...(route.tab === undefined ? {} : { tab: route.tab })}
+          />
+        );
+      case "new-client":
+        return <NewClientPage />;
+      case "owner":
+      case "institution":
+        return (
+          <PartyPage
+            key={route.id}
+            kind={route.view}
+            id={route.id}
+            {...(route.tab === undefined ? {} : { tab: route.tab })}
+          />
+        );
+      case "procedure":
+        return <ProcedurePage key={route.id} id={route.id} />;
+      case "form":
+        return <FormPage key={route.id} id={route.id} />;
+      case "form-template":
+        return <TemplatePage key={route.id} id={route.id} />;
+      case "employee":
+        return <EmployeePage key={route.id} id={route.id} />;
+      case "service":
+        return <ServicePage key={route.id} id={route.id} />;
+      case "disposal":
+        return <DisposalPage key={route.id} id={route.id} />;
       case "reports":
         return <ReportsScreen />;
       case "report":
         return <ReportDetailScreen key={route.id} id={route.id} />;
       case "import":
-        return <ImportPage onDone={() => setImports((count) => count + 1)} />;
+        return (
+          <ImportPage
+            onDone={(outcome) => {
+              if (outcome !== "cancelled") setImports((count) => count + 1);
+            }}
+          />
+        );
       case "settings":
         // Not keyed by the section: a screen drawn anew would lose its unsaved fields.
         return (
@@ -62,6 +139,15 @@ const PracticeProgram: FC<PracticeProgramProps> = ({ program, bridge }) => {
   };
   return (
     <ProgramFrame<Route>
+      labels={{
+        templates: {
+          account: {
+            customer: "Hesap sahibi",
+            debtorsEmpty: "Borcu olan yok.",
+            goToCustomer: "Dosyaya git",
+          },
+        },
+      }}
       encryption={{ texts: { opening: "Dosyalarınız açılıyor…" } }}
       name={program.name}
       glyph={glyph}
@@ -69,14 +155,31 @@ const PracticeProgram: FC<PracticeProgramProps> = ({ program, bridge }) => {
       initial={{ view: "today" }}
       items={items}
       settings={SETTINGS_ITEM}
-      search={<ProgramSearch<Route> routeOf={() => null} />}
-      help={HELP}
+      search={
+        <ProgramSearch<Route>
+          routeOf={routeOf}
+          placeholder="Ad, telefon ya da dosya no ara"
+          kindLabels={{
+            client: program.term("client"),
+            animal: program.term("animal"),
+            owner: program.term("owner"),
+            institution: program.term("institution"),
+          }}
+        />
+      }
+      help={help}
       helpScreenOf={helpScreenOf}
       firstRun={(done) => (
         <FirstStart
           name={program.name}
           glyph={glyph}
-          objects="kayıtlar"
+          objects={list}
+          texts={{
+            company: "Kurum",
+            companyLead:
+              "Yazdırdığınız belgelerin başında kurumunuzun adı yazar. Sonra Ayarlar > Kurum bilgisi'nden değiştirebilirsiniz.",
+            companyName: "Kurum adı",
+          }}
           done={done}
         />
       )}
@@ -87,7 +190,9 @@ const PracticeProgram: FC<PracticeProgramProps> = ({ program, bridge }) => {
           terms={program.lookup}
           records={ALL_RECORDS}
         >
-          {screenOf(route)}
+          <DocumentsContext value={documents}>
+            <SlotsContext value={slots}>{screenOf(route)}</SlotsContext>
+          </DocumentsContext>
         </EngineProvider>
       )}
     </ProgramFrame>

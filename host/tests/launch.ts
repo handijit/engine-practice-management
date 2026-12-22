@@ -14,9 +14,12 @@ const HOST = join(import.meta.dirname, "..");
 export const launchHost = async ({
   folder = mkdtempSync(join(tmpdir(), "qa-")),
   switches = [],
+  isAnimals = false,
 }: {
   readonly folder?: string;
   readonly switches?: readonly string[];
+  /** The host built for animals' files. */
+  readonly isAnimals?: boolean;
 } = {}): Promise<{
   app: ElectronApplication;
   page: Page;
@@ -25,7 +28,7 @@ export const launchHost = async ({
   const app = await _electron.launch({
     args: [
       ...QA_LAUNCH_ARGS,
-      HOST,
+      isAnimals ? join(HOST, "out-animals/main/index.js") : HOST,
       "--use-mock-keychain",
       `--handijit-app-data=${folder}`,
       ...switches,
@@ -86,7 +89,7 @@ export const passFirstStart = async (
   { company, isSample }: { company: string; isSample: boolean }
 ): Promise<string> => {
   const code = await passRecoveryCode(page);
-  await page.getByRole("textbox", { name: /Firma adı/ }).fill(company);
+  await page.getByRole("textbox", { name: /Kurum adı/ }).fill(company);
   await page.getByRole("button", { name: "İleri" }).click();
   await page
     .getByText(isSample ? "Örnek veriyle başla" : "Boş başla", { exact: true })

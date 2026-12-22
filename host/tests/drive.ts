@@ -24,6 +24,30 @@ export const settings = async (page: Page, section: string): Promise<void> => {
     .click();
 };
 
+/** Opens a table's row by its text: its first cell, which holds no button. */
+export const openRow = (page: Page, text: RegExp): Promise<void> =>
+  page
+    .getByRole("row", { name: text })
+    .first()
+    .getByRole("cell")
+    .first()
+    .click();
+
+export const click = (page: Page, name: string | RegExp): Promise<void> =>
+  page
+    .getByRole("button", { name, exact: typeof name === "string" })
+    .first()
+    .click();
+
+export const tab = (page: Page, name: RegExp): Promise<void> =>
+  page.getByRole("tab", { name }).click();
+
+/** An act of the record's "Diğer işlemler". */
+export const more = async (page: Page, item: string): Promise<void> => {
+  await click(page, "Diğer işlemler");
+  await page.getByRole("menuitem", { name: item, exact: true }).click();
+};
+
 type Desktop = {
   readonly desktop: {
     readonly invoke: Readonly<

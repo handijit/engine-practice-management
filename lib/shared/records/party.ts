@@ -203,6 +203,11 @@ const ANIMAL = defineRecord({
       table: "party_contact",
       required: true,
     },
+    owner_name: {
+      kind: "text",
+      label: { term: "owner" },
+      readOnly: true,
+    },
     owner_phone: { kind: "phone", label: "Telefon", readOnly: true },
     birth_date: { kind: "date", label: "Doğum tarihi" },
     sex: {
@@ -272,6 +277,8 @@ const OWNER = defineRecord({
       label: { term: "animal.plural" },
       readOnly: true,
     },
+    /** The account their animals' work is written to. */
+    account: { kind: "text", label: "Hesap", readOnly: true },
   } as FieldMap,
   title: "name",
   list: {
@@ -565,14 +572,17 @@ const GROUP = defineRecord({
 
 export {
   ANIMAL,
+  ANIMAL_SEXES,
   CLIENT,
   CLIENT_STATUSES,
   COVERAGE,
   DOSSIER,
   GROUP,
+  GROUP_KINDS,
   INSTITUTION,
   INSTITUTION_KINDS,
   OWNER,
   RELATION,
   RELATION_KINDS,
+  SEXES,
 };

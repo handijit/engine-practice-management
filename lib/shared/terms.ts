@@ -19,6 +19,7 @@ const ENGINE_TERMS = createTerms({
   owner: "Sahip",
   "owner.plural": "Sahipler",
   "owner.acc": "sahibi",
+  "owner.gen": "sahibin",
   relation: "Yakın",
   "relation.plural": "Yakınlar",
   "relation.acc": "yakını",

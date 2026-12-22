@@ -412,6 +412,31 @@ const formsModule = (world: PracticeWorld): OperationTable => {
           }),
         }),
       }),
+      /** The forms left half filled, the newest first: Bugün's waiting work. */
+      "forms.response.open": operation({
+        input: z.object({ limit: z.number().int().min(1).max(200) }),
+        run: ({ limit }) => {
+          const from = `FROM dynamicform_response r
+            JOIN dynamicform_template t ON t.id = r.template_id
+            JOIN practice_client c ON c.id = r.target_id AND c.deleted_at IS NULL
+            WHERE r.completed_at IS NULL AND r.deleted_at IS NULL
+              AND r.target_type = 'practice.client'`;
+          return {
+            rows: data.db
+              .prepare(
+                `SELECT r.id AS id, t.name AS name, c.id AS client,
+                  c.display_name AS client_name ${from}
+                 ORDER BY r.filled_at DESC, r.id DESC LIMIT ?`
+              )
+              .all(limit),
+            total: (
+              data.db.prepare(`SELECT COUNT(*) AS n ${from}`).get() as {
+                n: number;
+              }
+            ).n,
+          };
+        },
+      }),
       "forms.response.get": operation({
         input: z.object({ id }),
         run: ({ id: responseId }) => {
@@ -421,6 +446,28 @@ const formsModule = (world: PracticeWorld): OperationTable => {
             scores: scoresOf(profileOf(response.templateId).scores, response),
           };
         },
+      }),
+      "forms.response.complete": operation({
+        input: versioned,
+        undo: "Form tamamlandı",
+        run: ({ id: responseId, version }) => ({
+          version: forms.responses.complete(responseOf(responseId).id, version)
+            .version,
+        }),
+      }),
+      /** A completed form is corrected with its reason; the journal keeps both. */
+      "forms.response.reopen": operation({
+        input: versioned.extend({
+          reason: z.string().trim().min(1, "Nedenini yazın.").max(500),
+        }),
+        undo: "Form yeniden açıldı",
+        run: ({ id: responseId, version, reason }) => ({
+          version: forms.responses.reopen(
+            responseOf(responseId).id,
+            version,
+            reason
+          ).version,
+        }),
       }),
       "forms.response.remove": operation({
         input: versioned,

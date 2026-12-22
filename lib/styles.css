@@ -5,3 +5,32 @@
 @import "@handijitcom/app-kit/program.css";
 @import "@handijitcom/ui/calendar.css";
 @import "@handijitcom/report/styles.css";
+@import "@handijitcom/domain-attachment/styles.css";
+@import "@handijitcom/domain-custom-field/styles.css";
+@import "@handijitcom/domain-dynamic-form/styles.css";
+
+/* Buttons side by side: a row's own actions, a form's foot. */
+.hd-practice-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--hd-space-2);
+}
+
+.hd-practice-actions--end {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* A photo or a signature of an answered form. */
+.hd-practice-picture {
+  display: block;
+  max-width: 100%;
+  max-height: calc(var(--hd-space-10) * 6);
+  object-fit: contain;
+}
+
+/* The parts of a settings section, apart from each other. */
+.hd-practice-stack {
+  display: grid;
+  gap: var(--hd-space-6);
+}
