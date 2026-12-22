@@ -73,7 +73,7 @@ const dossierTables = (
   const { hooks, program, record, services } = world;
   const file = needFile(world, clientId);
   const cellOf = (field: FieldDef, value: unknown): Cell =>
-    writeCell(field, (value ?? null) as never, {
+    writeCell(field, value as never, {
       text: program.text,
       refText: (refId, { record: target, display }) =>
         (record(target).get(refId)?.[display] ?? null) as string | null,

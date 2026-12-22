@@ -368,7 +368,8 @@ const createPrices = ({
       date,
       quantity: ONE as never,
     });
-    const price = rescale(found.price ?? 0, 4, 2);
+    // A service always has its price (the record's own rule).
+    const price = rescale(found.price as number, 4, 2);
     // The service's own rule before the institution's general one.
     const rule = data.db
       .prepare(

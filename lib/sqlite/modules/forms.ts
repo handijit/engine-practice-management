@@ -132,7 +132,12 @@ const measureRecord = (world: PracticeWorld): RecordService => {
     select: `t.name AS name, t.code AS code, NULLIF(t.unit, '') AS unit,
       t.min_value AS min_value, t.max_value AS max_value, t.ref_low AS ref_low,
       t.ref_high AS ref_high, NULLIF(t.formula, '') AS formula, t.qualifier_json AS qualifiers`,
-    sorts: { code: "t.code_key" },
+    // The computed ones last, in the order they were made: each after what it reads, so that an
+    // exported list is read back from the top.
+    sorts: {
+      code: "t.code_key",
+      name: `t.formula <> '', CASE WHEN t.formula <> '' THEN t.created_at ELSE '' END, t.name_sort`,
+    },
     read: (row) => ({
       qualifiers: (JSON.parse(row["qualifiers"] as string) as string[]).map(
         (name) => ({ name })
@@ -208,6 +213,18 @@ const codeRecord = ({ data }: PracticeWorld): RecordService =>
     }),
   });
 
+/** The version of what is there already; without it someone else wrote the row meanwhile. */
+const changed = (version: number | null | undefined): number => {
+  if (version === null || version === undefined)
+    throw practiceError(
+      "CONFLICT",
+      "Bu kayıt siz bakarken değişti; sayfayı yenileyip yeniden deneyin."
+    );
+  return version;
+};
+
+type Problem = ReturnType<typeof customFieldProblemsOf>[number];
+
 /** The definition's refusals under the editor's own field names. */
 const asEngineError = <T>(work: () => T): T => {
   try {
@@ -215,7 +232,7 @@ const asEngineError = <T>(work: () => T): T => {
   } catch (error) {
     if (!isCustomFieldError(error)) throw error;
     const problems = customFieldProblemsOf(error);
-    throw new EngineError(problems[0]?.message ?? error.message, error.code, {
+    throw new EngineError((problems[0] as Problem).message, error.code, {
       fields: problems.map(({ path, message }) => ({ field: path, message })),
     });
   }
@@ -526,7 +543,7 @@ const formsModule = (world: PracticeWorld): OperationTable => {
           const saved =
             row === undefined
               ? profiles.insert(values)
-              : profiles.update(row["id"] as string, version ?? 0, values);
+              : profiles.update(row["id"] as string, changed(version), values);
           return { version: saved["version"] };
         },
       }),
@@ -610,7 +627,7 @@ const formsModule = (world: PracticeWorld): OperationTable => {
                   } as CustomFieldInput)
                 : customFields.update(
                     fieldId as CustomFieldId,
-                    version ?? 0,
+                    changed(version),
                     field
                   )
             ),

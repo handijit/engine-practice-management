@@ -118,13 +118,19 @@ const ConsentDialog = ({
 }): ReactElement => {
   const { call } = useEngine();
   const { api } = useDocuments();
-  const [isGiven, setGiven] = useState(true);
+  const [isGiven, setGiven] = useState<boolean | null>(null);
   const [channel, setChannel] = useState<Channel>("signature");
   const [givenBy, setGivenBy] = useState(firstGiver(state));
   const [givenOn, setGivenOn] = useState(todayIso());
   const [scan, setScan] = useState<{ id: string; title: string } | null>(null);
   const [note, setNote] = useState("");
-  const save = useSave(["given_by", "document", "given_on", "given_channel"]);
+  const save = useSave([
+    "is_given",
+    "given_by",
+    "document",
+    "given_on",
+    "given_channel",
+  ]);
   const isNotice = topic.kind === "notice";
   const add = async (): Promise<void> => {
     await save.run(async () => {
@@ -160,7 +166,7 @@ const ConsentDialog = ({
           call("consent.record:save", {
             client: client.id,
             notice: topic.notice,
-            is_given: isGiven,
+            is_given: isNotice ? null : isGiven,
             given_channel: channel,
             given_by: givenBy === "" ? null : givenBy,
             given_on: givenOn,
@@ -176,7 +182,7 @@ const ConsentDialog = ({
       <FormGrid>
         {!isNotice && (
           <FormGridItem span={12}>
-            <Field label="Karar" isRequired>
+            <Field label="Karar" isRequired error={save.fieldError("is_given")}>
               {(props) => (
                 <ChipGroup<"no" | "yes">
                   {...props}
@@ -185,7 +191,7 @@ const ConsentDialog = ({
                     { value: "yes", label: "Rıza verdi" },
                     { value: "no", label: "Rıza vermedi" },
                   ]}
-                  value={isGiven ? "yes" : "no"}
+                  value={isGiven === null ? null : isGiven ? "yes" : "no"}
                   onChange={(picked) => {
                     if (picked !== null) setGiven(picked === "yes");
                   }}

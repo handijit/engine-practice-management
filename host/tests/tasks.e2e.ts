@@ -126,6 +126,10 @@ test("a clinic's first day, a destruction, a backup and another computer", async
     await tab(page, /^Rıza/);
     const topic = page.getByRole("row", { name: /Mesajla hatırlatma/ }).first();
     await topic.getByRole("button", { name: "Kararı yaz" }).click();
+    // A decision is never assumed: nothing is chosen, and nothing is saved until it is.
+    await dialogOf(page).getByRole("button", { name: "Kararı kaydet" }).click();
+    await told(page, "Rıza verildi mi, verilmedi mi, seçin.");
+    await dialogOf(page).getByRole("radio", { name: "Rıza verdi" }).click();
     await dialogOf(page).getByRole("button", { name: "Kararı kaydet" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await topic.getByRole("button", { name: "Geri çek" }).click();

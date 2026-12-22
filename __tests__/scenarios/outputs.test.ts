@@ -374,6 +374,7 @@ describe("the reports", () => {
         client: told.id,
         notice: id,
         given_channel: "signature",
+        is_given: true,
       });
     clinic.call("consent.withdraw", {
       client: told.id,

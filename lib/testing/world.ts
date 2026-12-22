@@ -58,6 +58,8 @@ type TestWorld = {
     sql: string,
     ...params: (string | number | null)[]
   ) => R[];
+  /** What main asks beside the operations: a copy, a restore (`copy-to`, `replace-with`). */
+  readonly request: <T = unknown>(message: DataRequest) => T;
   /** Closes the data process and opens it again over the same folder. */
   readonly restart: () => void;
   readonly close: () => void;
@@ -159,6 +161,7 @@ const createTestWorld = ({
     answer,
     call,
     refusal,
+    request: <T>(message: DataRequest): T => ask(message) as T,
     read: <R = Record<string, unknown>>(
       sql: string,
       ...params: (string | number | null)[]

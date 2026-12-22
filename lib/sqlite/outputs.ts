@@ -261,7 +261,7 @@ const registerOutputs = (
           detail: asked.animal,
         },
         person: personOf(file),
-        identity: contact?.taxNumber ?? "",
+        identity: (contact as { taxNumber: string }).taxNumber,
         signer: signerOf(file, asked.givenBy),
         at: new Date(clock.now()).toISOString(),
         informedBy: staffName(asked.informedBy),
@@ -467,8 +467,11 @@ const registerOutputs = (
                 // The code a record made anonymous goes on with; never a name.
                 itemId.slice(-12),
                 program.text(
-                  DISPOSAL_SUBJECTS.find(({ value }) => value === subject)
-                    ?.label ?? subject
+                  (
+                    DISPOSAL_SUBJECTS.find(
+                      ({ value }) => value === subject
+                    ) as (typeof DISPOSAL_SUBJECTS)[number]
+                  ).label
                 ),
                 methods[method],
                 outcome === null ? "Bekliyor" : outcomes[outcome],

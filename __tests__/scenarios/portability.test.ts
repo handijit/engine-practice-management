@@ -1,0 +1,105 @@
+import { suggestMapping, wireCell } from "@handijitcom/data";
+import type { DataTable } from "@handijitcom/data";
+import { writeXlsx } from "@handijitcom/data/sheet";
+import { recordImportFields } from "@handijitcom/engine-kit";
+import {
+  ALL_RECORDS,
+  definePracticeProgram,
+  isImported,
+} from "@handijitcom/engine-practice-management";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+import { sampleOf } from "../../host/sample";
+import { openPractice } from "../support/practice";
+
+type Cell = Parameters<typeof wireCell>[0];
+type Sheet = { name: string; rows: Cell[][] };
+type Answer = {
+  ok: boolean;
+  message?: string;
+  errorCount?: number;
+  errors?: unknown;
+};
+
+/** The order a new computer is filled in: what a row names is there before it. */
+const ORDER = [
+  "staff.employee",
+  "party.owner",
+  "party.client",
+  "party.animal",
+  "party.institution",
+  "services.service",
+  "forms.measure-type",
+  "forms.code",
+];
+
+describe.each(["people", "animals"] as const)(
+  "S15: the records of %s leave as one Excel file",
+  (clients) => {
+    it("and are read by the import of another computer without a fault", () => {
+      const options = {
+        program: definePracticeProgram({
+          id: "sample-test",
+          name: "Sample Test",
+          glyph: "program-frame",
+          clients,
+        }),
+        sector: { sample: sampleOf(clients) },
+      };
+      const from = openPractice(options);
+      from.call("sample.load");
+      from.add("forms.code", {
+        code: "G43",
+        text: "Migren",
+        code_system: "icd10",
+      });
+      const tables = from.call<DataTable[]>("transfer.export.tables", {});
+      const path = join(from.directory, "disa-aktarma.xlsx");
+      writeFileSync(path, writeXlsx(tables, new Date(from.clock.now)));
+
+      const to = openPractice({ program: options.program });
+      const { sheets } = to.request<{ sheets: Sheet[] }>({
+        type: "read-sheet",
+        path,
+      });
+      const { program } = options;
+      for (const channel of ORDER) {
+        const definition = ALL_RECORDS.filter(isImported).find(
+          (record) => record.channel === channel
+        );
+        expect(definition, channel).toBeDefined();
+        if (definition === undefined) continue;
+        const name = program.term(definition.terms.many as never);
+        const sheet = sheets.find((each) => each.name === name);
+        expect(sheet, name).toBeDefined();
+        const [headers, ...rows] = (sheet as Sheet).rows.map((row) =>
+          row.map(wireCell)
+        );
+        const request = {
+          fileName: "disa-aktarma.xlsx",
+          mapping: suggestMapping(
+            (headers ?? []).map(String),
+            recordImportFields(definition, program.text)
+          ),
+          rows,
+        };
+        if (rows.length === 0) continue;
+        const preview = to.answer<Answer>(`${channel}:import-preview`, request);
+        expect(preview, `${name}: ${JSON.stringify(preview)}`).toMatchObject({
+          errorCount: 0,
+        });
+        to.answer(`${channel}:import-commit`, request);
+        expect(to.list(channel).total, name).toBe(from.list(channel).total);
+      }
+      expect(to.list("forms.code").rows[0]).toMatchObject({ code: "G43" });
+      const files = clients === "animals" ? "party.animal" : "party.client";
+      const seen = (practice: typeof to) =>
+        practice
+          .list(files)
+          .rows.map((row) => [row["file_no"], row["name"], row["birth_date"]]);
+      expect(seen(to)).toEqual(seen(from));
+    });
+  }
+);

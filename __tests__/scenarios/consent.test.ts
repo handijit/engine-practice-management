@@ -99,6 +99,7 @@ describe("S08: a consent on paper, and taken back", () => {
       client: client.id,
       notice: photo.id,
       given_channel: "paper",
+      is_given: true,
     };
     expect(clinic.refusal("consent.record:save", given)).toBe("INVALID");
     expect(
@@ -195,8 +196,16 @@ describe("S08: a consent on paper, and taken back", () => {
       notice: photo.id,
       given_channel: "signature",
     };
+    // Not saying which it was is no consent.
     expect(
-      clinic.refusal("consent.record:save", { ...said, given_on: "2027-01-01" })
+      clinic.answer("consent.record:save", { ...said, state: "refused" })
+    ).toMatchObject({ ok: false, fields: [{ field: "is_given" }] });
+    expect(
+      clinic.refusal("consent.record:save", {
+        ...said,
+        is_given: true,
+        given_on: "2027-01-01",
+      })
     ).toBe("INVALID");
     expect(
       clinic.add("consent.record", { ...said, is_given: false })
@@ -294,6 +303,7 @@ describe("two files of one person", () => {
         client: client.id,
         notice: photo.id,
         given_channel: "signature",
+        is_given: true,
       });
     say(kept);
     clinic.later(1);

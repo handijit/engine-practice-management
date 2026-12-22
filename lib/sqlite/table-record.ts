@@ -28,13 +28,12 @@ type TableChange = {
 /** A record over one of the engine's tables (`t`), whose rules a definition cannot say. */
 type TableRecordSpec = {
   readonly table: PracticeTableName;
-  /** The record's fields as columns, beside the common ones; a function reads them each time. */
-  readonly select: string | (() => string);
+  /** The record's fields as columns, beside the common ones. */
+  readonly select: string;
   /** Joins after `<table> t`. */
   readonly joins?: string;
   /** What every row of the record passes. */
   readonly where?: string;
-  readonly booleans?: readonly string[];
   /** The fields read beside the row (its child rows). */
   readonly read?: (row: RecordServiceRow) => Readonly<Record<string, unknown>>;
   readonly sorts?: Readonly<Record<string, string>>;
@@ -54,12 +53,6 @@ type TableRecordSpec = {
   readonly canRemove?: (row: RecordServiceRow) => void;
 };
 
-/** Yes or no as a filter's clause; empty when it is not set. */
-const flagClause = (column: string, value: FilterValue): Clause =>
-  typeof value === "boolean"
-    ? { sql: `${column} = ${value ? 1 : 0}`, params: [] }
-    : inClause(column, value);
-
 /** The record service of one of the engine's tables. */
 const tableRecord = (
   data: DataContext,
@@ -68,7 +61,6 @@ const tableRecord = (
     select,
     joins = "",
     where = "",
-    booleans = [],
     read = () => ({}),
     sorts = {},
     filters = {},
@@ -81,25 +73,19 @@ const tableRecord = (
 ): Required<Omit<RecordService, "undoInsert">> => {
   const store = createStore(data, PRACTICE_TABLE[table]);
   const from = `${ENGINE.prefix}${table} t ${joins}`;
-  const columns =
-    (): string => `t.id AS id, t.version AS version, t.created_at AS created_at,
-    t.updated_at AS updated_at, t.deleted_at AS deleted_at, ${typeof select === "string" ? select : select()}`;
+  const columns = `t.id AS id, t.version AS version, t.created_at AS created_at,
+    t.updated_at AS updated_at, t.deleted_at AS deleted_at, ${select}`;
   const live = allOf([
     { sql: "t.deleted_at IS NULL", params: [] },
     { sql: where, params: [] },
   ]);
-  const asRow = (raw: RecordServiceRow): RecordServiceRow => {
-    const row = {
-      ...raw,
-      ...Object.fromEntries(booleans.map((field) => [field, raw[field] === 1])),
-    };
-    return { ...row, ...read(row) };
-  };
+  const asRow = (raw: RecordServiceRow): RecordServiceRow => ({
+    ...raw,
+    ...read(raw),
+  });
   const get = (id: string): RecordServiceRow | null => {
     const raw = data.db
-      .prepare(
-        `SELECT ${columns()} FROM ${from} WHERE ${live.sql} AND t.id = ?`
-      )
+      .prepare(`SELECT ${columns} FROM ${from} WHERE ${live.sql} AND t.id = ?`)
       .get(id) as RecordServiceRow | undefined;
     return raw === undefined ? null : asRow(raw);
   };
@@ -108,7 +94,7 @@ const tableRecord = (
       const direction = sort.direction === "desc" ? "DESC" : "ASC";
       const sorted = sorts[sort.field];
       const page = readPage<RecordServiceRow>(data.db, {
-        select: columns(),
+        select: columns,
         from,
         where: allOf([
           live,
@@ -118,7 +104,7 @@ const tableRecord = (
               TableRecordSpec["filters"]
             >[string];
             return typeof filter === "string"
-              ? flagClause(filter, value)
+              ? inClause(filter, value)
               : filter(value);
           }),
         ]),
@@ -154,43 +140,5 @@ const tableRecord = (
   };
 };
 
-/**
- * Makes a record's child rows those given, in order: a row whose keys are kept keeps its id (a
- * step an appointment refers to), the others are added and removed.
- */
-const replaceChildren = (
-  data: DataContext,
-  table: PracticeTableName,
-  parent: Readonly<Record<string, string>>,
-  keys: readonly string[],
-  rows: readonly Row[]
-): string[] => {
-  const store = createStore(data, PRACTICE_TABLE[table]);
-  const keyOf = (row: Row): string =>
-    keys.map((name) => String(row[name])).join("\u0000");
-  const stored = new Map(
-    store
-      .list({
-        where: Object.keys(parent)
-          .map((column) => `${column} = ?`)
-          .join(" AND "),
-        params: Object.values(parent),
-      })
-      .map((row) => [keyOf(row), row])
-  );
-  const wanted = new Set(rows.map(keyOf));
-  for (const [key, row] of stored)
-    if (!wanted.has(key))
-      store.remove(row["id"] as string, row["version"] as number);
-  return rows.map((row) => {
-    const kept = stored.get(keyOf(row));
-    return (
-      kept === undefined
-        ? store.insert({ ...row, ...parent })
-        : store.update(kept["id"] as string, kept["version"] as number, row)
-    )["id"] as string;
-  });
-};
-
 export type { TableChange, TableRecordSpec };
-export { replaceChildren, tableRecord };
+export { tableRecord };

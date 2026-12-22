@@ -202,6 +202,13 @@ const consentRecord = (world: PracticeWorld): RecordService => {
           "Islak imzalı kâğıdın taranmış hâlini ekleyin.",
           "document"
         );
+      const isConsent = notice.kind !== "notice";
+      if (isConsent && typeof values["is_given"] !== "boolean")
+        throw practiceError(
+          "INVALID",
+          "Rıza verildi mi, verilmedi mi, seçin.",
+          "is_given"
+        );
       const today = world.clock.today();
       const day = (values["given_on"] ?? today) as string;
       if (day > today)
@@ -210,9 +217,9 @@ const consentRecord = (world: PracticeWorld): RecordService => {
         contactId: file.contact_id,
         revisionId: notice.current.id,
         channel,
-        ...(notice.kind === "notice"
-          ? {}
-          : { decision: values["is_given"] === false ? "refused" : "given" }),
+        ...(isConsent
+          ? { decision: values["is_given"] === true ? "given" : "refused" }
+          : {}),
         // A decision of today says its hour, so that two of one day keep their order.
         ...(day === today ? {} : { at: day }),
         givenBy: giverOf(world, values["given_by"]),

@@ -176,7 +176,7 @@ const staffModule = (world: PracticeWorld): OperationTable => {
             );
           const shares = new Map(targets.map((target) => [target, 0]));
           const take = (target: string): string => {
-            shares.set(target, (shares.get(target) ?? 0) + 1);
+            shares.set(target, (shares.get(target) as number) + 1);
             return target;
           };
           // By hand first, then each file to whoever has the fewest.
