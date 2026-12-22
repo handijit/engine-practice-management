@@ -1,5 +1,5 @@
 import { formatDateTime } from "@handijitcom/app-kit";
-import { useLoad } from "@handijitcom/app-kit/program-react";
+import { ReasonDialog, useLoad } from "@handijitcom/app-kit/program-react";
 import {
   ContentCard,
   RecordPage,
@@ -26,7 +26,6 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { ReasonDialog } from "../dialogs/reason";
 import { ANSWER_PORTS, fillPorts } from "../form-ports";
 import { act, useEngine, useSave } from "../kit";
 import type { Named, Row } from "../kit";

@@ -1,12 +1,13 @@
 import { useLoad } from "@handijitcom/app-kit/program-react";
-import { ListPage, useNavigation } from "@handijitcom/app-kit/react";
-import { DataTable, formatMoney } from "@handijitcom/ui";
+import { formatMoney } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 
-import { countText, LIST_LIMIT, useEngine } from "../kit";
+import { LIST_LIMIT, useEngine } from "../kit";
 import type { Named, Page, Row } from "../kit";
+import { ListScreen, listTab } from "../list";
+import type { PanelTab } from "../list";
 import type { Route } from "../routes";
 
 type NamedRow = Row & Named;
@@ -45,21 +46,13 @@ type RecordsTab<Id extends string> = {
   readonly empty?: string;
 };
 
-/** A tab that is a small list or the page's rules (TASARIM section 2). */
-type PanelTab<Id extends string> = {
-  readonly id: Id;
-  readonly label: string;
-  readonly panel: ReactNode;
-};
-
 type RecordsPageProps<Id extends string> = {
   /** The page's name and the records' own words. */
   readonly title: string;
   readonly one: string;
   readonly channel: string;
-  /** The tab shown; default the first. */
   readonly tab: Id;
-  readonly tabs: readonly (RecordsTab<Id> | PanelTab<Id>)[];
+  readonly tabs: readonly (RecordsTab<Id> | PanelTab)[];
   readonly routeOf: (tab: Id) => Route;
   readonly columns: readonly DataTableColumn<NamedRow>[];
   readonly placeholder: string;
@@ -84,103 +77,33 @@ const RecordsPage = <Id extends string>({
   onOpen,
   dialog,
 }: RecordsPageProps<Id>): ReactElement => {
-  const { call } = useEngine();
-  const navigation = useNavigation<Route>();
-  const [search, setSearch] = useState("");
   const [isAdding, setAdding] = useState(false);
-  const small = one.toLocaleLowerCase("tr-TR");
-  const current = tabs.find(({ id }) => id === tab);
-  const listOf = (
-    each: RecordsTab<Id>,
-    input: object
-  ): Promise<Page<NamedRow>> =>
-    call<Page<NamedRow>>(`${channel}:list`, {
-      ...(each.filters === undefined ? {} : { filters: each.filters }),
-      ...input,
-    });
-  const counts = useLoad(
-    async () =>
-      Object.fromEntries(
-        await Promise.all(
-          tabs.flatMap((each) =>
-            "panel" in each
-              ? []
-              : [
-                  listOf(each, { limit: 1 }).then(
-                    ({ total }) => [each.id, total] as const
-                  ),
-                ]
-          )
-        )
-      ) as Partial<Record<Id, number>>,
-    [channel]
-  );
-  const list = useLoad(
-    async () =>
-      current === undefined || "panel" in current
-        ? null
-        : {
-            tab,
-            page: await listOf(current, {
-              limit: LIST_LIMIT,
-              ...(search === "" ? {} : { search }),
-            }),
-          },
-    [channel, tab, search]
-  );
-  const page = list.data?.tab === tab ? list.data.page : null;
-  const isPanel = current !== undefined && "panel" in current;
-  const add = {
-    label: `Yeni ${small}`,
-    isWrite: true,
-    onClick: () => setAdding(true),
-  };
+  const noun = one.toLocaleLowerCase("tr-TR");
+  const add = { label: `Yeni ${noun}`, onClick: () => setAdding(true) };
   return (
     <>
-      <ListPage
+      <ListScreen
         title={title}
-        {...(isPanel ? {} : { primaryAction: add })}
-        tabs={{
-          items: tabs.map((each) => ({
-            id: each.id,
-            label: each.label,
-            ...("panel" in each
-              ? {}
-              : { count: counts.data?.[each.id] ?? null }),
-          })),
-          activeId: tab,
-          onChange: (id) => {
-            setSearch("");
-            navigation.replace(routeOf(id as Id));
-          },
-        }}
-        search={{ value: search, onChange: setSearch, placeholder }}
-        footer={{ count: countText(page, small) }}
-        isLoading={!isPanel && page === null && list.error === null}
-        error={isPanel ? null : list.error}
-        onRetry={list.reload}
-        isEmpty={page?.rows.length === 0}
-        isFiltered={search !== ""}
-        onClearFilter={() => setSearch("")}
-        empty={
-          current !== undefined && "empty" in current
-            ? { title: current.empty as string }
-            : { title: `Henüz ${small} yok.`, action: add }
-        }
-        panel={isPanel ? current.panel : undefined}
-      >
-        <DataTable<NamedRow>
-          label={title}
-          rows={[...(page?.rows ?? [])]}
-          getRowKey={(row) => row.id}
-          onRowActivate={(row) => onOpen(row.id)}
-          columns={[...columns]}
-        />
-      </ListPage>
+        activeId={tab}
+        routeOf={(id) => routeOf(id as Id)}
+        tabs={tabs.map((each) =>
+          "panel" in each
+            ? each
+            : listTab<NamedRow>({
+                ...each,
+                source: channel,
+                noun,
+                placeholder,
+                add,
+                columns,
+                onOpen: (row) => onOpen(row.id),
+              })
+        )}
+      />
       {isAdding && dialog(() => setAdding(false))}
     </>
   );
 };
 
-export type { NamedRow, PanelTab, RecordsTab };
+export type { NamedRow, RecordsTab };
 export { nameColumn, priceText, RecordsPage, usedColumn, useNames };

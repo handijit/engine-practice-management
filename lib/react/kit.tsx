@@ -1,10 +1,10 @@
-import { fieldError, ProgramRefusalError } from "@handijitcom/app-kit";
 import {
   sayError,
   useEngine as useKitEngine,
+  useFormSave as useSave,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
-import type { Engine } from "@handijitcom/app-kit/program-react";
+import type { Engine, FieldProblem } from "@handijitcom/app-kit/program-react";
 import { useOpen as useOpenRoute } from "@handijitcom/app-kit/react";
 import { CLIENT_STATUSES } from "@handijitcom/engine-practice-management";
 import type { PracticeProgramDefinition } from "@handijitcom/engine-practice-management";
@@ -92,69 +92,12 @@ const act = async (work: () => Promise<unknown>): Promise<void> => {
   }
 };
 
-type FieldProblem = { readonly field: string; readonly message: string };
 /** The problem of a required text left empty; none when it is filled. */
 const unfilled = (
   field: string,
   value: string,
   message = "Bu alanı doldurun."
 ): readonly FieldProblem[] => (value.trim() === "" ? [{ field, message }] : []);
-
-/**
- * A form's save: busy while it runs, a refusal said on its field (`fields`, those the form
- * draws) or else over the buttons; `run` answers whether it was saved. What is plainly missing is
- * said the same way before anything is asked (`problems`): the save button stays open, so that
- * Enter and a click both show what to fill in.
- */
-const useSave = (
-  fields: readonly string[] = []
-): {
-  readonly isSaving: boolean;
-  readonly error: string | null;
-  readonly fieldError: (field: string) => string | undefined;
-  readonly run: (
-    work: () => Promise<unknown>,
-    problems?: readonly FieldProblem[]
-  ) => Promise<boolean>;
-} => {
-  const [isSaving, setSaving] = useState(false);
-  const [failure, setFailure] = useState<unknown>(null);
-  const isOnField =
-    failure instanceof ProgramRefusalError &&
-    failure.fields.some((issue) => fields.includes(issue.field));
-  return {
-    isSaving,
-    error: failure === null || isOnField ? null : sayError(failure),
-    fieldError: (field) =>
-      failure === null ? undefined : fieldError(failure, field),
-    run: async (work, problems = []) => {
-      const [first] = problems;
-      if (first !== undefined) {
-        setFailure(
-          new ProgramRefusalError({
-            ok: false,
-            code: "INVALID",
-            // Said over the buttons when the form does not draw the field.
-            message: first.message,
-            fields: [...problems],
-          })
-        );
-        return false;
-      }
-      setSaving(true);
-      setFailure(null);
-      try {
-        await work();
-        return true;
-      } catch (cause) {
-        setFailure(cause);
-        return false;
-      } finally {
-        setSaving(false);
-      }
-    },
-  };
-};
 
 /** A record picked by searching its name: a file, an institution, a service. */
 const RecordChoice = ({
