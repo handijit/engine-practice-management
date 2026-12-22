@@ -72,6 +72,14 @@ const DECISIONS: readonly {
   { value: "waiting", label: "Henüz karar vermedi" },
 ];
 
+/** Asked about again: soon when it was put off, in half a year when it was given up. */
+const REMIND_IN: Readonly<Record<string, number>> = {
+  postponed: 30,
+  declined: 180,
+};
+const needsReason = (decision: Answer["decision"]): boolean =>
+  decision in REMIND_IN;
+
 /** Kararı yaz: every waiting item with its answer; "Kabul etti" is the usual one. */
 const DecisionDialog = ({
   plan,
@@ -87,10 +95,13 @@ const DecisionDialog = ({
   const { call, profile } = useEngine();
   const [answers, setAnswers] = useState<Readonly<Record<string, Answer>>>({});
   const answerOf = (id: string): Answer =>
-    answers[id] ?? { decision: "accepted", reason: "", remindOn: inDays(30) };
+    answers[id] ?? { decision: "accepted", reason: "", remindOn: "" };
   const set = (id: string, part: Partial<Answer>): void =>
     setAnswers((now) => ({ ...now, [id]: { ...answerOf(id), ...part } }));
-  const save = useSave(["items"]);
+  const save = useSave([
+    "items",
+    ...items.flatMap(({ id }) => [`reason-${id}`, `remindOn-${id}`]),
+  ]);
   const accepted = items
     .filter(({ id }) => answerOf(id).decision === "accepted")
     .reduce((sum, { total }) => sum + total, 0);
@@ -99,6 +110,7 @@ const DecisionDialog = ({
       isOpen
       onClose={onClose}
       title="Kararı yaz"
+      description="Bekletilen ve vazgeçilen iş, yazdığınız günde aranacaklar arasına düşer."
       submitLabel="Kararı yaz"
       isSubmitting={save.isSaving}
       isDirty={Object.keys(answers).length > 0}
@@ -113,10 +125,7 @@ const DecisionDialog = ({
                 {
                   item: id,
                   decision,
-                  ...(decision === "declined" ? { reason } : {}),
-                  ...(decision === "postponed" && remindOn !== ""
-                    ? { remindOn }
-                    : {}),
+                  ...(needsReason(decision) ? { reason, remindOn } : {}),
                 },
               ];
         });
@@ -124,7 +133,19 @@ const DecisionDialog = ({
           () => call("plans.decide", { plan, items: decided }),
           decided.length === 0
             ? [{ field: "items", message: "En az bir kalemin kararını seçin." }]
-            : []
+            : items.flatMap(({ id }) => {
+                const { decision, reason, remindOn } = answerOf(id);
+                return needsReason(decision)
+                  ? [
+                      ...unfilled(`reason-${id}`, reason, "Nedenini yazın."),
+                      ...unfilled(
+                        `remindOn-${id}`,
+                        remindOn,
+                        "Hatırlatma gününü seçin."
+                      ),
+                    ]
+                  : [];
+              })
         );
         if (isDone) onDone();
       }}
@@ -136,7 +157,7 @@ const DecisionDialog = ({
           const { decision, reason, remindOn } = answerOf(item.id);
           const name = `${item.service_name} · ${formatMoney(item.total)}`;
           return [
-            <FormGridItem key={item.id} span={6}>
+            <FormGridItem key={item.id} span={12}>
               <Field label={name}>
                 {({ id }) => (
                   <Select<Answer["decision"]>
@@ -144,34 +165,50 @@ const DecisionDialog = ({
                     label={name}
                     options={[...DECISIONS]}
                     value={decision}
-                    onChange={(next) => set(item.id, { decision: next })}
+                    onChange={(next) =>
+                      set(item.id, {
+                        decision: next,
+                        remindOn: needsReason(next)
+                          ? inDays(REMIND_IN[next] as number)
+                          : "",
+                      })
+                    }
                   />
                 )}
               </Field>
             </FormGridItem>,
-            <FormGridItem key={`${item.id}-more`} span={6}>
-              {decision === "declined" ? (
-                <WordField
-                  label="Nedeni"
-                  words={profile.lists.declineReasons}
-                  value={reason}
-                  onChange={(next) => set(item.id, { reason: next })}
-                />
-              ) : decision === "postponed" ? (
-                <Field label="Hatırlatma günü">
-                  {(props) => (
-                    <DateField
-                      {...props}
-                      min={todayIso()}
-                      value={remindOn}
-                      onChange={(event) =>
-                        set(item.id, { remindOn: event.target.value })
-                      }
+            ...(needsReason(decision)
+              ? [
+                  <FormGridItem key={`${item.id}-reason`} span={6}>
+                    <WordField
+                      label="Nedeni"
+                      words={profile.lists.declineReasons}
+                      value={reason}
+                      onChange={(next) => set(item.id, { reason: next })}
+                      error={save.fieldError(`reason-${item.id}`)}
+                      isRequired
                     />
-                  )}
-                </Field>
-              ) : null}
-            </FormGridItem>,
+                  </FormGridItem>,
+                  <FormGridItem key={`${item.id}-remind`} span={6}>
+                    <Field
+                      label="Hatırlatma günü"
+                      isRequired
+                      error={save.fieldError(`remindOn-${item.id}`)}
+                    >
+                      {(props) => (
+                        <DateField
+                          {...props}
+                          min={inDays(1)}
+                          value={remindOn}
+                          onChange={(event) =>
+                            set(item.id, { remindOn: event.target.value })
+                          }
+                        />
+                      )}
+                    </Field>
+                  </FormGridItem>,
+                ]
+              : []),
           ];
         })}
       </FormGrid>

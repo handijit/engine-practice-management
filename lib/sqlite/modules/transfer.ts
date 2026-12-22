@@ -16,7 +16,10 @@ const transferModule = ({
   ops,
   program,
 }: PracticeWorld): OperationTable => {
-  const records = ALL_RECORDS.filter(isKept(program.clients));
+  // What a program has no screen for is neither offered nor written out.
+  const records = ALL_RECORDS.filter(isKept(program.clients)).filter(
+    ({ module }) => program.isModuleOn(module)
+  );
   return transferOps(operations, {
     exports: records.filter(isExported),
     imports: records.filter(isImported),

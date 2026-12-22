@@ -7,6 +7,7 @@ import {
   definePracticeProgram,
   isImported,
   isKept,
+  MODULE_LIST,
 } from "@handijitcom/engine-practice-management";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -107,3 +108,19 @@ describe.each(["people", "animals"] as const)(
     });
   }
 );
+
+it("offers no list of a module the program does not have", () => {
+  const practice = openPractice({
+    program: definePracticeProgram({
+      id: "deneme",
+      name: "Deneme",
+      glyph: "program-frame",
+      modules: MODULE_LIST.filter((module) => module !== "stock"),
+    }),
+  });
+  const kinds = practice
+    .call<{ kind: string }[]>("transfer.import.kinds", {})
+    .map(({ kind }) => kind);
+  expect(kinds).toContain("party.client");
+  expect(kinds).not.toContain("catalog.product");
+});

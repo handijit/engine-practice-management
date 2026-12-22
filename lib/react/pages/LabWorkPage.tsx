@@ -1,6 +1,9 @@
 import { formatDay } from "@handijitcom/app-kit";
 import { ReasonDialog, useLoad } from "@handijitcom/app-kit/program-react";
-import { LAB_STATUSES } from "@handijitcom/engine-practice-management";
+import {
+  APPOINTMENT_STATUSES,
+  LAB_STATUSES,
+} from "@handijitcom/engine-practice-management";
 import { formatMoney, StatusBadge, toast } from "@handijitcom/ui";
 import type { StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
@@ -16,7 +19,7 @@ import {
 import type { LabWork } from "../dialogs/labwork";
 import { DetailDrawer, Facts } from "../drawer";
 import type { DrawerAct } from "../drawer";
-import { labelOf, useEngine, useOpen } from "../kit";
+import { act, labelOf, useEngine, useOpen } from "../kit";
 import type { Row } from "../kit";
 import { ListScreen, listTab } from "../list";
 import type { LabWorkTab } from "../routes";
@@ -27,7 +30,7 @@ const LAB_TONES: Readonly<Record<string, StatusTone>> = {
   returned: "success",
   cancelled: "neutral",
 };
-type Opened = LabWork & { readonly row: Row };
+type Opened = LabWork & { readonly row: Row; readonly visit: Row | null };
 type Shown = "cancel" | "edit" | "return" | "rework";
 
 /** A work beside the list: come back, sent again, corrected or given up. */
@@ -48,7 +51,11 @@ const LabWorkDrawer = ({
       call<LabWork>("labwork.open", { order: id }),
       call<Row>("labwork.order:get", id),
     ]);
-    return { ...work, row };
+    const visit =
+      work.trial === null
+        ? null
+        : await call<Row>("calendar.appointment:get", work.trial);
+    return { ...work, row, visit };
   }, [id]);
   const work = load.data;
   const close = (): void => setShown(null);
@@ -64,13 +71,27 @@ const LabWorkDrawer = ({
   ): DrawerAct => ({ label, onClick: () => setShown(kind), ...more });
   const isAway = work?.status === "sent" || work?.status === "rework";
   const name = String(work?.row["client_name"] ?? "");
+  /** The work is here: its fitting may be promised now. */
+  const isFitting =
+    work?.status === "returned" &&
+    work.visit?.["appointment_status"] === "planned";
+  const confirm = (): void =>
+    void act(async () => {
+      await call("calendar.confirm", { appointment: work?.trial });
+      changed();
+      toast.success("Prova randevusu onaylandı.");
+    });
   return (
     <>
       <DetailDrawer<Opened>
         title={work?.workType ?? term("labOrder")}
         load={load}
         onClose={onClose}
-        {...(isAway ? { primary: shows("return", "Döndü") } : {})}
+        {...(isAway
+          ? { primary: shows("return", "Döndü") }
+          : isFitting
+            ? { primary: { label: "Provayı onayla", onClick: confirm } }
+            : {})}
         acts={
           work === null
             ? []
@@ -129,6 +150,12 @@ const LabWorkDrawer = ({
                     },
                 { label: "Gönderim", value: formatDay(now.sentOn) },
                 { label: "Beklenen dönüş", value: formatDay(now.expectedOn) },
+                now.visit === null
+                  ? null
+                  : {
+                      label: "Prova randevusu",
+                      value: `${formatDay(String(now.visit["date"]))} ${String(now.visit["time"])} · ${labelOf(APPOINTMENT_STATUSES, String(now.visit["appointment_status"]))}`,
+                    },
                 now.returnedOn === null
                   ? null
                   : { label: "Döndü", value: formatDay(now.returnedOn) },
