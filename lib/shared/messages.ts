@@ -55,6 +55,9 @@ const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
   "consent.healthProfession": true,
   // An appointment given up fewer hours before is a late one.
   "calendar.cancelHours": 24,
+  // In kuruş; a late cancellation or an absence is charged only once the practice says how much.
+  "calendar.lateCancelFee": 0,
+  "calendar.noShowFee": 0,
   "messaging.text.appointment":
     "Merhaba {müşteri}, {tarih} günü saat {saat} için randevunuz oluşturuldu. Uzmanınız: {uzman}. {firma} {telefon}",
   "messaging.text.appointmentReminder":

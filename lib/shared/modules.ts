@@ -16,6 +16,7 @@ const MODULE_LIST = [
   "encounters",
   "messaging",
   "followups",
+  "billing",
   "retention",
   "sample",
   "transfer",
@@ -37,6 +38,7 @@ const MODULE_NEEDS: Readonly<Record<string, string>> = Object.freeze({
   encounters: "calendar",
   messaging: "party",
   followups: "encounters",
+  billing: "encounters",
   retention: "consent",
   dashboard: "core",
 });

@@ -104,6 +104,8 @@ type PracticeEvent =
   | {
       readonly type: "practice.appointment.no_show_undone";
       readonly appointmentId: string;
+      /** Who of a group came after all; null for one person's appointment. */
+      readonly member: string | null;
     }
   /** An encounter is over: what was done is charged, what was used leaves the stock. */
   | {

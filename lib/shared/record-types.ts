@@ -12,6 +12,7 @@ const PRACTICE_RECORD_TYPES = Object.freeze({
   planItem: "practice.plan_item",
   appointment: "practice.appointment",
   coverage: "practice.coverage",
+  charge: "practice.charge",
   contact: "party.contact",
   account: "party.account",
   staff: "employee.staff",

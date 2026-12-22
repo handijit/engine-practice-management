@@ -1,0 +1,264 @@
+import type { Row } from "@handijitcom/data";
+import { createStore } from "@handijitcom/data/sqlite";
+import { rescale } from "@handijitcom/decimal";
+import type { AccountId } from "@handijitcom/domain-party";
+import type { ProductId } from "@handijitcom/domain-product";
+import {
+  practiceError,
+  PRACTICE_RECORD_TYPES,
+} from "@handijitcom/engine-practice-management";
+
+import { needFile } from "./client";
+import type { PracticePrices } from "./modules/services";
+import { PRACTICE_TABLE } from "./schema";
+import type { PracticeWorld } from "./world";
+
+const CHARGE_TYPE = PRACTICE_RECORD_TYPES.charge;
+
+/** `practice_charge` as the engine reads it. */
+type ChargeRow = {
+  readonly id: string;
+  readonly version: number;
+  readonly client_id: string;
+  readonly payer_account_id: string;
+  readonly institution_account_id: string | null;
+  readonly product_id: string;
+  readonly charged_on: string;
+  readonly quantity: number;
+  readonly unit_price: number;
+  readonly discount: number;
+  readonly vat_rate: number;
+  readonly total: number;
+  readonly institution_share: number;
+  readonly client_share: number;
+  readonly source_type: string;
+  readonly source_id: string;
+  readonly staff_id: string | null;
+  readonly external_no: string;
+  readonly status: "cancelled" | "live";
+};
+
+type ChargeSource = { readonly type: string; readonly id: string };
+
+type ChargeInput = {
+  readonly client: string;
+  /** A service, a package or a product, by its card. */
+  readonly product: string;
+  readonly on: string;
+  readonly quantity?: number;
+  /** In kuruş, for one, VAT included; the institution's list or the card when it is not said. */
+  readonly price?: number | null | undefined;
+  readonly discount?: number | undefined;
+  readonly source: ChargeSource;
+  readonly staff?: string | null | undefined;
+  /** Who pays a part of it; default the policy in force that day. Null: nobody does. */
+  readonly institution?: string | null | undefined;
+  readonly dueOn?: string | null | undefined;
+};
+
+type PracticeCharges = {
+  readonly get: (id: string) => ChargeRow;
+  /** The live charges of a source. */
+  readonly ofSource: (source: ChargeSource) => readonly ChargeRow[];
+  /** Writes a charge and the debts of whoever owes it. */
+  readonly post: (input: ChargeInput) => string;
+  /** Changes what is charged, or who pays a part of it; the debts follow. */
+  readonly change: (
+    id: string,
+    patch: {
+      readonly price?: number | undefined;
+      readonly quantity?: number | undefined;
+      readonly discount?: number | undefined;
+      readonly institution?: string | null | undefined;
+    }
+  ) => void;
+  /** Takes a charge back: nobody owes it, and what was paid of it pays the next debt. */
+  readonly cancel: (id: string, reason: string) => void;
+  /** The institution whose policy covers the file on a day; the newest one of several. */
+  readonly institutionOn: (clientId: string, on: string) => string | null;
+};
+
+const createCharges = (
+  world: PracticeWorld,
+  prices: PracticePrices
+): PracticeCharges => {
+  const { data, services } = world;
+  const { ledger } = services.party;
+  const table = createStore(data, PRACTICE_TABLE.charge);
+  const isService = data.db.prepare(
+    "SELECT 1 FROM practice_service WHERE id = ?"
+  );
+  const policy = data.db.prepare(
+    `SELECT institution_account_id AS institution FROM practice_coverage
+     WHERE client_id = ?1 AND deleted_at IS NULL
+       AND COALESCE(valid_from, ?2) <= ?2 AND COALESCE(valid_to, ?2) >= ?2
+     ORDER BY created_at DESC, id DESC LIMIT 1`
+  );
+
+  const rowOf = (row: Row | undefined): ChargeRow => {
+    if (row === undefined)
+      throw practiceError("NOT_FOUND", "Ücret satırı bulunamadı.");
+    return row as unknown as ChargeRow;
+  };
+  const get: PracticeCharges["get"] = (id) => rowOf(table.get(id));
+  const needLive = (id: string): ChargeRow => {
+    const row = get(id);
+    if (row.status !== "live")
+      throw practiceError("WRONG_STATUS", "Bu ücret iptal edilmiş.");
+    return row;
+  };
+  const institutionOn: PracticeCharges["institutionOn"] = (clientId, on) =>
+    (policy.get(clientId, on) as { institution: string } | undefined)
+      ?.institution ?? null;
+
+  /** The amounts of a line; whoever pays them is the rule's and the payer's to say. */
+  const amountsOf = ({
+    product,
+    quantity,
+    price,
+    discount,
+    institution,
+  }: {
+    readonly product: string;
+    readonly quantity: number;
+    readonly price: number;
+    readonly discount: number;
+    readonly institution: string | null;
+  }) => {
+    if (discount > price * quantity)
+      throw practiceError(
+        "INVALID",
+        "İndirim tutardan büyük olamaz.",
+        "discount"
+      );
+    const total = price * quantity - discount;
+    const share =
+      institution === null || isService.get(product) === undefined
+        ? 0
+        : prices.shareOf({ service: product, institution, total, quantity });
+    return {
+      quantity: quantity * 10_000,
+      unit_price: rescale(price, 2, 4),
+      discount,
+      total,
+      // A policy that pays nothing of it is no party to it.
+      institution_account_id: share === 0 ? null : institution,
+      institution_share: share,
+      client_share: total - share,
+    };
+  };
+
+  /** The debts of a charge, each on its payer's account; none for one taken back. */
+  const settle = (row: ChargeRow, dueOn?: string | null): void => {
+    const debts = new Map<AccountId, never>();
+    const owe = (account: string, amount: number): void => {
+      debts.set(
+        account as AccountId,
+        ((debts.get(account as AccountId) ?? 0) + amount) as never
+      );
+    };
+    if (row.status === "live") {
+      owe(row.payer_account_id, row.client_share);
+      if (row.institution_account_id !== null)
+        owe(row.institution_account_id, row.institution_share);
+    }
+    ledger.setSourceDebts({
+      sourceType: CHARGE_TYPE,
+      sourceId: row.id,
+      date: row.charged_on,
+      debts,
+    });
+    if (dueOn != null && row.client_share > 0) {
+      const debt = ledger.findSourceDebt({
+        accountId: row.payer_account_id as AccountId,
+        sourceType: CHARGE_TYPE,
+        sourceId: row.id,
+      });
+      if (debt !== null) ledger.setDue({ movementId: debt.id, dueOn } as never);
+    }
+  };
+
+  const post: PracticeCharges["post"] = ({
+    client,
+    product,
+    on,
+    quantity = 1,
+    price = null,
+    discount = 0,
+    source,
+    staff = null,
+    institution = institutionOn(client, on),
+    dueOn,
+  }) => {
+    const file = needFile(world, client);
+    const card = services.products.products.get(product as ProductId);
+    if (card === null)
+      throw practiceError("NOT_FOUND", "Hizmet ya da ürün bulunamadı.");
+    const row = table.insert({
+      client_id: client,
+      payer_account_id: file.account_id,
+      product_id: product,
+      charged_on: on,
+      vat_rate: card.vatRate,
+      source_type: source.type,
+      source_id: source.id,
+      staff_id: staff,
+      ...amountsOf({
+        product,
+        quantity,
+        discount,
+        institution,
+        price:
+          price ??
+          prices.resolve({ service: product, institution, date: on }).price,
+      }),
+    });
+    settle(rowOf(row), dueOn);
+    return row["id"] as string;
+  };
+
+  const change: PracticeCharges["change"] = (id, patch) => {
+    const row = needLive(id);
+    settle(
+      rowOf(
+        table.update(
+          id,
+          row.version,
+          amountsOf({
+            product: row.product_id,
+            quantity: patch.quantity ?? row.quantity / 10_000,
+            price: patch.price ?? rescale(row.unit_price, 4, 2),
+            discount: patch.discount ?? row.discount,
+            institution:
+              patch.institution === undefined
+                ? row.institution_account_id
+                : patch.institution,
+          })
+        )
+      )
+    );
+  };
+
+  return {
+    get,
+    ofSource: ({ type, id }) =>
+      table.list({
+        where: "source_type = ? AND source_id = ? AND status = 'live'",
+        params: [type, id],
+      }) as unknown as ChargeRow[],
+    post,
+    change,
+    cancel: (id, reason) => {
+      const row = needLive(id);
+      settle(
+        rowOf(
+          table.update(id, row.version, { status: "cancelled" }, { reason })
+        )
+      );
+    },
+    institutionOn,
+  };
+};
+
+export type { ChargeInput, ChargeRow, ChargeSource, PracticeCharges };
+export { CHARGE_TYPE, createCharges };

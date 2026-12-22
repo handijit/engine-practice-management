@@ -1,0 +1,416 @@
+import type { RecordService } from "@handijitcom/engine-kit";
+import {
+  inClause,
+  operation,
+  operationTable,
+  rangeClause,
+  tableRecord,
+} from "@handijitcom/engine-kit/sqlite";
+import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import { newId } from "@handijitcom/data";
+import { rescale } from "@handijitcom/decimal";
+import { createStore } from "@handijitcom/data/sqlite";
+import type { AccountId } from "@handijitcom/domain-party";
+import {
+  CHARGE,
+  EXTERNAL_KINDS,
+  practiceError,
+  PRACTICE_RECORD_TYPES,
+} from "@handijitcom/engine-practice-management";
+import { formatMoney } from "@handijitcom/tr";
+import { z } from "zod";
+
+import { CHARGE_TYPE } from "../charges";
+import type { ChargeRow, PracticeCharges } from "../charges";
+import { needFile } from "../client";
+import { day, id, reason } from "../input";
+import type { PracticePlans } from "../plans";
+import { PRACTICE_TABLE } from "../schema";
+import type { PracticeWorld } from "../world";
+
+const PACKAGE_SALE = "practice.package_sale";
+const MANUAL_SALE = "practice.sale";
+const { appointment, encounter, planItem } = PRACTICE_RECORD_TYPES;
+
+/** What is still open of a charge on both of its accounts. */
+const OPEN = `COALESCE((SELECT SUM(o.open_amount) FROM party_movement m
+  JOIN party_open_item o ON o.movement_id = m.id
+  WHERE m.source_type = '${CHARGE_TYPE}' AND m.source_id = t.id AND m.side = 'debit'), 0)`;
+const STATUS = `CASE WHEN t.status = 'cancelled' THEN 'cancelled'
+  WHEN ${OPEN} > 0 THEN 'open' ELSE 'paid' END`;
+
+const chargeRecord = ({ data }: PracticeWorld): RecordService => {
+  const refuse = (): never => {
+    throw practiceError(
+      "WRONG_STATUS",
+      "Ücret, yapılan işle birlikte yazılır; kendi sayfasından değiştirin."
+    );
+  };
+  return {
+    ...tableRecord(data, {
+      table: PRACTICE_TABLE.charge,
+      joins: `JOIN practice_client c ON c.id = t.client_id
+        JOIN product_product p ON p.id = t.product_id`,
+      select: `t.charged_on AS date, t.client_id AS client, p.name AS what,
+        t.source_type AS source_kind, t.staff_id AS staff,
+        t.institution_account_id AS institution, t.total AS total,
+        t.institution_share AS institution_share, t.client_share AS client_share,
+        ${OPEN} AS open, NULLIF(t.external_no, '') AS external_no,
+        ${STATUS} AS charge_status`,
+      search: "c.search",
+      name: "t.charged_on",
+      sorts: { date: "t.charged_on" },
+      filters: {
+        client: "t.client_id",
+        institution: "t.institution_account_id",
+        staff: "t.staff_id",
+        status: (value) => inClause(STATUS, value),
+        date: (value) => rangeClause("t.charged_on", value),
+      },
+      write: refuse,
+    }),
+    remove: refuse,
+    restore: refuse,
+  };
+};
+
+/**
+ * `billing`: what is owed for the work that was done. The work itself writes its charge, so
+ * nobody types a debt; an invoice or a receipt written later owes nothing twice.
+ */
+const billingModule = (
+  world: PracticeWorld,
+  { charges, plans }: { charges: PracticeCharges; plans: PracticePlans }
+): OperationTable => {
+  const {
+    bridge,
+    clock,
+    data,
+    hooks,
+    operations,
+    program,
+    services,
+    settings,
+  } = world;
+  const { ledger } = services.party;
+  const table = createStore(data, PRACTICE_TABLE.charge);
+  const nameOf = (productId: string): string =>
+    (
+      data.db
+        .prepare("SELECT name FROM product_product WHERE id = ?")
+        .get(productId) as { name: string }
+    ).name;
+  const cancelAll = (
+    source: { readonly type: string; readonly id: string },
+    why: string
+  ): void => {
+    for (const row of charges.ofSource(source)) charges.cancel(row.id, why);
+  };
+
+  // --- The work writes its charge -------------------------------------------------------------
+  hooks.events.on(
+    "practice.encounter.closed",
+    ({ clientId, encounterId, on, services: done, staffId }) => {
+      for (const { covered, planItem: item, price, quantity, service } of done)
+        // A plan's item is charged once it is finished; what a right covers was paid before.
+        if (item === null && quantity > covered)
+          charges.post({
+            client: clientId,
+            product: service,
+            on,
+            quantity: quantity - covered,
+            price,
+            source: { type: encounter, id: encounterId },
+            staff: staffId,
+          });
+    }
+  );
+  hooks.events.on(
+    "practice.encounter.reopened",
+    ({ encounterId, reason: why }) => {
+      cancelAll({ type: encounter, id: encounterId }, why);
+    }
+  );
+  hooks.events.on(
+    "practice.plan_item.done",
+    ({ clientId, itemId, on, staffId }) => {
+      const source = { type: planItem, id: itemId };
+      // An accepted plan paid in instalments was charged when the instalments were agreed.
+      if (charges.ofSource(source).length > 0) return;
+      const item = plans.item(itemId);
+      charges.post({
+        client: clientId,
+        product: item.service_id,
+        on,
+        quantity: item.quantity,
+        price: item.unit_price,
+        discount: item.discount,
+        source,
+        staff: staffId,
+      });
+    }
+  );
+  hooks.events.on("practice.plan_item.undone", ({ itemId }) => {
+    cancelAll({ type: planItem, id: itemId }, "Plan kalemi geri açıldı.");
+  });
+  hooks.events.on(
+    "practice.package.sold",
+    ({ clientId, dueOn, on, packageId, price, saleId }) => {
+      charges.post({
+        client: clientId,
+        product: packageId,
+        on,
+        price,
+        source: { type: PACKAGE_SALE, id: saleId },
+        institution: null,
+        dueOn,
+      });
+    }
+  );
+  hooks.events.on(
+    "practice.package.cancelled",
+    ({ granted, reason: why, saleId, used }) => {
+      const source = { type: PACKAGE_SALE, id: saleId };
+      if (used === 0) {
+        cancelAll(source, why);
+        return;
+      }
+      for (const row of charges.ofSource(source))
+        charges.change(row.id, {
+          price: Math.round((row.total * used) / granted),
+          discount: 0,
+        });
+    }
+  );
+  /** The people of a group each owe for the one appointment. */
+  const feeSource = (appointmentId: string, member: string | null) => ({
+    type: appointment,
+    id: member === null ? appointmentId : `${appointmentId}|${member}`,
+  });
+  /** Whoever gave an hour up too late, or did not come, owes what the practice's rule says. */
+  const fee = (
+    setting: "calendar.lateCancelFee" | "calendar.noShowFee",
+    appointmentId: string,
+    clientIds: readonly string[],
+    on: string
+  ): void => {
+    const price = settings.read(setting) as number;
+    if (price === 0) return;
+    const { service, client: single } = data.db
+      .prepare(
+        "SELECT service_id AS service, client_id AS client FROM practice_appointment WHERE id = ?"
+      )
+      .get(appointmentId) as { service: string; client: string | null };
+    for (const client of clientIds) {
+      const source = feeSource(appointmentId, single === null ? client : null);
+      // Marked twice, a person of a group owes it once.
+      if (charges.ofSource(source).length > 0) continue;
+      charges.post({
+        client,
+        product: service,
+        on,
+        price,
+        source,
+        institution: null,
+      });
+    }
+  };
+  hooks.events.on(
+    "practice.appointment.cancelled",
+    ({ appointmentId, cancelClass, clientIds, on }) => {
+      if (cancelClass === "late")
+        fee("calendar.lateCancelFee", appointmentId, clientIds, on);
+    }
+  );
+  hooks.events.on(
+    "practice.appointment.no_show",
+    ({ appointmentId, clientId, on }) => {
+      fee("calendar.noShowFee", appointmentId, [clientId], on);
+    }
+  );
+  hooks.events.on(
+    "practice.appointment.no_show_undone",
+    ({ appointmentId, member }) => {
+      cancelAll(feeSource(appointmentId, member), "“Gelmedi” geri alındı.");
+    }
+  );
+
+  // --- What the others read of it -------------------------------------------------------------
+  hooks.statementSources.set(CHARGE_TYPE, (chargeId) => {
+    const row = charges.get(chargeId);
+    return {
+      document: "charge",
+      documentId: chargeId,
+      number: "",
+      label: nameOf(row.product_id),
+    };
+  });
+  hooks.fileUses.push(
+    (clientId) =>
+      table.count({ where: "client_id = ?", params: [clientId] }) > 0
+  );
+  hooks.timeline.push({
+    kind: "charge",
+    label: program.term("charge"),
+    find: (clientId, { before, limit }) =>
+      (
+        data.db
+          .prepare(
+            `SELECT t.id AS id, t.created_at AS at, p.name AS title, t.total AS total
+             FROM practice_charge t JOIN product_product p ON p.id = t.product_id
+             WHERE t.client_id = ? AND t.created_at < ? AND t.status = 'live'
+               AND t.deleted_at IS NULL ORDER BY t.created_at DESC, t.id DESC LIMIT ?`
+          )
+          .all(clientId, before, limit) as {
+          id: string;
+          at: string;
+          title: string;
+          total: number;
+        }[]
+      ).map(({ total, ...entry }) => ({
+        ...entry,
+        kind: "charge",
+        detail: formatMoney(total as never),
+      })),
+  });
+
+  const debtOf = (row: ChargeRow) =>
+    ledger
+      .sourceDebts({ sourceType: CHARGE_TYPE, sourceId: row.id })
+      .map(({ dueOn, movement }) => ({
+        account: movement.accountId as string,
+        isInstitution: movement.accountId === row.institution_account_id,
+        amount: movement.amount,
+        open: movement.openAmount,
+        dueOn,
+      }));
+
+  return {
+    ...bridge(CHARGE, chargeRecord(world)),
+    ...operationTable(operations, "billing", {
+      "billing.charge.open": operation({
+        input: z.object({ charge: id }),
+        run: ({ charge }) => {
+          const row = charges.get(charge);
+          return {
+            id: row.id,
+            version: row.version,
+            client: row.client_id,
+            clientName: needFile(world, row.client_id).display_name,
+            what: nameOf(row.product_id),
+            on: row.charged_on,
+            quantity: row.quantity / 10_000,
+            // In kuruş, as it is charged and changed.
+            unitPrice: rescale(row.unit_price, 4, 2),
+            discount: row.discount,
+            total: row.total,
+            institution: row.institution_account_id,
+            institutionShare: row.institution_share,
+            clientShare: row.client_share,
+            source: { type: row.source_type, id: row.source_id },
+            isCancelled: row.status === "cancelled",
+            externalNo: row.external_no,
+            debts: debtOf(row),
+          };
+        },
+      }),
+      /** A thing sold, or work charged, that no other screen writes. */
+      "billing.charge.add": operation({
+        input: z.object({
+          client: id,
+          product: id,
+          on: day.optional(),
+          quantity: z.number().int().min(1).max(999).default(1),
+          price: z.number().int().min(0).max(100_000_000_000).optional(),
+          discount: z.number().int().min(0).default(0),
+          institution: id.nullable().optional(),
+          staff: id.nullable().default(null),
+          dueOn: day.nullable().default(null),
+        }),
+        write: true,
+        run: ({ on = clock.today(), ...what }) => {
+          if (on > clock.today())
+            throw practiceError(
+              "INVALID",
+              "Ücret ileri bir güne yazılmaz.",
+              "on"
+            );
+          return {
+            id: charges.post({
+              ...what,
+              on,
+              source: { type: MANUAL_SALE, id: newId() },
+            }),
+          };
+        },
+      }),
+      "billing.charge.change": operation({
+        input: z.object({
+          charge: id,
+          price: z.number().int().min(0).max(100_000_000_000).optional(),
+          discount: z.number().int().min(0).optional(),
+          institution: id.nullable().optional(),
+        }),
+        write: true,
+        run: ({ charge, ...patch }) => {
+          charges.change(charge, patch);
+          return { id: charge };
+        },
+      }),
+      "billing.charge.cancel": operation({
+        input: z.object({ charge: id, reason }),
+        write: true,
+        run: ({ charge, reason: why }) => {
+          charges.cancel(charge, why);
+          return { id: charge };
+        },
+      }),
+      "billing.charge.setDue": operation({
+        input: z.object({ charge: id, dueOn: day.nullable() }),
+        undo: "Ödeme tarihi değişti",
+        run: ({ charge, dueOn }) => {
+          const row = charges.get(charge);
+          const debt = ledger.findSourceDebt({
+            accountId: row.payer_account_id as AccountId,
+            sourceType: CHARGE_TYPE,
+            sourceId: charge,
+          });
+          if (debt === null)
+            throw practiceError("WRONG_STATUS", "Bu ücretin borcu yok.");
+          ledger.setDue({ movementId: debt.id, dueOn });
+          return { id: charge };
+        },
+      }),
+      /** The number of a paper written outside the program (e-SMM, a paper receipt). */
+      "billing.externalDoc.set": operation({
+        input: z.object({
+          charges: z.array(id).min(1, "Ücret seçin.").max(200),
+          kind: z.enum(
+            EXTERNAL_KINDS.map(({ value }) => value) as [string, ...string[]]
+          ),
+          no: z.string().trim().min(1, "Belge numarasını yazın.").max(40),
+          date: day,
+        }),
+        undo: "Belge no yazıldı",
+        run: ({ charges: chosen, kind, no, date }) => {
+          for (const each of chosen) {
+            const row = charges.get(each);
+            if (row.status !== "live")
+              throw practiceError(
+                "WRONG_STATUS",
+                "İptal edilmiş ücrete belge no yazılmaz."
+              );
+            table.update(each, row.version, {
+              external_kind: kind,
+              external_no: no,
+              external_date: date,
+            });
+          }
+          return { count: chosen.length };
+        },
+      }),
+    }),
+  };
+};
+
+export { billingModule };

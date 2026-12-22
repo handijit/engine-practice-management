@@ -45,6 +45,7 @@ import type { PracticeCalendar } from "../calendar";
 import { needFile } from "../client";
 import { day, id, nothing, reason } from "../input";
 import { PRACTICE_TABLE } from "../schema";
+import { undoable } from "../undoable";
 import type { PracticeWorld } from "../world";
 
 const wallTime = z
@@ -297,7 +298,16 @@ const calendarModule = (
   world: PracticeWorld,
   calendar: PracticeCalendar
 ): OperationTable => {
-  const { bridge, clock, data, hooks, operations, program, services } = world;
+  const {
+    bridge,
+    clock,
+    data,
+    hooks,
+    operations,
+    program,
+    services,
+    settings,
+  } = world;
   const { plan, scheduling } = services;
   const waiting = createStore(data, PRACTICE_TABLE.waitlist);
   const all = <Row>(sql: string, ...params: (string | number)[]): Row[] =>
@@ -951,11 +961,19 @@ const calendarModule = (
       }),
       "calendar.arrive": operation({
         input: z.object({ appointment: id, client: optionalId }),
-        undo: "Geldi",
-        run: ({ appointment, client }) => {
-          calendar.arrive(appointment, client);
-          return { id: appointment };
-        },
+        write: true,
+        run: ({ appointment, client }) =>
+          undoable(
+            operations,
+            "Geldi",
+            // Whoever of a group was marked absent no longer owes it.
+            calendar.visit(appointment).isGroup &&
+              settings.read("calendar.noShowFee") !== 0,
+            () => {
+              calendar.arrive(appointment, client);
+              return { id: appointment };
+            }
+          ),
       }),
       "calendar.finish": operation({
         input: z.object({ appointment: id }),
@@ -967,19 +985,32 @@ const calendarModule = (
       }),
       "calendar.noShow": operation({
         input: z.object({ appointment: id, client: optionalId }),
-        undo: "Gelmedi",
-        run: ({ appointment, client }) => {
-          calendar.noShow(appointment, client);
-          return { id: appointment };
-        },
+        write: true,
+        run: ({ appointment, client }) =>
+          undoable(
+            operations,
+            "Gelmedi",
+            settings.read("calendar.noShowFee") !== 0,
+            () => {
+              calendar.noShow(appointment, client);
+              return { id: appointment };
+            }
+          ),
       }),
       "calendar.reopen": operation({
         input: z.object({ appointment: id }),
-        undo: "Durum geri alındı",
-        run: ({ appointment }) => {
-          calendar.reopen(appointment);
-          return { id: appointment };
-        },
+        write: true,
+        run: ({ appointment }) =>
+          undoable(
+            operations,
+            "Durum geri alındı",
+            calendar.visit(appointment).status === "no_show" &&
+              settings.read("calendar.noShowFee") !== 0,
+            () => {
+              calendar.reopen(appointment);
+              return { id: appointment };
+            }
+          ),
       }),
       "calendar.cancel": operation({
         input: z.object({
@@ -987,10 +1018,15 @@ const calendarModule = (
           reason,
           by: z.enum(["client", "practice"]),
         }),
-        undo: "Randevu iptal edildi",
+        write: true,
         run: ({ appointment, reason: why, by }) => {
           const found = calendar.visit(appointment);
-          const cancelClass = calendar.cancel(appointment, { reason: why, by });
+          const cancelClass = undoable(
+            operations,
+            "Randevu iptal edildi",
+            by === "client" && settings.read("calendar.lateCancelFee") !== 0,
+            () => calendar.cancel(appointment, { reason: why, by })
+          );
           const line = detail(appointment);
           const staff = line.holds.find((held) => held.staff !== null)?.staff;
           const isActive =

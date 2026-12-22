@@ -29,6 +29,7 @@ import { itemTotal, stagesOf } from "../plans";
 import type { PlanItemRow, PlanRow, PracticePlans } from "../plans";
 import { kindOf, serviceOf } from "../rights";
 import { PRACTICE_TABLE } from "../schema";
+import { undoable } from "../undoable";
 import type { PracticeWorld } from "../world";
 import { createPrices } from "./services";
 
@@ -575,9 +576,24 @@ const plansModule = (
       }),
       "plans.item.advance": operation({
         input: z.object({ item: id, staff: id.nullable().optional() }),
-        undo: "Kalem ilerledi",
-        run: ({ item, staff }) => {
-          const { status, stage_index } = plans.advance(item, staff);
+        write: true,
+        run: ({ item, staff }) =>
+          undoable(
+            operations,
+            "Kalem ilerledi",
+            plans.isLastStage(item),
+            () => {
+              const { status, stage_index } = plans.advance(item, staff);
+              return { status, stage: stage_index };
+            }
+          ),
+      }),
+      /** A stage taken back; an item that was done is not owed any more. */
+      "plans.item.retreat": operation({
+        input: z.object({ item: id }),
+        write: true,
+        run: ({ item }) => {
+          const { status, stage_index } = plans.retreat(item);
           return { status, stage: stage_index };
         },
       }),

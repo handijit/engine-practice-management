@@ -82,6 +82,12 @@ export {
   STEP_KINDS,
 } from "./shared/followups";
 export type { StepKind, ValueKind } from "./shared/followups";
+export {
+  CHARGE,
+  CHARGE_SOURCES,
+  CHARGE_STATUSES,
+  EXTERNAL_KINDS,
+} from "./shared/records/billing";
 export { FOLLOWUP_RULE, measureField } from "./shared/records/followups";
 export {
   CONSENT_CHANNELS,

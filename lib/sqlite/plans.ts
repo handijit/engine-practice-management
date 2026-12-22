@@ -96,6 +96,8 @@ const planStatusOf = (
 type PracticePlans = {
   readonly plan: (id: string) => PlanRow;
   readonly item: (id: string) => PlanItemRow;
+  /** Whether the next stage finishes the item. */
+  readonly isLastStage: (id: string) => boolean;
   readonly itemsOf: (planId: string) => PlanItemRow[];
   /** Refuses a plan a newer revision replaced. */
   readonly needCurrent: (id: string) => PlanRow;
@@ -324,6 +326,10 @@ const createPlans = ({
   return {
     plan,
     item,
+    isLastStage: (itemId) => {
+      const chosen = item(itemId);
+      return chosen.stage_index + 1 >= stagesOf(chosen).length;
+    },
     itemsOf,
     needCurrent,
     present,

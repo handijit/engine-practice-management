@@ -391,62 +391,88 @@ type PracticePrices = {
     readonly institution?: string | null | undefined;
     readonly date: string;
   }) => ResolvedPrice;
+  /** What an institution pays of an amount, for so many of a service. */
+  readonly shareOf: (question: {
+    readonly service: string;
+    readonly institution: string | null;
+    readonly total: number;
+    readonly quantity: number;
+  }) => number;
 };
 
 /** `services.price.resolve`, for the operation and the modules that charge. */
 const createPrices = ({
   data,
   services: { products },
-}: Pick<PracticeWorld, "data" | "services">): PracticePrices => ({
-  resolve: ({ service, institution = null, date }) => {
-    const card = products.products.get(service as ProductId);
-    if (card === null)
-      throw practiceError("NOT_FOUND", "Hizmet bulunamadı.", "service");
-    // Of the lists in force on the day, the one that began last.
-    const list = data.db
-      .prepare(
-        `SELECT l.id AS id FROM practice_price_list t
-         JOIN product_price_list l ON l.id = t.price_list_id AND l.deleted_at IS NULL
-         JOIN product_price_list_line x ON x.price_list_id = l.id AND x.product_id = ?1
-           AND x.deleted_at IS NULL
-         WHERE t.institution_account_id = ?2 AND t.deleted_at IS NULL
-           AND COALESCE(l.valid_from, ?3) <= ?3 AND COALESCE(l.valid_to, ?3) >= ?3
-         ORDER BY l.valid_from DESC, l.created_at DESC LIMIT 1`
-      )
-      .get(service, institution, date) as { id: string } | undefined;
-    const found = products.priceLists.resolve({
-      productId: service as ProductId,
-      priceListId: (list?.id ?? null) as never,
-      date,
-      quantity: ONE as never,
-    });
-    // A service always has its price (the record's own rule).
-    const price = rescale(found.price as number, 4, 2);
-    // The service's own rule before the institution's general one.
-    const rule = data.db
+}: Pick<PracticeWorld, "data" | "services">): PracticePrices => {
+  /** The service's own rule before the institution's general one. */
+  const ruleOf = (
+    institution: string | null,
+    service: string
+  ): RuleRow | undefined =>
+    data.db
       .prepare(
         `SELECT kind, value FROM practice_coverage_rule
          WHERE institution_account_id = ? AND (service_id = ? OR service_id IS NULL)
            AND deleted_at IS NULL ORDER BY service_id IS NULL LIMIT 1`
       )
       .get(institution, service) as RuleRow | undefined;
-    const share =
-      rule === undefined || rule.kind === "excluded"
-        ? 0
-        : rule.kind === "fixed"
-          ? Math.min(rule.value as number, price)
-          : percentOf(price as never, rule.value as never);
-    return {
-      price,
-      vatRate: card.vatRate,
-      source: found.source === "price_list" ? "price_list" : "card",
-      institutionShare: share,
-      // The kuruş left over is the client's (engine document section 3.4/4).
-      clientShare: price - share,
-      isExcluded: rule?.kind === "excluded",
-    };
-  },
-});
+  const shareOf: PracticePrices["shareOf"] = ({
+    service,
+    institution,
+    total,
+    quantity,
+  }) => {
+    const rule = ruleOf(institution, service);
+    if (rule === undefined || rule.kind === "excluded") return 0;
+    return rule.kind === "fixed"
+      ? Math.min((rule.value as number) * quantity, total)
+      : percentOf(total as never, rule.value as never);
+  };
+  return {
+    shareOf,
+    resolve: ({ service, institution = null, date }) => {
+      const card = products.products.get(service as ProductId);
+      if (card === null)
+        throw practiceError("NOT_FOUND", "Hizmet bulunamadı.", "service");
+      // Of the lists in force on the day, the one that began last.
+      const list = data.db
+        .prepare(
+          `SELECT l.id AS id FROM practice_price_list t
+         JOIN product_price_list l ON l.id = t.price_list_id AND l.deleted_at IS NULL
+         JOIN product_price_list_line x ON x.price_list_id = l.id AND x.product_id = ?1
+           AND x.deleted_at IS NULL
+         WHERE t.institution_account_id = ?2 AND t.deleted_at IS NULL
+           AND COALESCE(l.valid_from, ?3) <= ?3 AND COALESCE(l.valid_to, ?3) >= ?3
+         ORDER BY l.valid_from DESC, l.created_at DESC LIMIT 1`
+        )
+        .get(service, institution, date) as { id: string } | undefined;
+      const found = products.priceLists.resolve({
+        productId: service as ProductId,
+        priceListId: (list?.id ?? null) as never,
+        date,
+        quantity: ONE as never,
+      });
+      // A service always has its price (the record's own rule).
+      const price = rescale(found.price as number, 4, 2);
+      const share = shareOf({
+        service,
+        institution,
+        total: price,
+        quantity: 1,
+      });
+      return {
+        price,
+        vatRate: card.vatRate,
+        source: found.source === "price_list" ? "price_list" : "card",
+        institutionShare: share,
+        // The kuruş left over is the client's (engine document section 3.4/4).
+        clientShare: price - share,
+        isExcluded: ruleOf(institution, service)?.kind === "excluded",
+      };
+    },
+  };
+};
 
 /** `services`: what is done here, what it costs and what an institution pays of it. */
 const servicesModule = (world: PracticeWorld): OperationTable => {

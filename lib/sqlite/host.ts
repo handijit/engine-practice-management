@@ -14,9 +14,11 @@ import type {
 import { createAccounts } from "./account";
 import { PRACTICE_MIGRATION_CHAIN } from "./chain";
 import { createCalendar } from "./calendar";
+import { createCharges } from "./charges";
 import { createEncounters } from "./encounters";
 import { createWriteGuard } from "./locks";
 import { attachmentsModule } from "./modules/attachments";
+import { billingModule } from "./modules/billing";
 import { calendarModule } from "./modules/calendar";
 import { consentModule } from "./modules/consent";
 import { coreModule } from "./modules/core";
@@ -29,7 +31,7 @@ import { partyModule } from "./modules/party";
 import { plansModule } from "./modules/plans";
 import { retentionModule } from "./modules/retention";
 import { sampleModule } from "./modules/sample";
-import { servicesModule } from "./modules/services";
+import { createPrices, servicesModule } from "./modules/services";
 import { shellModule } from "./modules/shell";
 import { staffModule } from "./modules/staff";
 import { transferModule } from "./modules/transfer";
@@ -109,6 +111,10 @@ const createPracticeDataHost = ({
         ...encountersModule(world, encounters),
         ...messagingModule(world),
         ...followupsModule(world),
+        ...billingModule(world, {
+          charges: createCharges(world, createPrices(world)),
+          plans,
+        }),
         ...retentionModule(world),
         ...shellModule(world),
         ...dashboardModule(world),

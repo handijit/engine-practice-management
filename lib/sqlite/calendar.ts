@@ -625,6 +625,11 @@ const createCalendar = ({
         "present",
         "manual"
       );
+      hooks.events.emit({
+        type: "practice.appointment.no_show_undone",
+        appointmentId: id,
+        member: clientId,
+      });
       return;
     }
     if (found.status === "arrived") return;
@@ -660,6 +665,7 @@ const createCalendar = ({
       hooks.events.emit({
         type: "practice.appointment.no_show_undone",
         appointmentId: id,
+        member: null,
       });
   };
 
