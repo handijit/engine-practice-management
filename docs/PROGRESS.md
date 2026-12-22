@@ -25,18 +25,24 @@ program, which brings the food library.
 
 ## Open
 
-- The last qa run of both hosts, the click budgets of the daily tasks and the volume of S17 with encounters and
-  appointments: the numbers go below when they are measured.
-- `@handijitcom/ui` 4.21.0: the calendar's event says its hour in its body (`isTimeInBody`), as in engine-salon.
-- `DocumentPreview` does not fit a landscape page to its width (app-kit).
+- The last qa run of both hosts, the click budgets of the daily tasks and the timings at the volume of S17: both runs
+  wait in the machine's queue; the numbers go below when they are measured.
+- Not tried: a computer with 8 GB, a full disk on Windows.
 
 ## Measured
 
 - 50,000 files (22.12.2026, encrypted file, a busy computer): the top bar's search about 0.1 s, a file's page under
   10 ms, its list 0.2 s, the widest report 0.6 s.
+- 21,000 files with 210,000 encounters and 420,000 appointments (22.12.2026; no attachments, no forms): the database
+  is 1,879 MB of the 1,900 MiB a file may have; it opens in 5.6 s, a write takes 3.9 ms, the data process 2.5 GB,
+  2.9 GB while it copies.
+- An encounter takes about 9 KB; a form of 20 answers saved six times adds 2.7 KB (8.5 KB when each answer had a
+  row), eight measurements and three medicines about 5 KB.
 
 ## Pitfalls
 
+- A form's answers stand in `dynamicform_response.answers`; `dynamicform_answer` stays empty. Read them through the
+  service.
 - The top bar's search is a query of its own (`lib/sqlite/search.ts`): the records' lists join the account and
   count every page, which is five times slower.
 - A yes/no field reads `null` as no: where "not said" matters, the field is a choice.

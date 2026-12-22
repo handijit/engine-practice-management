@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { packJournal } from "@handijitcom/data/sqlite";
 import { handedFiles } from "../../lib/sqlite/handover";
 import { openPractice, versionOf } from "../support/practice";
 import type { Row } from "../support/practice";
@@ -122,6 +123,24 @@ describe("S12: a person who leaves", () => {
         targets: [ali.id],
       })
     ).toBe("WRONG_STATUS");
+
+    // The minutes print the same once the journal of those days is packed.
+    const { data } = clinic.engine();
+    data.transaction(() => {
+      for (let count = 0; count < 2000; count += 1)
+        data.journal.event({
+          type: "test.filler",
+          table: "data_node",
+          rowId: String(count),
+        });
+    });
+    expect(
+      packJournal(data.db, data.transaction, {
+        before: "9999-01-01T00:00:00.000Z",
+        limit: 1,
+      })
+    ).toBe(1000);
+    expect(handedFiles(clinic.engine(), leaving.id, leftOn)).toEqual(handed);
 
     clinic.call("staff.return", { staff: leaving.id });
     expect(clinic.get("staff.employee", leaving.id)).toMatchObject({

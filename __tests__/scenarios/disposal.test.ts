@@ -1,3 +1,8 @@
+import { rmSync } from "node:fs";
+import { join } from "node:path";
+
+import { createDataKey, openEncryptedCopy } from "@handijitcom/data/node";
+import { packJournal } from "@handijitcom/data/sqlite";
 import { findText } from "@handijitcom/domain-privacy/testing";
 import { describe, expect, it } from "vitest";
 
@@ -81,6 +86,86 @@ describe("a person destroyed", () => {
     expect(clinic.get("party.institution", institution.id)["name"]).toBe(
       "Güven Sigorta"
     );
+  });
+
+  it("takes the forms with every answer they ever held, the journal's packed ones too", async () => {
+    const { dataKey } = createDataKey();
+    const clinic = openPractice({ dataKey });
+    const { data } = clinic.engine();
+    const client = clinic.client("Zeynep Karadağ");
+    const { id: template } = clinic.call<Row>("forms.template.fields.save", {
+      code: "oyku",
+      name: "Öykü",
+      kind: "session",
+      fields: [{ kind: "text", code: "not", label: "Not" }],
+    });
+    const { version } = clinic.get("forms.template", template);
+    clinic.call("forms.template.publish", { id: template, version });
+    const of = { type: "practice.client", id: client.id };
+    const id = clinic.call<string>("forms.response.start", {
+      template,
+      owner: of,
+      target: of,
+    });
+    const versionNow = (): number =>
+      clinic.call<{ response: Row }>("forms.response.get", { id }).response
+        .version;
+    const first = versionNow();
+    for (const text of ["Mercankaya köyünde büyümüş", "Zeytinburcu okulu"])
+      clinic.call("forms.response.answer", {
+        id,
+        version: versionNow(),
+        values: { not: text },
+      });
+    // A copy opened before the second save writes over nothing.
+    expect(
+      clinic.refusal("forms.response.answer", {
+        id,
+        version: first,
+        values: { not: "Eski kopya" },
+      })
+    ).toBe("VERSION_CONFLICT");
+    clinic.call("forms.response.complete", { id, version: versionNow() });
+    expect(
+      clinic.refusal("forms.response.answer", {
+        id,
+        version: versionNow(),
+        values: { not: "Sonradan" },
+      })
+    ).toBe("CONFLICT");
+
+    data.transaction(() => {
+      for (let count = 0; count < 2000; count += 1)
+        data.journal.event({
+          type: "test.filler",
+          table: "data_node",
+          rowId: String(count),
+        });
+    });
+    expect(
+      packJournal(data.db, data.transaction, {
+        before: "9999-01-01T00:00:00.000Z",
+        limit: 1,
+      })
+    ).toBe(1000);
+    /** The whole file decrypted, page by page, and every journal entry unpacked. */
+    const file = (): string => {
+      const path = join(clinic.directory, `kopya-${String(Date.now())}.db`);
+      clinic.request({ type: "copy-to", path });
+      const copy = openEncryptedCopy(path, dataKey);
+      const pages = Buffer.from(copy.raw.serialize()).toString("utf8");
+      copy.close();
+      rmSync(path);
+      return `${pages} ${JSON.stringify(data.journal.read({ limit: Number.MAX_SAFE_INTEGER }))}`;
+    };
+    for (const word of ["Mercankaya", "Zeytinburcu"])
+      expect(file()).toContain(word);
+    expect(await execute(clinic, client, "delete")).toMatchObject({
+      outcome: "done",
+    });
+    for (const word of ["Mercankaya", "Zeytinburcu", "Karadağ"])
+      expect(file()).not.toContain(word);
+    expect(data.journal.verify()).toMatchObject({ ok: true });
   });
 
   it("who owes, or was ever charged, is not deleted; made anonymous the figures stay", async () => {

@@ -101,7 +101,7 @@ test("a clinic's first day, a destruction, a backup and another computer", async
   });
 
   await test.step("a new patient in four steps, with the notice", async () => {
-    await menu(page, "Bugün");
+    await menu(page, "Danışanlar");
     await click(page, "Yeni danışan");
     await field(page, /^Ad/).fill("Zeynep Karadağ");
     await field(page, "Uyarı notu").fill("Penisilin alerjisi");
@@ -168,6 +168,38 @@ test("a clinic's first day, a destruction, a backup and another computer", async
     await more(page, "Form doldur");
     await choose(page, "Form", "Başvuru formu");
     await click(page, "Formu aç");
+    await field(page, "Yakınma").fill("Migren");
+    // Written meanwhile from elsewhere: the page says so and writes over nothing.
+    const { rows } = await op<{ rows: { id: string }[] }>(
+      page,
+      "forms.response.open",
+      { limit: 5 }
+    );
+    const id = rows[0]?.id;
+    const { response } = await op<{
+      response: {
+        version: number;
+        revision: { fields: { code: string }[] };
+      };
+    }>(page, "forms.response.get", { id });
+    await op(page, "forms.response.answer", {
+      id,
+      version: response.version,
+      values: { [response.revision.fields[0]?.code ?? ""]: "Baş dönmesi" },
+    });
+    await click(page, "Yarım kaydet");
+    await told(page, /siz düzenlerken başka bir yerde değiştirildi/);
+    await page.screenshot({
+      path: join(test.info().outputDir, "form-conflict.png"),
+    });
+    await expect(field(page, "Yakınma")).toHaveValue("Migren");
+    // What stands is read again by leaving the page and coming back.
+    await menu(page, "Bugün");
+    await click(page, "Kaydetmeden devam et");
+    await openFile(page, /Karadağ/);
+    await tab(page, /^Formlar/);
+    await openRow(page, /Başvuru formu/);
+    await expect(field(page, "Yakınma")).toHaveValue("Baş dönmesi");
     await field(page, "Yakınma").fill("Migren");
     await click(page, "Tamamla");
     await told(page, "Form tamamlandı.");
@@ -336,6 +368,7 @@ test("a file offered as the same person is only chosen; the merge waits for its 
 test("a vet's file: a new animal with its owner, and its card", async () => {
   const { app, page, folder } = await launchHost({ isAnimals: true });
   await passFirstStart(page, { company: "Demir Veteriner", isSample: false });
+  await menu(page, "Hayvanlar");
   await click(page, "Yeni hayvan");
   await field(page, /^Ad/).fill("Oya Topçuoğlu");
   await field(page, "Telefon").fill("0532 100 00 21");

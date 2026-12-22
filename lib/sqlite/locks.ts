@@ -11,7 +11,7 @@ type Rows = {
 
 /** What an encounter's own rows are, by table: how each finds its encounter. */
 const ENCOUNTER_OF: Readonly<
-  Record<string, (row: WriteEvent["row"], db: Rows) => unknown>
+  Record<string, (row: WriteEvent["row"]) => unknown>
 > = {
   practice_encounter: ({ id }) => id,
   practice_diagnosis: ({ encounter_id }) => encounter_id,
@@ -19,14 +19,6 @@ const ENCOUNTER_OF: Readonly<
   practice_measurement: ({ encounter_id }) => encounter_id,
   dynamicform_response: ({ owner_id, owner_type }) =>
     owner_type === "practice.encounter" ? owner_id : null,
-  dynamicform_answer: ({ response_id }, db) =>
-    (
-      db
-        .prepare(
-          "SELECT owner_id AS id FROM dynamicform_response WHERE id = ? AND owner_type = 'practice.encounter'"
-        )
-        .get(response_id as string) as { id: string } | undefined
-    )?.id,
 };
 
 /**
@@ -48,8 +40,7 @@ const createWriteGuard =
         "Bu günün kasası kapandı; kapanmış gün değişmez."
       );
     const encounterId = ENCOUNTER_OF[event.table.name]?.(
-      event.previous ?? event.row,
-      db
+      event.previous ?? event.row
     );
     if (typeof encounterId !== "string") return;
     const locked = db

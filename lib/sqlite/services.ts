@@ -303,7 +303,11 @@ const createServices = (
   const followups = createFollowups(data);
   const attachments = createAttachmentStore(data);
   const customFields = createCustomFieldStore(data);
-  const forms = createDynamicFormService(data, { onEvent });
+  // The whole file is held in memory: long forms take a third of the room this way.
+  const forms = createDynamicFormService(data, {
+    onEvent,
+    answersTogether: true,
+  });
   const products = createProductService(data, { onEvent });
   const stock = createStockService(data, {
     onEvent,

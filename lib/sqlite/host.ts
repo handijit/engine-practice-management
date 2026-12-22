@@ -74,6 +74,14 @@ type PracticeDataHostOptions = {
   readonly now?: () => number;
 };
 
+/** What a full file still takes: the day's start, and what destroys records to make room. */
+const TAKEN_WHEN_FULL = [
+  "shell.day.start",
+  "retention.dispose",
+  "retention.resume",
+  "retention.repeat",
+] as const;
+
 const NO_SAMPLE: SampleScript = () => undefined;
 
 /**
@@ -90,6 +98,7 @@ const createPracticeDataHost = ({
     engine: ENGINE,
     databaseFile: DATABASE_FILE,
     encrypted: true,
+    takenWhenFull: TAKEN_WHEN_FULL,
     onRestored: (engine, { destroyed }) => {
       const answer = engine.ops["retention.repeat"]?.({ destroyed }) as {
         readonly ok: boolean;
