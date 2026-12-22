@@ -1,3 +1,4 @@
+import type { DataTable } from "@handijitcom/data";
 import type { StatementSource } from "@handijitcom/domain-party";
 import type {
   DisposalGroup,
@@ -86,6 +87,8 @@ type PracticeHooks = {
   }[];
   /** Whether a module keeps something of a file: such a file is not removed. */
   readonly fileUses: ((clientId: string, contactId: string) => boolean)[];
+  /** What a module keeps of a file, for the person's own request (KVKK art. 11): a sheet each. */
+  readonly dossier: ((clientId: string) => readonly DataTable[])[];
   /** How a statement names the movements of a module's documents, by their source type. */
   readonly statementSources: Map<string, StatementSource>;
   /** Why a file must not be destroyed yet (an open plan); null when nothing holds it. */
@@ -102,6 +105,7 @@ const createHooks = (events: EventBus): PracticeHooks => ({
   clientSummary: [],
   staffWork: [],
   fileUses: [],
+  dossier: [],
   statementSources: new Map(),
   disposalHolds: [],
   disposalGroups: [],

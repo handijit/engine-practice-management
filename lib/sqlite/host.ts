@@ -26,6 +26,7 @@ import { servicesModule } from "./modules/services";
 import { shellModule } from "./modules/shell";
 import { staffModule } from "./modules/staff";
 import { transferModule } from "./modules/transfer";
+import { registerOutputs } from "./outputs";
 import { ENGINE } from "./schema";
 import { createWorld } from "./world";
 import type { PracticeWorld } from "./world";
@@ -78,10 +79,11 @@ const createPracticeDataHost = ({
       : { sector: { modules: sector.modules } }),
     operations: (engine) => {
       const world = createWorld(engine, { program, stylesheet });
+      const accounts = createAccounts(world);
       const operations = {
         ...coreModule(world),
         ...attachmentsModule(world),
-        ...partyModule(world, createAccounts(world)),
+        ...partyModule(world, accounts),
         ...consentModule(world),
         ...formsModule(world),
         ...staffModule(world),
@@ -93,6 +95,7 @@ const createPracticeDataHost = ({
         ...sampleModule(world, sector.sample ?? NO_SAMPLE),
         ...sector.operations?.(world),
       };
+      registerOutputs(world, accounts);
       world.outputs.install();
       return operations;
     },

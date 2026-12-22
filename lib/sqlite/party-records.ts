@@ -477,6 +477,20 @@ const institutionRecord = ({
             "BLOCKED",
             "Poliçesi olan kurum silinmez; önce poliçeleri kaldırın."
           );
+        if (
+          data.db
+            .prepare(
+              `SELECT 1 FROM practice_price_list WHERE institution_account_id = ?1
+                 AND deleted_at IS NULL
+               UNION SELECT 1 FROM practice_coverage_rule WHERE institution_account_id = ?1
+                 AND deleted_at IS NULL`
+            )
+            .get(accountId) !== undefined
+        )
+          throw practiceError(
+            "BLOCKED",
+            "Fiyat listesi ya da katkı payı kuralı olan kurum silinmez; önce onları kaldırın."
+          );
       },
     },
   });

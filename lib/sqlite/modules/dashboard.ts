@@ -1,6 +1,6 @@
 import {
+  practiceReports,
   REPORT_GROUPS,
-  REPORTS,
 } from "@handijitcom/engine-practice-management";
 import { operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
@@ -21,9 +21,10 @@ const dashboardModule = ({
   program,
 }: PracticeWorld): OperationTable => {
   registerReportFunctions(db.raw);
+  const definitions = practiceReports(program.term);
   const reports = createReportOperations({
     db: db.raw,
-    definitions: () => REPORTS,
+    definitions: () => definitions,
     groups: REPORT_GROUPS,
     isModuleOn: program.isModuleOn,
     today: clock.today,

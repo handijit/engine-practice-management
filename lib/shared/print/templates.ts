@@ -1,0 +1,178 @@
+import type { TemplateDefinition } from "@handijitcom/doc-template";
+
+import { OUTPUT_NAMES } from "../outputs";
+
+const A4 = (
+  code: string,
+  kind: string,
+  source: string
+): TemplateDefinition => ({
+  key: `practice.${code}`,
+  name: OUTPUT_NAMES[code] as string,
+  kind,
+  paper: "A4",
+  source: `{{> letterhead}}\n${source}\n{{> footer}}`,
+});
+
+const sign = (title: string, name = ""): string =>
+  `<div><span class="hd-sign__title">${title}</span>${name}</div>`;
+const box = (label: string, value: string, look = ""): string =>
+  `<div class="hd-field${look}"><div class="hd-field__label">${label}</div><div class="hd-field__value">${value}</div></div>`;
+
+/** Who signs: the person, or the relative who answers for them. */
+const SIGNER = `<div class="hd-signs">
+${sign("AD SOYAD", "{{signer.name}}{{#if signer.bond}} ({{signer.bond}}){{/if}}")}
+${sign("TARİH", "{{#if signedOn}}{{signedOn | day}}{{/if}}")}
+${sign("İMZA")}
+</div>`;
+
+/** The notice: told, never agreed to (Aydınlatma Tebliği art. 5/1-f). */
+const NOTICE = A4(
+  "notice",
+  "letter",
+  `<p class="hd-text">{{text}}</p>
+<p>Bu metni okudum, bilgilendirildim.</p>
+${SIGNER}`
+);
+
+/** One consent on a page of its own, apart from the notice (KVKK 2026/347). */
+const CONSENT = A4(
+  "consent",
+  "letter",
+  `<h2>{{topic}}</h2>
+<p>Ben {{signer.name}}{{#if signer.bond}} ({{person}} adına, {{signer.bond}}){{/if}}, {{text}}:</p>
+<ul class="hd-checks">
+<li class="hd-check{{#if isGiven}} hd-check--on{{/if}}">rıza veriyorum</li>
+<li class="hd-check{{#if isRefused}} hd-check--on{{/if}}">rıza vermiyorum</li>
+</ul>
+<p>Rıza vermemem alacağım hizmeti etkilemez. Rızamı istediğim zaman {{address}} adresine yazılı başvuruyla geri alabilirim.</p>
+${SIGNER}`
+);
+
+/** What a patient is told before a procedure and signs (Hasta Hakları Yön. art. 15, 24-26). */
+const PROCEDURE_CONSENT = A4(
+  "procedure-consent",
+  "letter",
+  `{{#each copies as copy}}
+{{#if copy.isSecond}}<div class="hd-page-break"></div>{{/if}}
+<h2>{{service}}</h2>
+{{#if isAnimal}}
+<p>{{animal.name}}{{#if animal.detail}} ({{animal.detail}}){{/if}} için {{service}} işleminin amacı, riskleri, seçenekleri ve tahmini bedeli bana anlatıldı.</p>
+{{else}}
+<div class="hd-boxes">
+${box("HASTA", "{{person}}", " hd-field--2")}
+${box("KİMLİK NO", '{{identity | default:"–"}}')}
+${box("TARİH VE SAAT", "{{at | datetime}}")}
+${box("BİLGİLENDİREN", '{{informedBy | default:"–"}}', " hd-field--2")}
+${box("İŞLEMİ YAPACAK", '{{performedBy | default:"–"}}', " hd-field--2")}
+</div>
+<p>Aşağıdakiler bana sözlü olarak, anlayacağım biçimde anlatıldı:</p>
+{{/if}}
+{{#each topics as topic}}
+<h3>{{topic.label}}</h3>
+<p class="hd-text">{{topic.text}}</p>
+{{/each}}
+{{#if isAnimal}}
+<p>Tahmini bedel: {{estimate}}. Tahmini bedel aşılacaksa önce bana sorulmasını istiyorum. İşlemin yapılmasını kabul ediyorum.</p>
+<div class="hd-signs">
+${sign("SAHİBİ", "{{signer.name}}")}
+${sign("VETERİNER HEKİM", "{{performedBy}}")}
+${sign("TARİH", "{{at | day}}")}
+</div>
+{{else}}
+<p>Sorularımı sordum, düşünmek için yeterli sürem oldu. İşlemi reddedebileceğimi ve tıbben sakınca yoksa istediğim an durdurabileceğimi biliyorum.</p>
+<ul class="hd-checks">
+<li class="hd-check">İşlemin yapılmasını kabul ediyorum.</li>
+<li class="hd-check">Kabul etmiyorum; sonuçları bana anlatıldı.</li>
+</ul>
+<div class="hd-signs">
+{{#if signer.bond}}
+${sign("VELİ YA DA VASİ", "{{signer.name}} ({{signer.bond}})")}
+{{else}}
+${sign("HASTA", "{{person}}")}
+{{/if}}
+${sign("BİLGİLENDİREN", "{{informedBy}}")}
+${sign("İŞLEMİ YAPACAK", "{{performedBy}}")}
+{{#if interpreter}}${sign("TERCÜMAN", "{{interpreter}}")}{{/if}}
+</div>
+<p class="hd-note">{{copy.label}}</p>
+{{/if}}
+{{/each}}`
+);
+
+/** Tables under each other, every cell already in words: the file's whole content. */
+const SECTIONS = `{{#each sections as section}}
+<div class="hd-section">{{section.title}}</div>
+<table class="hd-table">
+<thead><tr>{{#each section.columns as column}}<th>{{column}}</th>{{/each}}</tr></thead>
+<tbody>
+{{#each section.rows as row}}
+<tr>{{#each row.cells as cell}}<td class="hd-text">{{cell}}</td>{{/each}}</tr>
+{{/each}}
+</tbody>
+</table>
+{{/each}}`;
+
+/** Everything kept about a person, for their own request (KVKK art. 11). */
+const CLIENT_CARD = A4("client-card", "report", SECTIONS);
+
+/** A form, filled or empty for a pen. */
+const FORM = A4(
+  "form",
+  "report",
+  `{{#if person}}<div class="hd-boxes">
+${box("AD SOYAD", "{{person}}", " hd-field--2")}
+${box("DOSYA NO", "{{fileNo}}")}
+${box("TARİH", "{{filledAt | day}}")}
+</div>{{else}}<div class="hd-boxes">
+${box("AD SOYAD", "", " hd-field--2")}
+${box("DOSYA NO", "")}
+${box("TARİH", "")}
+</div>{{/if}}
+${SECTIONS}`
+);
+
+/** What a person who left handed over, and to whom. */
+const HANDOVER = A4(
+  "handover",
+  "report",
+  `<div class="hd-boxes">
+${box("AYRILAN", "{{staff}}", " hd-field--2")}
+${box("AYRILIŞ GÜNÜ", "{{leftOn | day}}", " hd-field--2")}
+</div>
+${SECTIONS}
+<div class="hd-signs">
+${sign("DEVREDEN", "{{staff}}")}
+${sign("DEVRALAN")}
+${sign("YETKİLİ")}
+</div>`
+);
+
+/** A destruction's record: codes, ways and reasons, never a name (KVKK art. 7). */
+const DISPOSAL_REPORT = A4(
+  "disposal-report",
+  "report",
+  `<div class="hd-boxes">
+${box("TUTANAK NO", "{{number}}", " hd-field--2")}
+${box("BAŞLANGIÇ", "{{startedAt | datetime}}")}
+${box("BİTİŞ", "{{#if finishedAt}}{{finishedAt | datetime}}{{else}}Sürüyor{{/if}}")}
+</div>
+<p class="hd-note">Aşağıdaki kayıtlar şu nedenle imha edilmiştir: {{reason}}.</p>
+${SECTIONS}
+<p class="hd-note">Bu tarihten önce alınmış yedeklerde kopya durabilir; böyle bir yedek geri yüklenirse imha yinelenir.</p>
+<div class="hd-signs">
+${sign("İŞLEMİ YAPAN")}
+${sign("TARİH")}
+${sign("İMZA")}
+</div>`
+);
+
+export {
+  CLIENT_CARD,
+  CONSENT,
+  DISPOSAL_REPORT,
+  FORM,
+  HANDOVER,
+  NOTICE,
+  PROCEDURE_CONSENT,
+};

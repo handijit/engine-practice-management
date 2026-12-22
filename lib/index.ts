@@ -21,6 +21,15 @@ export { MESSAGE_TEXTS, SETTING_DEFAULTS } from "./shared/messages";
 export { MODULE_LIST, MODULE_NEEDS } from "./shared/modules";
 export type { PracticeModule } from "./shared/modules";
 export { OUTPUT_NAMES } from "./shared/outputs";
+export {
+  CLIENT_CARD,
+  CONSENT,
+  DISPOSAL_REPORT,
+  FORM,
+  HANDOVER,
+  NOTICE,
+  PROCEDURE_CONSENT,
+} from "./shared/print/templates";
 export { definePracticeProgram, MENU_ITEMS } from "./shared/program";
 export type {
   MenuItemId,
@@ -78,5 +87,5 @@ export {
   SERVICE,
 } from "./shared/records/services";
 export { EMPLOYEE, SKILL, WEEKDAYS } from "./shared/records/staff";
-export { REPORT_GROUPS, REPORTS } from "./shared/reports";
+export { practiceReports, REPORT_GROUPS } from "./shared/reports";
 export { ENGINE_TERMS } from "./shared/terms";

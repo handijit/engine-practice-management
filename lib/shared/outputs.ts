@@ -1,4 +1,12 @@
 /** Each output's name, on screen and as a file, by the code a page asks for it with. */
-const OUTPUT_NAMES: Readonly<Record<string, string>> = Object.freeze({});
+const OUTPUT_NAMES: Readonly<Record<string, string>> = Object.freeze({
+  notice: "Aydınlatma metni",
+  consent: "Açık rıza formu",
+  "procedure-consent": "Bilgilendirme ve rıza formu",
+  "client-card": "Dosya dökümü",
+  form: "Form",
+  handover: "Devir tutanağı",
+  "disposal-report": "Kişisel veri imha tutanağı",
+});
 
 export { OUTPUT_NAMES };
