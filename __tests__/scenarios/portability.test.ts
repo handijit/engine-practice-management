@@ -6,6 +6,7 @@ import {
   ALL_RECORDS,
   definePracticeProgram,
   isImported,
+  isKept,
 } from "@handijitcom/engine-practice-management";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -65,11 +66,14 @@ describe.each(["people", "animals"] as const)(
         path,
       });
       const { program } = options;
+      const kept = ALL_RECORDS.filter(isImported).filter(isKept(clients));
+      expect(
+        from
+          .call<{ kind: string }[]>("transfer.import.kinds", {})
+          .map(({ kind }) => kind)
+      ).toEqual(kept.map(({ channel }) => channel));
       for (const channel of ORDER) {
-        const definition = ALL_RECORDS.filter(isImported).find(
-          (record) => record.channel === channel
-        );
-        expect(definition, channel).toBeDefined();
+        const definition = kept.find((record) => record.channel === channel);
         if (definition === undefined) continue;
         const name = program.term(definition.terms.many as never);
         const sheet = sheets.find((each) => each.name === name);

@@ -1,4 +1,4 @@
-import { formatDay, todayIso } from "@handijitcom/app-kit";
+import { formatDay } from "@handijitcom/app-kit";
 import { MessageDialog, useLoad } from "@handijitcom/app-kit/program-react";
 import type { MessageAsk } from "@handijitcom/app-kit/program-react";
 import { MESSAGE_TEXTS } from "@handijitcom/engine-practice-management";
@@ -60,7 +60,7 @@ const visitAsks = (
   }));
 };
 
-/** "Mesaj yaz" of a file: about its next appointment, or its control when it has none. */
+/** "Mesaj yaz" of a file: about its next appointment, or a word to call back. */
 const FileMessage = ({
   client,
   appointment,
@@ -87,7 +87,7 @@ const FileMessage = ({
         ...recipient,
         asks: [
           ...(appointment === undefined ? [] : visitAsks(appointment)),
-          { kind: "followup", values: { tarih: formatDay(todayIso()) } },
+          { kind: "call", values: {} },
         ],
         ...(appointment === undefined
           ? {}

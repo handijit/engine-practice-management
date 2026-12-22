@@ -10,6 +10,7 @@ import {
   useNavigation,
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
+import { CommissionTab } from "@handijitcom/domain-commission/react";
 import { WEEKDAYS } from "@handijitcom/engine-practice-management";
 import {
   Checkbox,
@@ -29,10 +30,12 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { Commissions } from "../commission";
 import { act, LIST_LIMIT, useEngine, useSave } from "../kit";
 import type { ClientRow, Named, Page, Row } from "../kit";
 import { subjectOf } from "../menu";
 import type { Route } from "../routes";
+import { AbsencesTab } from "./employee-absences";
 
 type EmployeeRow = Row & {
   readonly name: string;
@@ -241,6 +244,31 @@ const EmployeePage = ({ id }: { readonly id: string }): ReactElement => {
               </TableCard>
             ),
           },
+          ...(profile.isModuleOn("calendar")
+            ? [
+                {
+                  id: "absences",
+                  label: "İzinler",
+                  frame: "cards" as const,
+                  content:
+                    person === null ? null : <AbsencesTab staff={person} />,
+                },
+              ]
+            : []),
+          ...(profile.isModuleOn("commission")
+            ? [
+                {
+                  id: "commission",
+                  label: "Hakediş",
+                  frame: "cards" as const,
+                  content: (
+                    <Commissions>
+                      <CommissionTab staffId={id} />
+                    </Commissions>
+                  ),
+                },
+              ]
+            : []),
         ]}
       />
       {person === null || dialog === null ? null : dialog === "leave" ? (

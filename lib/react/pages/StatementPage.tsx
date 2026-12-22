@@ -1,6 +1,7 @@
 import { formatDay, todayIso } from "@handijitcom/app-kit";
 import { useLoad } from "@handijitcom/app-kit/program-react";
 import {
+  ContentCard,
   Page as ScreenPage,
   PatternState,
   Reference,
@@ -130,44 +131,46 @@ const StatementPage = ({ id }: { readonly id?: string }): ReactElement => {
         )
       }
     >
-      <FormGrid>
-        <FormGridItem span={6}>
-          <RecordChoice
-            channel="party.institution"
-            label={term("institution")}
-            placeholder="Ad"
-            value={institution}
-            onChange={(next) => {
-              setChosen(next);
-              navigation.replace({
-                view: "institution-statement",
-                ...(next === null ? {} : { id: next.id }),
-              });
-            }}
-          />
-        </FormGridItem>
-        <FormGridItem span={6}>
-          <Field label="Dönem">
-            {({ id: field }) => (
-              <DateRange
-                id={field}
-                startLabel="Başlangıç"
-                endLabel="Bitiş"
-                value={period}
-                onChange={setPeriod}
-              />
-            )}
-          </Field>
-        </FormGridItem>
-        <FormGridItem span={12}>
-          <Checkbox
-            label="Kâğıtta adlar ve poliçe numaraları yazmasın"
-            hint="Yalnız dosya numarası yazılır."
-            checked={isAnonymous}
-            onChange={(event) => setAnonymous(event.target.checked)}
-          />
-        </FormGridItem>
-      </FormGrid>
+      <ContentCard title="Hangi döküm">
+        <FormGrid>
+          <FormGridItem span={6}>
+            <RecordChoice
+              channel="party.institution"
+              label={term("institution")}
+              placeholder="Ad"
+              value={institution}
+              onChange={(next) => {
+                setChosen(next);
+                navigation.replace({
+                  view: "institution-statement",
+                  ...(next === null ? {} : { id: next.id }),
+                });
+              }}
+            />
+          </FormGridItem>
+          <FormGridItem span={6}>
+            <Field label="Dönem">
+              {({ id: field }) => (
+                <DateRange
+                  id={field}
+                  startLabel="Başlangıç"
+                  endLabel="Bitiş"
+                  value={period}
+                  onChange={setPeriod}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+          <FormGridItem span={12}>
+            <Checkbox
+              label="Kâğıtta adlar ve poliçe numaraları yazmasın"
+              hint="Yalnız dosya numarası yazılır."
+              checked={isAnonymous}
+              onChange={(event) => setAnonymous(event.target.checked)}
+            />
+          </FormGridItem>
+        </FormGrid>
+      </ContentCard>
       <PatternState
         isLoading={account !== null && statement.data === null}
         error={statement.error}

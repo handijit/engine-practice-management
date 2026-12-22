@@ -6,9 +6,9 @@ import {
   Reference,
   TableCard,
   useNavigation,
-  useUnsavedWork,
   WriteButton,
   WriteFormDialog,
+  LeaveQuestion,
 } from "@handijitcom/app-kit/react";
 import type { RecordAction } from "@handijitcom/app-kit/react";
 import type { ResponseRow } from "@handijitcom/domain-dynamic-form";
@@ -21,6 +21,7 @@ import {
   FormGrid,
   FormGridItem,
   Input,
+  ReadOnlyValue,
   Select,
   StatusBadge,
   Textarea,
@@ -182,20 +183,17 @@ const Long = ({
   value,
   onChange,
   hint,
-  isDisabled,
 }: {
   readonly label: string;
   readonly value: string;
   readonly onChange: (value: string) => void;
   readonly hint?: string;
-  readonly isDisabled: boolean;
 }): ReactElement => (
   <Field label={label} hint={hint}>
     {(props) => (
       <Textarea
         {...props}
         rows={4}
-        readOnly={isDisabled}
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />
@@ -209,8 +207,39 @@ type EditorProps = {
   readonly isDisabled: boolean;
 };
 
+/** A finished encounter's note, to be read. */
+const NotesRead = ({ notes }: Pick<EditorProps, "notes">): ReactElement => {
+  const value = (label: string, text: string, span: 6 | 12): ReactElement => (
+    <FormGridItem span={span}>
+      <ReadOnlyValue
+        label={label}
+        value={
+          text === "" ? "–" : <span className="hd-practice-text">{text}</span>
+        }
+      />
+    </FormGridItem>
+  );
+  return (
+    <FormGrid>
+      {value("Tür", notes.kind, 6)}
+      {value(
+        "Sonraki kontrol",
+        notes.nextControlOn === null ? "" : formatDay(notes.nextControlOn),
+        6
+      )}
+      {value("Yakınma", notes.complaint, 12)}
+      {value("Bulgu", notes.findings, 12)}
+      {value("Özel not", notes.privateNote, 12)}
+      {value("Paylaşılacak özet", notes.summary, 12)}
+    </FormGrid>
+  );
+};
+
 /** Not: what was said and seen; the private note apart from what may be shared. */
-const NotesCard = ({ notes, set, isDisabled }: EditorProps): ReactElement => {
+const NotesCard = ({
+  notes,
+  set,
+}: Omit<EditorProps, "isDisabled">): ReactElement => {
   const { profile } = useEngine();
   const kinds = [...new Set([...profile.lists.encounterKinds, notes.kind])];
   return (
@@ -221,7 +250,6 @@ const NotesCard = ({ notes, set, isDisabled }: EditorProps): ReactElement => {
             <Select<string>
               id={id}
               label="Tür"
-              isDisabled={isDisabled}
               options={kinds.map((kind) => ({ value: kind, label: kind }))}
               value={notes.kind}
               onChange={(kind) => set({ kind })}
@@ -235,7 +263,6 @@ const NotesCard = ({ notes, set, isDisabled }: EditorProps): ReactElement => {
             <DateField
               {...props}
               min={todayIso()}
-              readOnly={isDisabled}
               value={notes.nextControlOn ?? ""}
               onChange={(event) =>
                 set({ nextControlOn: event.target.value || null })
@@ -248,7 +275,6 @@ const NotesCard = ({ notes, set, isDisabled }: EditorProps): ReactElement => {
         <Long
           label="Yakınma"
           value={notes.complaint}
-          isDisabled={isDisabled}
           onChange={(complaint) => set({ complaint })}
         />
       </FormGridItem>
@@ -256,7 +282,6 @@ const NotesCard = ({ notes, set, isDisabled }: EditorProps): ReactElement => {
         <Long
           label="Bulgu"
           value={notes.findings}
-          isDisabled={isDisabled}
           onChange={(findings) => set({ findings })}
         />
       </FormGridItem>
@@ -265,7 +290,6 @@ const NotesCard = ({ notes, set, isDisabled }: EditorProps): ReactElement => {
           label="Özel not"
           hint="Çıktıya ve aramaya girmez."
           value={notes.privateNote}
-          isDisabled={isDisabled}
           onChange={(privateNote) => set({ privateNote })}
         />
       </FormGridItem>
@@ -274,7 +298,6 @@ const NotesCard = ({ notes, set, isDisabled }: EditorProps): ReactElement => {
           label="Paylaşılacak özet"
           hint="Bilgi notunda ve seans föyünde yazdırılır."
           value={notes.summary}
-          isDisabled={isDisabled}
           onChange={(summary) => set({ summary })}
         />
       </FormGridItem>
@@ -318,49 +341,51 @@ const ClinicalCard = ({
     </Button>
   );
   return (
-    <FormGrid>
+    <>
       {!isDisabled && (
-        <>
-          <FormGridItem span={6}>
-            <RecordChoice
-              key={diagnoses.length}
-              channel="forms.code"
-              label={`${term("diagnosisCode")} ekle`}
-              placeholder="Kod ya da ad"
-              value={null}
-              onChange={(chosen) => {
-                if (chosen !== null)
-                  void act(async () => {
-                    const row = await call<Row>("forms.code:get", chosen.id);
-                    add({
-                      system: "icd10",
-                      code: String(row["code"] ?? ""),
-                      text: String(row["text"] ?? chosen.name),
+        <ContentCard title={`${term("diagnosisCode")} ekle`}>
+          <FormGrid>
+            <FormGridItem span={6}>
+              <RecordChoice
+                key={diagnoses.length}
+                channel="forms.code"
+                label="Listeden"
+                placeholder="Kod ya da ad"
+                value={null}
+                onChange={(chosen) => {
+                  if (chosen !== null)
+                    void act(async () => {
+                      const row = await call<Row>("forms.code:get", chosen.id);
+                      add({
+                        system: "icd10",
+                        code: String(row["code"] ?? ""),
+                        text: String(row["text"] ?? chosen.name),
+                      });
                     });
-                  });
-              }}
-            />
-          </FormGridItem>
-          <FormGridItem span={6}>
-            <Field label="Listede yoksa yazıp Enter'a basın">
-              {(props) => (
-                <Input
-                  {...props}
-                  value={typed}
-                  onChange={(event) => setTyped(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key !== "Enter" || typed.trim() === "") return;
-                    event.preventDefault();
-                    add({ system: "free", code: "", text: typed.trim() });
-                    setTyped("");
-                  }}
-                />
-              )}
-            </Field>
-          </FormGridItem>
-        </>
+                }}
+              />
+            </FormGridItem>
+            <FormGridItem span={6}>
+              <Field label="Listede yoksa yazıp Enter'a basın">
+                {(props) => (
+                  <Input
+                    {...props}
+                    value={typed}
+                    onChange={(event) => setTyped(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key !== "Enter" || typed.trim() === "") return;
+                      event.preventDefault();
+                      add({ system: "free", code: "", text: typed.trim() });
+                      setTyped("");
+                    }}
+                  />
+                )}
+              </Field>
+            </FormGridItem>
+          </FormGrid>
+        </ContentCard>
       )}
-      <FormGridItem span={12}>
+      <TableCard title={term("diagnosisCode.plural")}>
         <DataTable<Diagnosis & { readonly index: number }>
           label={term("diagnosisCode.plural")}
           rows={diagnoses.map((each, index) => ({ ...each, index }))}
@@ -396,8 +421,23 @@ const ClinicalCard = ({
                 ]),
           ]}
         />
-      </FormGridItem>
-      <FormGridItem span={12}>
+      </TableCard>
+      <TableCard
+        title="İlaçlar"
+        toolbar={
+          isDisabled ? undefined : (
+            <WriteButton
+              type="button"
+              variant={UIVariant.SECONDARY}
+              onClick={() =>
+                set({ medications: [...medications, NEW_MEDICATION] })
+              }
+            >
+              İlaç ekle
+            </WriteButton>
+          )
+        }
+      >
         <DataTable<Medication & { readonly index: number }>
           label="İlaçlar"
           rows={medications.map((each, index) => ({ ...each, index }))}
@@ -447,21 +487,8 @@ const ClinicalCard = ({
                 ]),
           ]}
         />
-      </FormGridItem>
-      {!isDisabled && (
-        <FormGridItem span={12}>
-          <WriteButton
-            type="button"
-            variant={UIVariant.SECONDARY}
-            onClick={() =>
-              set({ medications: [...medications, NEW_MEDICATION] })
-            }
-          >
-            İlaç ekle
-          </WriteButton>
-        </FormGridItem>
-      )}
-    </FormGrid>
+      </TableCard>
+    </>
   );
 };
 
@@ -589,7 +616,6 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
   const notes = typed ?? kept;
   const isDirty =
     typed !== null && JSON.stringify(typed) !== JSON.stringify(kept);
-  useUnsavedWork(isDirty);
   const isOpen = encounter?.status === "open";
   const close = (): void => setDialog(null);
   const changed = (): void => {
@@ -704,6 +730,7 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
   };
   return (
     <>
+      <LeaveQuestion isDirty={isDirty} />
       <RecordPage
         title={
           encounter === null
@@ -788,7 +815,11 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
                         varsa Diğer işlemler&apos;den ek not yazın.
                       </Alert>
                     )}
-                    <NotesCard notes={notes} set={set} isDisabled={!isOpen} />
+                    {isOpen ? (
+                      <NotesCard notes={notes} set={set} />
+                    ) : (
+                      <NotesRead notes={notes} />
+                    )}
                     {foot}
                   </ContentCard>
                   {encounter.addenda.length > 0 && (
@@ -811,6 +842,7 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
           {
             id: "clinical",
             label: "Tanı ve ilaç",
+            frame: "cards",
             content:
               notes === null ? null : (
                 <>

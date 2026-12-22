@@ -2,20 +2,26 @@ import type { PracticeProgramDefinition } from "@handijitcom/engine-practice-man
 import type { ReactNode } from "react";
 import {
   BarChart,
+  BoxSeam,
+  BoxArrowUpRight,
   Building,
   Calendar3,
   CashCoin,
+  CashStack,
   Gear,
   House,
   ListCheck,
+  DoorOpen,
   People,
   PersonBadge,
   ShieldLock,
   Tags,
+  Telephone,
   UiChecks,
 } from "react-bootstrap-icons";
 
 import type { Route } from "./routes";
+import type { SectorPage } from "./slots";
 
 type MenuItem = {
   readonly label: string;
@@ -33,7 +39,8 @@ const subjectOf = ({
 
 /** The program's sidebar, in its own order and words. */
 const menuOf = (
-  program: PracticeProgramDefinition
+  program: PracticeProgramDefinition,
+  pages: readonly SectorPage[] = []
 ): readonly (MenuItem & { readonly id: string })[] => {
   const items: Readonly<
     Record<PracticeProgramDefinition["menu"][number], MenuItem>
@@ -63,11 +70,38 @@ const menuOf = (
       matches: ["plan"],
       icon: <ListCheck />,
     },
+    reception: {
+      label: "Kabul",
+      route: { view: "reception" },
+      icon: <DoorOpen />,
+    },
+    labwork: {
+      label: "Laboratuvar",
+      route: { view: "labwork" },
+      icon: <BoxArrowUpRight />,
+    },
+    stock: {
+      label: "Stok",
+      route: { view: "stock" },
+      matches: ["product", "goods", "receive-goods", "stock-count"],
+      icon: <BoxSeam />,
+    },
+    followups: {
+      label: "Takip",
+      route: { view: "followups" },
+      icon: <Telephone />,
+    },
     billing: {
       label: "Tahsilat ve kasa",
       route: { view: "billing" },
       matches: ["invoice", "institution-statement", "day-end", "day-ends"],
       icon: <CashCoin />,
+    },
+    commission: {
+      label: "Hakediş",
+      route: { view: "commission" },
+      matches: ["commission-month"],
+      icon: <CashStack />,
     },
     services: {
       label: "Hizmetler ve paketler",
@@ -106,7 +140,17 @@ const menuOf = (
       icon: <BarChart />,
     },
   };
-  return program.menu.map((id) => ({ id, ...items[id] }));
+  return program.menu.flatMap((id) => [
+    { id, ...items[id] },
+    ...pages
+      .filter(({ after }) => after === id)
+      .map((page) => ({
+        id: page.id,
+        label: page.label,
+        icon: page.icon,
+        route: { view: `sector:${page.id}` } as const,
+      })),
+  ]);
 };
 
 const SETTINGS_ITEM = {

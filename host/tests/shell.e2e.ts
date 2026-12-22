@@ -46,13 +46,11 @@ test("the program is read-only while its license is not valid", async () => {
   // The engine's own writes: the day's main action, a file's acts, a settings list's button.
   await menu(page, "Bugün");
   await expect(
-    page.getByRole("button", { name: "Yeni danışan" }).first()
+    page.getByRole("button", { name: "Randevu ver" }).first()
   ).toBeDisabled();
   await menu(page, "Danışanlar");
   await openRow(page, /Ayşe Yılmaz/);
-  await expect(
-    page.getByRole("button", { name: "Form doldur" }).first()
-  ).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Görüşme aç" })).toBeDisabled();
   await expect(
     page.getByRole("button", { name: "Dosya dökümünü yazdır" })
   ).toBeEnabled();

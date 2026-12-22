@@ -325,7 +325,7 @@ const SeriesDialog = ({
                 hint={`Seçilmezse ilk günün haftadaki günü. ${term("staff")} izinliyse o gün atlanır ve söylenir.`}
               >
                 {() => (
-                  <span className="hd-practice-actions">
+                  <span className="hd-practice-actions hd-practice-actions--apart">
                     {DAYS.map(([day, name]) => (
                       <Checkbox
                         key={day}

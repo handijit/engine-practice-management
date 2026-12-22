@@ -8,16 +8,18 @@ import {
 import {
   APPOINTMENT_STATUSES,
   ENCOUNTER_STATUSES,
+  USAGE,
 } from "@handijitcom/engine-practice-management";
 import { DataTable, UIVariant } from "@handijitcom/ui";
 import type { StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { day, state, text, useRefColumn } from "../columns";
+import { day, optionsOf, state, text, useRefColumn } from "../columns";
 import { LIST_LIMIT, useEngine } from "../kit";
 import type { Page, Row } from "../kit";
 import type { Route } from "../routes";
+import { PAPER_TONES, quantityColumn } from "../stock";
 import { VISIT_TONES } from "../visit";
 import { VisitDrawer } from "../visit-drawer";
 
@@ -36,19 +38,25 @@ const VisitsTab = ({
   readonly onBook: () => void;
   readonly onChanged: () => void;
 }): ReactElement => {
-  const { call, lower, term } = useEngine();
+  const { call, lower, profile, term } = useEngine();
+  const hasStock = profile.isModuleOn("stock");
   const navigation = useNavigation<Route>();
   const refColumn = useRefColumn();
   const [shown, setShown] = useState<string | null>(null);
   const load = useLoad(async () => {
     const ask = { filters: { client: [client] }, limit: LIST_LIMIT };
-    const [encounters, appointments] = await Promise.all([
+    const [encounters, appointments, usages] = await Promise.all([
       call<Page<Row>>("encounters.encounter:list", ask),
       call<Page<Row>>("calendar.appointment:list", ask),
+      hasStock ? call<Page<Row>>("stock.usage:list", ask) : { rows: [] },
     ]);
-    return { encounters: encounters.rows, appointments: appointments.rows };
-  }, [client]);
-  const { encounters = [], appointments = [] } = load.data ?? {};
+    return {
+      encounters: encounters.rows,
+      appointments: appointments.rows,
+      usages: usages.rows,
+    };
+  }, [client, hasStock]);
+  const { encounters = [], appointments = [], usages = [] } = load.data ?? {};
   return (
     <PatternState
       isLoading={load.data === null}
@@ -102,6 +110,27 @@ const VisitsTab = ({
           ]}
         />
       </TableCard>
+      {usages.length > 0 && (
+        <TableCard title={term("usage.plural")}>
+          <DataTable<Row>
+            label={term("usage.plural")}
+            rows={[...usages]}
+            getRowKey={(row) => row.id}
+            columns={[
+              { ...day("used_on", "Tarih"), isAlwaysVisible: true },
+              refColumn("product", term("product"), "product"),
+              quantityColumn("quantity", "Miktar"),
+              text("lots", "Lot"),
+              refColumn("staff", term("staff"), "employee"),
+              state(
+                "usage_status",
+                optionsOf(USAGE, "usage_status"),
+                PAPER_TONES
+              ),
+            ]}
+          />
+        </TableCard>
+      )}
       {shown !== null && (
         <VisitDrawer
           id={shown}

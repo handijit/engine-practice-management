@@ -6,6 +6,7 @@ import type { ProductDetail, ProductId } from "@handijitcom/domain-product";
 import type { WarehouseId } from "@handijitcom/domain-stock";
 import { stockItem } from "@handijitcom/domain-stock/sqlite";
 import type { StockItem } from "@handijitcom/domain-stock/sqlite";
+import { searchClause } from "@handijitcom/engine-kit/sqlite";
 import {
   practiceError,
   PRACTICE_RECORD_TYPES,
@@ -65,6 +66,17 @@ type Supply = {
   readonly price?: number | null | undefined;
 };
 
+/** A line of the count: a product, or a lot of one that is kept by its lots. */
+type CountLine = {
+  readonly id: string;
+  readonly product: string;
+  readonly name: string;
+  readonly lot: string | null;
+  readonly lotNo: string | null;
+  readonly expiresOn: string | null;
+  readonly held: number;
+};
+
 type PracticeStock = {
   readonly item: StockItem;
   readonly card: (productId: string) => ProductDetail;
@@ -102,6 +114,11 @@ type PracticeStock = {
   }) => string;
   readonly goods: (id: string) => GoodsRow;
   readonly takeBackGoods: (id: string, reason: string) => void;
+  /** What there is to count, and how much of it the program knows. */
+  readonly sheet: (ask: {
+    readonly search: string;
+    readonly limit: number;
+  }) => { readonly rows: readonly CountLine[]; readonly total: number };
   /** Writes what was counted; answers the lines that differed. */
   readonly count: (
     lines: readonly {
@@ -417,6 +434,28 @@ const createPracticeStock = ({
       if (debt === null) return;
       ledger.reverse(debt.id, { reason, date: clock.today() });
       ledger.settle(debt.accountId);
+    },
+    sheet: ({ search, limit }) => {
+      const words = searchClause("p.search", search);
+      const from = `FROM product_product p JOIN product_variant v ON v.product_id = p.id
+          AND v.deleted_at IS NULL
+        LEFT JOIN stock_lot l ON p.tracking = 'lot' AND l.product_id = p.id AND l.deleted_at IS NULL
+        LEFT JOIN stock_balance b ON b.variant_id = v.id AND b.warehouse_id = ?
+          AND b.lot_key = COALESCE(l.id, '')
+        WHERE p.deleted_at IS NULL AND p.status = 'active' AND p.track_stock = 1 AND ${words.sql || "1 = 1"}
+        GROUP BY p.id, l.id HAVING p.tracking <> 'lot' OR SUM(b.quantity) <> 0`;
+      const params = [warehouse(), ...words.params];
+      const rows = db
+        .prepare(
+          `SELECT COALESCE(l.id, p.id) AS id, p.id AS product, p.name AS name, l.id AS lot,
+             l.lot_no AS lotNo, l.expires_on AS expiresOn, COALESCE(SUM(b.quantity), 0) AS held
+           ${from} ORDER BY p.name_sort, l.expires_on, l.id LIMIT ?`
+        )
+        .all(...params, limit) as CountLine[];
+      const { total } = db
+        .prepare(`SELECT COUNT(*) AS total FROM (SELECT p.id ${from})`)
+        .get(...params) as { total: number };
+      return { rows, total };
     },
     count: (lines) => {
       const id = newId();

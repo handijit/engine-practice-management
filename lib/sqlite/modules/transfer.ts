@@ -2,6 +2,7 @@ import {
   ALL_RECORDS,
   isExported,
   isImported,
+  isKept,
 } from "@handijitcom/engine-practice-management";
 import { transferOps } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
@@ -14,13 +15,15 @@ const transferModule = ({
   operations,
   ops,
   program,
-}: PracticeWorld): OperationTable =>
-  transferOps(operations, {
-    exports: ALL_RECORDS.filter(isExported),
-    imports: ALL_RECORDS.filter(isImported),
+}: PracticeWorld): OperationTable => {
+  const records = ALL_RECORDS.filter(isKept(program.clients));
+  return transferOps(operations, {
+    exports: records.filter(isExported),
+    imports: records.filter(isImported),
     ops,
     journal: context.journal,
     term: program.term,
   });
+};
 
 export { transferModule };

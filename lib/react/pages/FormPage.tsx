@@ -4,8 +4,8 @@ import {
   ContentCard,
   RecordPage,
   useNavigation,
-  useUnsavedWork,
   WriteButton,
+  LeaveQuestion,
 } from "@handijitcom/app-kit/react";
 import type { ResponseDetail } from "@handijitcom/domain-dynamic-form";
 import {
@@ -69,7 +69,6 @@ const Filling = ({
     answers: response.answers,
     previous,
   });
-  useUnsavedWork(form.isDirty);
   const save = useSave();
   const [doing, setDoing] = useState<"complete" | "draft">("draft");
   const keep = async (isComplete: boolean): Promise<void> => {
@@ -90,6 +89,7 @@ const Filling = ({
   };
   return (
     <ContentCard testId="form-fill">
+      <LeaveQuestion isDirty={form.isDirty} />
       <FormFill
         form={form}
         ports={fillPorts(client.id, client.name)}

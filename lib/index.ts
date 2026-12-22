@@ -58,6 +58,7 @@ export {
   ALL_RECORDS,
   isExported,
   isImported,
+  isKept,
   RECORDS,
   SERVICE_RECORDS,
 } from "./shared/records";

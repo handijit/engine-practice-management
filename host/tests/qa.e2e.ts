@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import {
   assertQaPassed,
+  DEFAULT_ALLOW,
   defineQa,
   electronHooks,
   runQa,
@@ -61,6 +62,131 @@ const listed =
     await openRow(asPage(page), text);
   };
 const FILE_TABS = ["Özet", "Formlar ve ölçümler", "Belgeler", "Hesap", "Rıza"];
+const WORK_TABS = [...FILE_TABS, "Görüşmeler", "Planlar"];
+/** The page a way of its own leads to: a list's row, then what is pressed there. */
+const then =
+  (
+    first: (page: QaPage) => Promise<void>,
+    next: (page: Page) => Promise<void>
+  ) =>
+  async (page: QaPage): Promise<void> => {
+    await first(page);
+    await next(asPage(page));
+  };
+const at = (item: string, listTab?: RegExp) => async (page: QaPage) => {
+  await menu(asPage(page), item);
+  if (listTab !== undefined) await tab(asPage(page), listTab);
+};
+
+/** What is done with the files: the calendar, the work written, the plans, the money, the stock. */
+const workRoutes = [
+  {
+    name: "Takvim",
+    open: { menu: "Takvim" },
+    tabs: ["Randevular", "Bekleme listesi", "Odalar ve cihazlar", "Kurallar"],
+    dialogs: [pressed("Randevu ver")],
+  },
+  menuPage("Takvim", ["Bekleme listesi"], "Bekleyen ekle"),
+  menuPage("Takvim", ["Odalar ve cihazlar"], "Yeni oda ya da cihaz"),
+  {
+    name: "Görüşme",
+    open: then(listed("Danışanlar", /^Tümü/, /Ayşe Yılmaz/), async (page) => {
+      await tab(page, /^Görüşmeler/);
+      await openRow(page, /Kontrol/);
+    }),
+    tabs: ["Not", "Tanı ve ilaç", "Formlar ve ölçümler"],
+    dialogs: [act("Randevu ver"), act("Ek not yaz"), act("Yeniden aç")],
+  },
+  {
+    name: "Açık görüşme",
+    open: then(listed("Danışanlar", /^Tümü/, /Deniz Arslan/), async (page) => {
+      await more(page, "Görüşme aç");
+    }),
+    tabs: ["Not", "Tanı ve ilaç", "Formlar ve ölçümler"],
+    dialogs: [
+      pressed("Bitir"),
+      act("Form doldur"),
+      act("Ölçüm gir"),
+      act("İptal et"),
+    ],
+  },
+  menuPage(
+    "Planlar",
+    ["Sunulan", "Kısmen kabul", "Bekletilen", "Tümü"],
+    "Yeni plan"
+  ),
+  {
+    name: "Plan",
+    open: listed("Planlar", /^Tümü/, /Tedavi planı/),
+    tabs: ["Kalemler", "Hedefler", "Teklifler"],
+    dialogs: [act("Bilgileri düzenle")],
+  },
+  menuPage(
+    "Kabul",
+    ["Bekleyen", "İçeride", "Bugün biten", "Tümü"],
+    "Danışan kabul et"
+  ),
+  menuPage(
+    "Laboratuvar",
+    ["Laboratuvarda", "Geciken", "Dönen", "Tümü"],
+    "Laboratuvara gönder"
+  ),
+  menuPage(
+    "Stok",
+    ["Ürünler", "Azalanlar", "Lotlar", "Mal kabuller", "Kullanımlar"],
+    "Yeni ürün"
+  ),
+  menuPage("Stok", ["Kullanımlar"], "Kullanım yaz"),
+  menuPage("Stok", ["Ürün türleri"], "Yeni ürün türü"),
+  {
+    name: "Ürün",
+    open: listed("Stok", /^Ürünler/, /Örnek aşı/),
+    dialogs: [act("Stoktan düş")],
+  },
+  { name: "Gelen mal", open: listed("Stok", /^Mal kabuller/, /Ege Ecza/) },
+  {
+    name: "Mal kabul",
+    open: then(at("Stok", /^Mal kabuller/), (page) =>
+      click(page, "Mal kabul yaz")
+    ),
+  },
+  { name: "Sayım", open: then(at("Stok"), (page) => more(page, "Sayım yap")) },
+  menuPage("Takip", ["Tümü", "Kurallar"]),
+  menuPage("Takip", ["Tümü"], "Takip ekle"),
+  menuPage(
+    "Tahsilat ve kasa",
+    ["Ödenmemiş", "Taksitler", "Tahsilatlar", "Faturalar", "Kasa"],
+    "Ücret yaz"
+  ),
+  menuPage("Tahsilat ve kasa", ["Masraf türleri", "Kurallar"]),
+  {
+    name: "Ücret",
+    open: at("Tahsilat ve kasa", /^Ödenmemiş/),
+    dialogs: [row("Ücret", /TL/)],
+  },
+  {
+    name: "Kurum dökümü",
+    open: then(at("Tahsilat ve kasa"), (page) => more(page, "Kurum dökümü")),
+  },
+  {
+    name: "Gün sonu",
+    open: then(at("Tahsilat ve kasa", /^Kasa/), (page) =>
+      click(page, "Gün sonu yap")
+    ),
+  },
+  {
+    name: "Geçmiş gün sonları",
+    open: then(at("Tahsilat ve kasa", /^Kasa/), (page) =>
+      more(page, "Geçmiş gün sonları")
+    ),
+  },
+  { name: "Hakediş", open: { menu: "Hakediş" } },
+  {
+    name: "Ayın hakedişi",
+    open: then(at("Hakediş"), (page) => click(page, "Ayın hakedişini hesapla")),
+  },
+  { name: "Yardım", open: { menu: "Yardım" } },
+];
 
 /** Every screen of the engine; the read-only turn opens no dialog, its ways in are greyed. */
 const peopleRoutes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
@@ -74,7 +200,7 @@ const peopleRoutes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     {
       name: "Danışan",
       open: listed("Danışanlar", /^Tümü/, /Ayşe Yılmaz/),
-      tabs: FILE_TABS,
+      tabs: WORK_TABS,
       dialogs: [
         act("Bilgileri düzenle"),
         act("İletişimi düzenle"),
@@ -202,7 +328,7 @@ const animalRoutes = [
   {
     name: "Hayvan",
     open: listed("Hayvanlar", /^Tümü/, /Pamuk/),
-    tabs: FILE_TABS,
+    tabs: WORK_TABS,
     dialogs: [act("Bilgileri düzenle"), act("Kişisel veriyi imha et")],
   },
   {
@@ -223,7 +349,7 @@ const targetsOf = (list: string): Record<string, string> => ({
 
 type Host = Awaited<ReturnType<typeof launchReadOnlyHost>>;
 type Gate = {
-  readonly routes: readonly object[];
+  readonly routes: readonly { readonly name: string }[];
   readonly folder: string;
   readonly check: "buttons" | "tour";
 };
@@ -237,6 +363,14 @@ const gate = async (
     defineQa({
       app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
       routes: routes as never,
+      // The way to pay, with the currency the day's end counts it in.
+      allow: [...DEFAULT_ALLOW, "Kart (TL)"],
+      // A till's money that went out is signed; it is no account's debt.
+      rules: {
+        balanceExempt: routes.flatMap(({ name }) =>
+          String(name).startsWith("Tahsilat ve kasa") ? [String(name)] : []
+        ),
+      },
       targets: targetsOf(
         folder.startsWith("animals") ? "Hayvanlar" : "Danışanlar"
       ),
@@ -265,18 +399,22 @@ const openAnimals = async (): Promise<Host> => {
   return host;
 };
 
-const PEOPLE = peopleRoutes({ hasDialogs: true });
+const PEOPLE = [...peopleRoutes({ hasDialogs: true }), ...workRoutes];
 /** Pressing buttons changes the data: a few screens at a time, each on a sample of its own. */
 const GROUP = 4;
 
-test("QA gates of people's files", async () => {
-  test.setTimeout(30 * 60_000);
-  await gate(await openPeople(), {
-    routes: PEOPLE,
-    folder: "people",
-    check: "tour",
+for (const [name, routes] of [
+  ["files", peopleRoutes({ hasDialogs: true })],
+  ["work", workRoutes],
+] as const)
+  test(`QA gates of people's ${name}`, async () => {
+    test.setTimeout(60 * 60_000);
+    await gate(await openPeople(), {
+      routes,
+      folder: `people-${name}`,
+      check: "tour",
+    });
   });
-});
 
 for (let from = 0; from < PEOPLE.length; from += GROUP) {
   const routes = PEOPLE.slice(from, from + GROUP);
@@ -298,6 +436,60 @@ for (const check of ["tour", "buttons"] as const)
       folder: `animals-${check}`,
       check,
     });
+  });
+
+/** Ayarlar has its own way in; the kinds whose list is not a menu item of their name. */
+const openImport = async (page: QaPage): Promise<void> => {
+  await settings(asPage(page), "İçe ve dışa aktarma");
+  await click(asPage(page), "İçe aktarmayı başlat");
+};
+const listTab = (item: string, name: RegExp) => async (page: QaPage) => {
+  await menu(asPage(page), item);
+  await tab(asPage(page), name);
+};
+const IMPORTS = {
+  open: openImport,
+  // A measure's code is a specName; an animal's owner and a product's group are the sample's.
+  values: {
+    "forms.measure-type": { code: "qa_kod" },
+    "catalog.product": { group: "İlaç" },
+    "party.animal": { owner: "Ayşe Yılmaz" },
+  },
+  lists: {
+    "staff.employee": { menu: "Personel" },
+    "services.service": { menu: "Hizmetler ve paketler" },
+    "catalog.product": { menu: "Stok" },
+    "forms.measure-type": listTab("Formlar ve ölçümler", /^Ölçüm/),
+    "forms.code": listTab("Formlar ve ölçümler", /^Tanı/),
+    "party.owner": listTab("Hayvanlar", /^Sahipler/),
+  },
+};
+
+/** What is pressed once, in one theme and size: every guided tour and every import. */
+for (const [name, open] of [
+  ["people", openPeople],
+  ["animals", openAnimals],
+] as const)
+  test(`QA guided tours and imports of ${name}`, async () => {
+    test.setTimeout(30 * 60_000);
+    const { app, page } = await open();
+    const report = await runQa(
+      page,
+      defineQa({
+        app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
+        routes: [{ name: "Bugün", open: { menu: "Bugün" } }],
+        viewports: [{ width: 1280, height: 800 }],
+        themes: ["light"],
+        tours: { open: { menu: "Yardım" } },
+        imports: IMPORTS,
+      }),
+      {
+        out: join(import.meta.dirname, `../qa-report/${name}-tours`),
+        checks: ["tours", "imports"],
+      }
+    );
+    await app.close();
+    assertQaPassed(report);
   });
 
 test("QA gates of the read-only program", async () => {

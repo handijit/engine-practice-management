@@ -360,6 +360,17 @@ describe("a quote", () => {
       revision: 1,
       payable: tl(2000),
     });
+    // A plan's page lists its own quotes alone.
+    const other = planned(office).plan;
+    quote(office, other);
+    expect(
+      office
+        .list("quotes.quote", { filters: { plan: [plan.id] } })
+        .rows.map(({ id }) => id)
+    ).toEqual(expect.arrayContaining([first.id, second.id]));
+    expect(
+      office.list("quotes.quote", { filters: { plan: [plan.id] } }).total
+    ).toBe(2);
     const { html } = office.call<{ html: string }>("outputs.render", {
       output: "quote",
       record: second.id,

@@ -195,7 +195,11 @@ const resourceRecord = ({
                 (row["name"] as string).toLocaleLowerCase("tr")
           )
       )
-        throw practiceError("CONFLICT", "Bu adda bir kaynak var.", "name");
+        throw practiceError(
+          "CONFLICT",
+          "Bu ad kullanılıyor; başka bir ad yazın.",
+          "name"
+        );
       return resources.save({
         ...(resourceId === null
           ? {}
@@ -217,7 +221,7 @@ const resourceRecord = ({
       )
         throw practiceError(
           "BLOCKED",
-          "Randevusu olan kaynak silinmez; “Kullanımda” işaretini kaldırın."
+          "Randevusu olan oda ya da cihaz silinmez; “Kullanımda” işaretini kaldırın."
         );
       resources.remove(resourceId, version);
     },

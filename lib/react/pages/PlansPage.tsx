@@ -1,3 +1,4 @@
+import { formatMoney } from "@handijitcom/ui";
 import {
   PLAN_KINDS,
   PLAN_STATUSES,
@@ -22,6 +23,7 @@ import { useEngine } from "../kit";
 import { ListScreen, listTab } from "../list";
 import { PLAN_TONES } from "../plans";
 import type { PlansTab, Route } from "../routes";
+import { useSlots } from "../slots";
 
 /** What a plan's list says of it, on its own page and on its file's. */
 const planColumns = (first: readonly Column[]): readonly Column[] => [
@@ -29,7 +31,14 @@ const planColumns = (first: readonly Column[]): readonly Column[] => [
   ...first,
   choice("plan_kind", "Tür", PLAN_KINDS),
   money("total", "Toplam"),
-  money("open_total", "Kalan iş"),
+  {
+    ...money("open_total", "Kalan iş"),
+    // Nothing is left to do of a plan nobody has said yes to.
+    render: (row) =>
+      ["draft", "presented", "declined"].includes(String(row["plan_status"]))
+        ? "–"
+        : formatMoney(row["open_total"] as number),
+  },
   state("plan_status", PLAN_STATUSES, PLAN_TONES),
 ];
 
@@ -42,6 +51,7 @@ const PlansPage = ({
   const { lower, term } = useEngine();
   const navigation = useNavigation<Route>();
   const refColumn = useRefColumn();
+  const slots = useSlots();
   const [isAdding, setAdding] = useState(false);
   const client = refColumn("client", term("client"), "client");
   const open = (id: string): void => navigation.navigate({ view: "plan", id });
@@ -105,6 +115,7 @@ const PlansPage = ({
             onOpen: (row) => open(textOf(row, "plan") as string),
           }),
           ...tabs.slice(3),
+          ...(slots.plansPageTabs ?? []),
         ]}
       />
       {isAdding && (

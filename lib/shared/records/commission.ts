@@ -36,8 +36,18 @@ const COMMISSION_RULE = defineRecord({
         { value: "per_session", label: "Yapılan iş başına" },
       ],
     },
-    rate: { ...COMMISSION_RULE_FIELDS.rate, label: "Oran (%)", max: 10_000 },
-    amount: COMMISSION_RULE_FIELDS.amount,
+    rate: {
+      ...COMMISSION_RULE_FIELDS.rate,
+      label: "Oran (%)",
+      max: 10_000,
+      required: true,
+      visibleWhen: { field: "method", is: "percent" },
+    },
+    amount: {
+      ...COMMISSION_RULE_FIELDS.amount,
+      required: true,
+      visibleWhen: { field: "method", is: "per_session" },
+    },
     basis: {
       kind: "choice",
       label: "Hangi tutardan",

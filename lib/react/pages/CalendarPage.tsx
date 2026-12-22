@@ -94,7 +94,7 @@ const TITLE = "Takvim";
 const TABS: readonly { readonly id: CalendarTab; readonly label: string }[] = [
   { id: "calendar", label: "Randevular" },
   { id: "waitlist", label: "Bekleme listesi" },
-  { id: "places", label: "Kaynaklar" },
+  { id: "places", label: "Odalar ve cihazlar" },
   { id: "rules", label: "Kurallar" },
 ];
 
@@ -549,7 +549,7 @@ const CalendarLists = ({
                       record="resource"
                       label={term("resource.plural")}
                       addLabel={`Yeni ${lower("resource")}`}
-                      emptyMessage={`Henüz ${lower("resource")} yok; oda, ünite, cihaz, kafes ya da araç ekleyin.`}
+                      emptyMessage={`Henüz ${lower("resource")} yok; randevuyla birlikte ayrılacak oda, ünite, cihaz ya da araç varsa ekleyin.`}
                       columns={[
                         nameColumn,
                         {

@@ -46,7 +46,7 @@ const CHARGE = defineRecord({
     what: { kind: "text", label: "Ne için", readOnly: true },
     source_kind: {
       kind: "choice",
-      label: "Kaynak",
+      label: "Nereden yazıldı",
       options: CHARGE_SOURCES,
       readOnly: true,
     },

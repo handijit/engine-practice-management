@@ -36,6 +36,11 @@ describe.each(["people", "animals"] as const)(
         "plans.plan",
         "billing.charge",
         "billing.payment",
+        "catalog.product",
+        "stock.receipt",
+        "stock.usage",
+        "labwork.order",
+        "reception.visit",
       ])
         expect(practice.list(channel).total, channel).toBe(0);
     });

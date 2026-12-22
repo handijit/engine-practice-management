@@ -77,7 +77,12 @@ const stepsOf = (text: string): number[] => {
 const whenOf = ({ params, trigger }: FollowupRule): string => {
   const kind = kindOf(trigger);
   if (kind !== undefined)
-    return kind.rule
+    return (
+      params["value"] === 0
+        ? // "Kontrol gününden 0 gün önce" is the day itself.
+          kind.rule.replace(/n kaç gün önce$/u, "")
+        : kind.rule
+    )
       .replace(/kaç/iu, String(params["value"]))
       .replace(/^\p{Ll}/u, (letter) => letter.toLocaleUpperCase("tr"));
   const steps = params["steps"] as readonly number[];
@@ -242,7 +247,14 @@ const followupsModule = (world: PracticeWorld): OperationTable => {
     isLate: row.nextOn < clock.today(),
     // Randevu ver opens with the service the call is about.
     service:
-      row.kind === "service_done" ? (variant.split("|")[0] as string) : null,
+      row.kind === "service_done"
+        ? (db
+            .prepare("SELECT id, name FROM product_product WHERE id = ?")
+            .get(variant.split("|")[0] as string) as {
+            id: string;
+            name: string;
+          })
+        : null,
     recipient: recipientOf(world, row.client),
   });
   const countDue = (): Record<string, number> =>

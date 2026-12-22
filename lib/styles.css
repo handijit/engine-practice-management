@@ -10,6 +10,7 @@
 @import "@handijitcom/domain-attachment/styles.css";
 @import "@handijitcom/domain-custom-field/styles.css";
 @import "@handijitcom/domain-dynamic-form/styles.css";
+@import "@handijitcom/domain-reminder/styles.css";
 
 /* A quarter of an hour has a line to write its name in. */
 :root {
@@ -26,6 +27,11 @@
 /* A row stays one line high. */
 td .hd-practice-actions {
   flex-wrap: nowrap;
+}
+
+/* Boxes to tick side by side: a name belongs to the box before it. */
+.hd-practice-actions--apart {
+  column-gap: var(--hd-space-5);
 }
 
 .hd-practice-actions--end {
@@ -49,19 +55,42 @@ td .hd-practice-actions {
 
 /* An appointment's box in the calendar: who, then what for. */
 .hd-practice-event {
-  display: grid;
-  min-width: 0;
+  display: flex;
+  flex-flow: column wrap;
+  align-content: flex-start;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
   line-height: 1.3;
 }
 
 .hd-practice-event > * {
+  flex: none;
+  width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The shortest box has one line, the time's: the name stands beside it. */
+@container (height < 2.1rem) {
+  .hd-practice-event,
+  .hd-practice-event > :first-child {
+    display: inline;
+  }
+
+  .hd-practice-event > :not(:first-child) {
+    display: none;
+  }
 }
 
 /* A few choices under each other. */
 .hd-practice-column {
   display: grid;
   gap: var(--hd-space-2);
+}
+
+/* A written text as it was typed, line by line. */
+.hd-practice-text {
+  white-space: pre-wrap;
 }

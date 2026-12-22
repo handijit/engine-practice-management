@@ -34,6 +34,7 @@ import { choice, day, money, state, text, textOf } from "../columns";
 import type { Column } from "../columns";
 import { BookingDialog } from "../dialogs/booking";
 import { InstalmentPlanDialog } from "../dialogs/instalments";
+import { LabWorkDialog } from "../dialogs/labwork";
 import { DecisionDialog, QuoteDialog } from "../dialogs/plan";
 import type { PlanItem } from "../dialogs/plan";
 import {
@@ -47,6 +48,7 @@ import {
 import type { Page, Row } from "../kit";
 import { ITEM_TONES, PLAN_TONES, QUOTE_TONES } from "../plans";
 import type { Route } from "../routes";
+import { useSlots } from "../slots";
 
 type PlanRow = Row & {
   readonly title: string;
@@ -99,7 +101,13 @@ type Dialog =
   | { readonly kind: "item"; readonly row: Item | null }
   | {
       readonly kind:
-        "decide" | "edit" | "instalments" | "quote" | "remove" | "revise";
+        | "decide"
+        | "edit"
+        | "instalments"
+        | "labwork"
+        | "quote"
+        | "remove"
+        | "revise";
     };
 
 /** Plan: its items by phase, what the client said, its goals and its quotes. */
@@ -110,9 +118,10 @@ const PlanPage = ({
   readonly id: string;
   readonly tab?: string;
 }): ReactElement => {
-  const { call, lower, print, term } = useEngine();
+  const { call, lower, print, profile, term } = useEngine();
   const navigation = useNavigation<Route>();
   const open = useOpen();
+  const slots = useSlots();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const load = useLoad(async () => {
     const [plan, items, goals, { rows: revisions }] = await Promise.all([
@@ -193,7 +202,14 @@ const PlanPage = ({
           }
         : undefined;
   const opens = (
-    kind: "decide" | "edit" | "instalments" | "quote" | "remove" | "revise",
+    kind:
+      | "decide"
+      | "edit"
+      | "instalments"
+      | "labwork"
+      | "quote"
+      | "remove"
+      | "revise",
     label: string,
     more: Partial<RecordAction> = {}
   ): RecordAction => ({
@@ -336,7 +352,12 @@ const PlanPage = ({
                         : []),
                       ...(agreed.length === 0
                         ? []
-                        : [opens("instalments", "Ödeme planı yap")]),
+                        : [
+                            opens("instalments", "Ödeme planı yap"),
+                            ...(profile.isModuleOn("labwork")
+                              ? [opens("labwork", "Laboratuvara gönder")]
+                              : []),
+                          ]),
                       opens("edit", "Bilgileri düzenle"),
                       ...(isDraft
                         ? [
@@ -392,6 +413,11 @@ const PlanPage = ({
               </>
             ),
           },
+          ...(slots.planTabs ?? []).map(({ render, ...slot }) => ({
+            ...slot,
+            frame: "cards" as const,
+            content: render(id),
+          })),
           {
             id: "goals",
             label: term("goal.plural"),
@@ -573,6 +599,8 @@ const PlanPage = ({
           onClose={close}
           onDone={changed}
         />
+      ) : dialog.kind === "labwork" ? (
+        <LabWorkDialog client={client} onClose={close} onDone={changed} />
       ) : dialog.kind === "book" ? (
         <BookingDialog
           ask={{

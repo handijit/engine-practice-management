@@ -35,6 +35,12 @@ const MESSAGE_TEXTS: readonly MessageText[] = Object.freeze([
     marks: ["tarih"],
   },
   {
+    kind: "call",
+    label: "Arama",
+    setting: "messaging.text.call",
+    marks: [],
+  },
+  {
     kind: "waitlist",
     label: "Boşalan saat",
     setting: "messaging.text.waitlist",
@@ -70,6 +76,9 @@ const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
     "Merhaba {müşteri}, {tarih} günü saat {saat} randevunuzu hatırlatırız. Gelemeyecekseniz bize yazın. {firma} {telefon}",
   "messaging.text.followup":
     "Merhaba {müşteri}, {tarih} için planlanan kontrolünüzün zamanı geldi. Uygun gününüzü yazarsanız randevu verelim. {firma} {telefon}",
+  // Says nothing of why: a reason may tell of the person's health.
+  "messaging.text.call":
+    "Merhaba {müşteri}, sizinle görüşmek istiyoruz. Uygun olduğunuzda bizi arayabilir ya da buraya yazabilirsiniz. {firma} {telefon}",
   "messaging.text.waitlist":
     "Merhaba {müşteri}, {tarih} günü saat {saat} için yer açıldı. Gelmek isterseniz bize yazın. {firma} {telefon}",
   "messaging.text.documentExpiry":

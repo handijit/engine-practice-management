@@ -3,6 +3,7 @@ import { defineRecord } from "@handijitcom/engine-kit";
 import type { FieldMap } from "@handijitcom/engine-kit";
 
 import { omit } from "../omit";
+import { PLAN_REF } from "./plans";
 import { CLIENT_REF } from "./refs";
 
 /** Fatura (`billing.invoice`): the paper of charges that are already owed, and its return. */
@@ -78,7 +79,7 @@ const QUOTE = defineRecord({
   fields: {
     ...omit(documentFields(), "account", "status"),
     client: { ...CLIENT_REF, readOnly: true },
-    plan: { kind: "text", label: { term: "plan" }, readOnly: true },
+    plan: { ...PLAN_REF, readOnly: true },
     decision: {
       kind: "choice",
       label: "Karar",
@@ -99,6 +100,7 @@ const QUOTE = defineRecord({
     ],
     defaultSort: { field: "date", direction: "desc" },
     filters: [
+      { id: "plan", label: { term: "plan" }, field: "plan", kind: "ref" },
       { id: "date", label: "Tarih", field: "date", kind: "date-range" },
       { id: "decision", label: "Karar", field: "decision", kind: "choice" },
     ],

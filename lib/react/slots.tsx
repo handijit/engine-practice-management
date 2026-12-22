@@ -1,6 +1,11 @@
-import type { HomeTile } from "@handijitcom/app-kit/react";
+import type { GuidedTour, HomeTile } from "@handijitcom/app-kit/react";
+import type { RecordDefinition } from "@handijitcom/engine-kit";
+import type { MenuItemId } from "@handijitcom/engine-practice-management";
 import { createContext, useContext } from "react";
 import type { ReactNode } from "react";
+
+import type { PanelTab } from "./list";
+import type { Route } from "./routes";
 
 /** A tab a sector or a later module adds to the client's page. */
 type ClientTab = {
@@ -18,11 +23,38 @@ type EncounterTab = {
   }) => ReactNode;
 };
 
+type PlanTab = {
+  readonly id: string;
+  readonly label: string;
+  readonly render: (planId: string) => ReactNode;
+};
+
+/** A page of the sector with its own place in the sidebar (`{ view: "sector:<id>", id }`). */
+type SectorPage = {
+  readonly id: string;
+  readonly label: string;
+  readonly icon: ReactNode;
+  /** The engine's item it stands after. */
+  readonly after: MenuItemId;
+  /** Its list without an id, one of its records with one. */
+  readonly render: (id: string | undefined) => ReactNode;
+};
+
 /** What a sector adds to the engine's screens; a program that adds nothing gives none. */
 type PracticeSlots = {
   readonly clientTabs?: readonly ClientTab[];
   /** The tabs of an encounter's page ("Tetkik ve sevk", "Ameliyat"), after the engine's. */
   readonly encounterTabs?: readonly EncounterTab[];
+  /** The tabs of a plan's page (a diet's meals), before its goals. */
+  readonly planTabs?: readonly PlanTab[];
+  /** The sector's lists in the plans' page (foods, ready plans) and in the forms' (exercises). */
+  readonly plansPageTabs?: readonly PanelTab[];
+  readonly formsPageTabs?: readonly PanelTab[];
+  readonly pages?: readonly SectorPage[];
+  /** The records of the sector's own tables, so that the ready lists and dialogs draw them. */
+  readonly records?: readonly RecordDefinition[];
+  /** A tour for each main task of the sector, after the engine's. */
+  readonly tours?: readonly GuidedTour<Route>[];
   /** Counted tiles of Bugün, after the engine's. */
   readonly homeTiles?: readonly HomeTile[];
 };
@@ -32,5 +64,5 @@ const SlotsContext = createContext<PracticeSlots>({});
 /** The program's additions to the engine's screens. */
 const useSlots = (): PracticeSlots => useContext(SlotsContext);
 
-export type { ClientTab, EncounterTab, PracticeSlots };
+export type { ClientTab, EncounterTab, PlanTab, PracticeSlots, SectorPage };
 export { SlotsContext, useSlots };

@@ -18,6 +18,7 @@ import { labelOf, useEngine } from "../kit";
 import type { Row } from "../kit";
 import { subjectOf } from "../menu";
 import type { FormsTab, Route } from "../routes";
+import { useSlots } from "../slots";
 import { nameColumn, RecordsPage } from "./records-page";
 import type { NamedRow } from "./records-page";
 import { NewTemplateDialog } from "./TemplatePage";
@@ -75,6 +76,7 @@ const FormsPage = ({
 }): ReactElement => {
   const { lower, term } = useEngine();
   const navigation = useNavigation<Route>();
+  const slots = useSlots();
   return (
     <RecordsPage<FormsTab>
       title="Formlar ve ölçümler"
@@ -151,6 +153,7 @@ const FormsPage = ({
           ),
         },
         { id: "fields", label: "Dosya alanları", panel: <FileFields /> },
+        ...(slots.formsPageTabs ?? []),
       ]}
       routeOf={(next) => ({ view: "forms", tab: next })}
       placeholder="Ad"

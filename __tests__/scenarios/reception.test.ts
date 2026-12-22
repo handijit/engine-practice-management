@@ -67,6 +67,11 @@ describe("the desk", () => {
     const second = desk.admit({ client: desk.bora.id, services: [] });
     expect([first.queueNo, second.queueNo]).toEqual([1, 2]);
     expect(desk.owes()).toBe(tl(1000));
+    expect(call("billing.reception.debt", { visit: first.id })).toMatchObject({
+      open: tl(1000),
+      charges: [{ amount: tl(1000) }],
+    });
+    expect(call("billing.reception.debt", { visit: second.id })).toBeNull();
     expect(desk.visits({ status: ["waiting"] })).toMatchObject([
       {
         queue_no: 1,

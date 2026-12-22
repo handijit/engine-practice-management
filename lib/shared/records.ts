@@ -101,4 +101,19 @@ const isExported = (record: Pick<RecordDefinition, "export">): boolean =>
 const isImported = (record: Pick<RecordDefinition, "import">): boolean =>
   typeof record.import === "object";
 
-export { ALL_RECORDS, isExported, isImported, RECORDS, SERVICE_RECORDS };
+/** Whether a program keeps the record: people's files have no owners and no animals. */
+const isKept =
+  (clients: "animals" | "people") =>
+  ({ id }: Pick<RecordDefinition, "id">): boolean =>
+    clients === "animals"
+      ? id !== CLIENT.id
+      : id !== OWNER.id && id !== ANIMAL.id;
+
+export {
+  ALL_RECORDS,
+  isExported,
+  isImported,
+  isKept,
+  RECORDS,
+  SERVICE_RECORDS,
+};

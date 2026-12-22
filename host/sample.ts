@@ -167,6 +167,7 @@ export const sampleOf =
             }),
             animal("Karabaş", deniz, { primary_staff: murat.id }),
             animal("Boncuk", ayse, { client_status: "prospect" }),
+            animal("Fındık", deniz, { primary_staff: elif.id }),
           ];
         })()
       : (() => {
@@ -194,6 +195,7 @@ export const sampleOf =
             client("Kemal Aydın", "0532 555 01 04", {
               client_status: "passive",
             }),
+            client("Zeynep Koç", "0532 555 01 06", { primary_staff: elif.id }),
           ];
           add("party.relation", {
             client: (all[1] as Row).id,
@@ -284,6 +286,35 @@ export const sampleOf =
     book(first, 3, "10:30", elif, { service: procedure.id });
     add("calendar.waitlist", { client: second.id, service: control.id });
 
+    // Who is called: nobody booked an hour for this one yet.
+    const quiet = files.at(-1) as Row;
+    for (const [day, detail] of [
+      [-2, "Yıllık kontrol zamanı geldi."],
+      [0, "Sonuçları sormak için aranacak."],
+      [10, "Yeni hizmetimizi anlatmak için aranacak."],
+    ] as const)
+      call("followups.add", {
+        client: quiet.id,
+        dueOn: daysFrom(today, day),
+        detail,
+        staff: elif.id,
+      });
+
+    // What is theirs of the work, and a day away.
+    add("commission.rule", {
+      name: "Uzman payı",
+      method: "percent",
+      rate: 4_000,
+      basis: "charged",
+      valid_from: daysFrom(today, -900),
+    });
+    call("staff.absence.add", {
+      staff: murat.id,
+      from: daysFrom(today, 9),
+      to: daysFrom(today, 10),
+      note: "Eğitim",
+    });
+
     // Two weeks ago: seen, written, and paid in part.
     const seen = (client: Row, days: number, notes: Values): string => {
       const { ids } = call<{ ids: string[] }>("encounters.open", {
@@ -342,6 +373,58 @@ export const sampleOf =
       ...(isAnimals ? {} : { complaint: "Yeni başvuru." }),
     });
 
+    // What is kept: gloves the work uses, a vaccine in lots, one of them near its day.
+    const groups = call<{ rows: (Row & { name: string })[] }>(
+      "catalog.group:list",
+      { limit: 20 }
+    ).rows;
+    const product = (name: string, group: string, more: Values): Row =>
+      add("catalog.product", {
+        name,
+        group: groups.find((row) => row.name === group)?.id,
+        vat_rate: 1_000,
+        ...more,
+      });
+    const gloves = product("Muayene eldiveni", "Sarf malzemesi", {
+      purchase_price: price(3),
+      critical: qty(150),
+    });
+    const vaccine = product("Örnek aşı", "Aşı", {
+      purchase_price: price(400),
+      sale_price: price(900),
+      track_lots: true,
+    });
+    const depot = add("party.institution", {
+      name: "Ege Ecza Deposu",
+      kind: "supplier",
+    });
+    call("stock.receive", {
+      supplier: (depot as Row & { account_id: string }).account_id,
+      on: daysFrom(today, -20),
+      documentNo: "IRS-1042",
+      lines: [
+        { product: gloves.id, quantity: qty(100) },
+        {
+          product: vaccine.id,
+          quantity: qty(5),
+          lot: "A1024",
+          expiresOn: daysFrom(today, 20),
+        },
+        {
+          product: vaccine.id,
+          quantity: qty(10),
+          lot: "B2210",
+          expiresOn: daysFrom(today, 300),
+        },
+      ],
+    });
+    call("stock.consume", {
+      client: first.id,
+      product: vaccine.id,
+      quantity: qty(1),
+      staff: elif.id,
+    });
+
     // A package sold, a plan that waits for an answer, and the till's day.
     call("plans.package.sell", { client: second.id, package: pack.id });
     const plan = add("plans.plan", {
@@ -352,6 +435,39 @@ export const sampleOf =
     for (const item of [procedure, control])
       add("plans.item", { plan: plan.id, service: item.id, quantity: 1 });
     call("plans.present", { plan: plan.id });
+
+    // What laboratories make: one late, one just sent, one back.
+    const laboratory = add("party.institution", {
+      name: "Örnek Laboratuvarı",
+      kind: "laboratory",
+    }) as Row & { account_id: string };
+    const work = (workType: string, sent: number, expected: number): string =>
+      call<{ id: string }>("labwork.send", {
+        client: first.id,
+        laboratory: laboratory.account_id,
+        workType,
+        sentOn: daysFrom(today, sent),
+        expectedOn: daysFrom(today, expected),
+      }).id;
+    work("Ölçü kalıbı", -10, -2);
+    work("Prova parçası", -1, 6);
+    call("labwork.return", {
+      order: work("Kalıp", -20, -12),
+      on: daysFrom(today, -12),
+      cost: kurus(850),
+    });
+
+    // Who came to the desk today: one waits, one is inside.
+    call("reception.admit", {
+      client: quiet.id,
+      staff: elif.id,
+      services: [{ service: control.id }],
+    });
+    const inside = call<{ id: string }>("reception.admit", {
+      client: third.id,
+      staff: murat.id,
+    });
+    call("reception.call", { visit: inside.id });
     call("billing.deposit.take", {
       client: second.id,
       amount: kurus(1_000),

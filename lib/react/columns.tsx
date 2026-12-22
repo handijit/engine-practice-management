@@ -96,7 +96,19 @@ const useRefColumn = (): ((
 };
 
 export type { Column };
+/** The options of a record's choice field. */
+const optionsOf = (
+  record: { readonly fields: Readonly<Record<string, unknown>> },
+  field: string
+): readonly { readonly value: string; readonly label: string }[] =>
+  (
+    record.fields[field] as {
+      options: readonly { readonly value: string; readonly label: string }[];
+    }
+  ).options;
+
 export {
+  optionsOf,
   choice,
   count,
   day,

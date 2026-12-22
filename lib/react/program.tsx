@@ -21,6 +21,7 @@ import { BillingPage } from "./pages/BillingPage";
 import { CalendarPage } from "./pages/CalendarPage";
 import { ClientPage } from "./pages/ClientPage";
 import { ClientsPage } from "./pages/ClientsPage";
+import { CommissionMonthPage, CommissionPage } from "./pages/CommissionPage";
 import { DayEndPage, DayEndsPage } from "./pages/DayEndPage";
 import { DisposalPage } from "./pages/DisposalPage";
 import { EmployeePage } from "./pages/EmployeePage";
@@ -28,11 +29,18 @@ import { EncounterPage } from "./pages/EncounterPage";
 import { FormsPage } from "./pages/FormsPage";
 import { InstitutionsPage } from "./pages/InstitutionsPage";
 import { InvoicePage } from "./pages/InvoicePage";
+import { LabWorkPage } from "./pages/LabWorkPage";
+import { ReceptionPage } from "./pages/ReceptionPage";
 import { PlanPage } from "./pages/PlanPage";
 import { PlansPage } from "./pages/PlansPage";
 import { PrivacyPage } from "./pages/PrivacyPage";
 import { ServicesPage } from "./pages/ServicesPage";
+import { GoodsPage, ReceiveGoodsPage } from "./pages/GoodsPage";
+import { ProductPage } from "./pages/ProductPage";
+import { StockCountPage } from "./pages/StockCountPage";
+import { StockPage } from "./pages/StockPage";
 import { StaffPage } from "./pages/StaffPage";
+import { FollowupsPage } from "./pages/FollowupsPage";
 import { FormPage } from "./pages/FormPage";
 import { NewClientPage } from "./pages/NewClientPage";
 import { PartyPage } from "./pages/PartyPage";
@@ -46,6 +54,7 @@ import { TodayPage } from "./pages/TodayPage";
 import type { Route } from "./routes";
 import { SlotsContext } from "./slots";
 import type { PracticeSlots } from "./slots";
+import { toursOf } from "./tours";
 
 type PracticeProgramProps = {
   readonly program: PracticeProgramDefinition;
@@ -75,8 +84,19 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
   // An import may be taken back from its message while another screen is open: that screen is
   // then drawn again and reads what is left.
   const [imports, setImports] = useState(0);
-  const items = useMemo(() => menuOf(program), [program]);
+  const items = useMemo(
+    () => menuOf(program, slots.pages),
+    [program, slots.pages]
+  );
   const help = useMemo(() => helpOf(program), [program]);
+  const tours = useMemo(
+    () => [...toursOf(program), ...(slots.tours ?? [])],
+    [program, slots.tours]
+  );
+  const records = useMemo(
+    () => [...ALL_RECORDS, ...(slots.records ?? [])],
+    [slots.records]
+  );
   const documents = useMemo(() => createDocuments(bridge), [bridge]);
   const helpScreenOf = useMemo(
     () => createHelpScreenOf([...items, SETTINGS_ITEM]),
@@ -150,6 +170,39 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
         return <ServicePage key={route.id} id={route.id} />;
       case "disposal":
         return <DisposalPage key={route.id} id={route.id} />;
+      case "reception":
+        return (
+          <ReceptionPage
+            {...(route.tab === undefined ? {} : { tab: route.tab })}
+          />
+        );
+      case "labwork":
+        return (
+          <LabWorkPage
+            {...(route.tab === undefined ? {} : { tab: route.tab })}
+          />
+        );
+      case "stock":
+        return (
+          <StockPage
+            key={imports}
+            {...(route.tab === undefined ? {} : { tab: route.tab })}
+          />
+        );
+      case "product":
+        return <ProductPage key={route.id} id={route.id} />;
+      case "goods":
+        return <GoodsPage key={route.id} id={route.id} />;
+      case "receive-goods":
+        return <ReceiveGoodsPage />;
+      case "stock-count":
+        return <StockCountPage />;
+      case "followups":
+        return (
+          <FollowupsPage
+            {...(route.tab === undefined ? {} : { tab: route.tab })}
+          />
+        );
       case "billing":
         return (
           <BillingPage
@@ -181,6 +234,15 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
           <StaffPage
             key={imports}
             {...(route.tab === undefined ? {} : { tab: route.tab })}
+          />
+        );
+      case "commission":
+        return <CommissionPage />;
+      case "commission-month":
+        return (
+          <CommissionMonthPage
+            key={route.month ?? "last"}
+            {...(route.month === undefined ? {} : { month: route.month })}
           />
         );
       case "institutions":
@@ -224,6 +286,10 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
             {...(route.section === undefined ? {} : { section: route.section })}
           />
         );
+      default:
+        return slots.pages
+          ?.find(({ id }) => route.view === `sector:${id}`)
+          ?.render(route.id);
     }
   };
   return (
@@ -257,6 +323,7 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
         />
       }
       help={help}
+      tours={tours}
       helpScreenOf={helpScreenOf}
       firstRun={(done) => (
         <FirstStart
@@ -277,7 +344,7 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
         <EngineProvider
           profile={program}
           terms={program.lookup}
-          records={ALL_RECORDS}
+          records={records}
         >
           <DocumentsContext value={documents}>
             <SlotsContext value={slots}>{screenOf(route)}</SlotsContext>

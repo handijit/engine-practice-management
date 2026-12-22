@@ -1,7 +1,7 @@
 import { useLoad } from "@handijitcom/app-kit/program-react";
 import { formatMoney } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
-import type { ReactElement, ReactNode } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { useState } from "react";
 
 import { LIST_LIMIT, useEngine } from "../kit";
@@ -59,6 +59,7 @@ type RecordsPageProps<Id extends string> = {
   readonly onOpen: (id: string) => void;
   /** The new record's dialog. */
   readonly dialog: (onClose: () => void) => ReactNode;
+  readonly moreActions?: ComponentProps<typeof ListScreen>["moreActions"];
 };
 
 /**
@@ -76,6 +77,7 @@ const RecordsPage = <Id extends string>({
   placeholder,
   onOpen,
   dialog,
+  moreActions,
 }: RecordsPageProps<Id>): ReactElement => {
   const [isAdding, setAdding] = useState(false);
   const noun = one.toLocaleLowerCase("tr-TR");
@@ -85,6 +87,7 @@ const RecordsPage = <Id extends string>({
       <ListScreen
         title={title}
         activeId={tab}
+        {...(moreActions === undefined ? {} : { moreActions })}
         routeOf={(id) => routeOf(id as Id)}
         tabs={tabs.map((each) =>
           "panel" in each

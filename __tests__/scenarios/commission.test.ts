@@ -231,8 +231,10 @@ describe("a share of the work", () => {
     const clinic = openPayroll({});
     const values = { name: "Kural", basis: "charged" };
     for (const [more, message] of [
-      [{ method: "percent" }, "Oranı yazın."],
-      [{ method: "per_session" }, "Tutarı yazın."],
+      [{ method: "percent" }, "Bu alanı doldurun."],
+      [{ method: "percent", rate: 0 }, "Oranı yazın."],
+      [{ method: "per_session" }, "Bu alanı doldurun."],
+      [{ method: "per_session", amount: 0 }, "Tutarı yazın."],
       [
         { method: "per_session", amount: 1, basis: "less_cost" },
         "Maliyet yalnız yüzdeyle hesaplanan hakedişten düşülür.",

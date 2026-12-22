@@ -6,8 +6,8 @@ import {
   ContentCard,
   RecordPage,
   useNavigation,
-  useUnsavedWork,
   WriteButton,
+  LeaveQuestion,
 } from "@handijitcom/app-kit/react";
 import {
   PROCEDURE_TOPICS,
@@ -51,9 +51,9 @@ const ConsentTexts = ({
   const { call } = useEngine();
   const fields = useFields("service", row);
   const save = useSave();
-  useUnsavedWork(fields.isDirty);
   return (
     <ContentCard title="Onam formunun metinleri">
+      <LeaveQuestion isDirty={fields.isDirty} />
       <Alert tone="info" variant="inline">
         Program tıbbi metin önermez; bu bölümleri hekim yazar. Olası istenmeyen
         sonuçlar boşken onam formu basılmaz.

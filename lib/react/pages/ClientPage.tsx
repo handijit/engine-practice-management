@@ -182,7 +182,7 @@ const ClientPage = ({
                           changed();
                         }),
                     }
-                  : missing > 0 && tab !== "consents"
+                  : missing > 0 && current === undefined && tab !== "consents"
                     ? {
                         label: "Rızayı tamamla",
                         onClick: () => show("consents"),

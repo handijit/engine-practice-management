@@ -68,7 +68,7 @@ const useHolders = (): {
   const load = useLoad(async () => {
     const [staff, places] = await Promise.all([
       call<Page<Row & Named>>("staff.employee:list", {
-        filters: { active: [true] },
+        filters: { active: true },
         limit: LIST_LIMIT,
       }),
       call<Page<Row & Named>>("calendar.resource:list", { limit: LIST_LIMIT }),

@@ -4,13 +4,56 @@ import {
   RecordListSettings,
 } from "@handijitcom/app-kit/program-react";
 import { useNavigation } from "@handijitcom/app-kit/react";
-import { formatPhone } from "@handijitcom/ui";
+import { COMMISSION_BASES } from "@handijitcom/engine-practice-management";
+import { formatMoney, formatPercent, formatPhone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 
-import { useEngine } from "../kit";
+import { labelOf, useEngine } from "../kit";
+import type { PanelTab } from "../list";
 import type { Route, StaffTab } from "../routes";
-import { nameColumn, RecordsPage, usedColumn } from "./records-page";
+import { nameColumn, RecordsPage, usedColumn, useNames } from "./records-page";
 import type { NamedRow } from "./records-page";
+
+/** Kurallar: what of a person's work is theirs. */
+const CommissionRules = (): ReactElement => {
+  const personOf = useNames("staff.employee");
+  return (
+    <RecordListSettings<NamedRow>
+      record="commission_rule"
+      label="Hakediş kuralları"
+      addLabel="Yeni hakediş kuralı"
+      emptyMessage="Henüz hakediş kuralı yok; kural yazılmadan hakediş hesaplanmaz."
+      columns={[
+        nameColumn,
+        {
+          key: "employee",
+          label: "Kimin",
+          render: (row) =>
+            row["employee"] === null ? "Herkes" : personOf(row["employee"]),
+        },
+        {
+          key: "share",
+          label: "Payı",
+          render: (row) =>
+            row["method"] === "percent"
+              ? formatPercent(Number(row["rate"]) / 100)
+              : `İş başına ${formatMoney(Number(row["amount"]))}`,
+        },
+        {
+          key: "basis",
+          label: "Hangi tutardan",
+          render: (row) => labelOf(COMMISSION_BASES, row["basis"]),
+        },
+        usedColumn,
+      ]}
+    />
+  );
+};
+const RULES: PanelTab & { readonly id: StaffTab } = {
+  id: "rules",
+  label: "Kurallar",
+  panel: <CommissionRules />,
+};
 
 /** Personel: who works here, who left, and what they are experts of. */
 const StaffPage = ({
@@ -18,7 +61,7 @@ const StaffPage = ({
 }: {
   readonly tab?: StaffTab;
 }): ReactElement => {
-  const { lower, term } = useEngine();
+  const { lower, profile, term } = useEngine();
   const navigation = useNavigation<Route>();
   const open = (id: string): void =>
     navigation.navigate({ view: "employee", id });
@@ -29,11 +72,11 @@ const StaffPage = ({
       channel="staff.employee"
       tab={tab}
       tabs={[
-        { id: "working", label: "Çalışan", filters: { active: [true] } },
+        { id: "working", label: "Çalışan", filters: { active: true } },
         {
           id: "left",
           label: "Ayrılan",
-          filters: { active: [false] },
+          filters: { active: false },
           empty: "Ayrılan yok.",
         },
         { id: "all", label: "Tümü" },
@@ -50,7 +93,19 @@ const StaffPage = ({
             />
           ),
         },
+        ...(profile.isModuleOn("commission") ? [RULES] : []),
       ]}
+      {...(profile.isModuleOn("commission")
+        ? {
+            moreActions: [
+              {
+                id: "commission",
+                label: "Hakediş dönemleri",
+                onSelect: () => navigation.navigate({ view: "commission" }),
+              },
+            ],
+          }
+        : {})}
       routeOf={(next) => ({ view: "staff", tab: next })}
       placeholder="Ad ya da telefon"
       onOpen={open}

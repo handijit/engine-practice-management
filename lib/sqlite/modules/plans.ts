@@ -178,7 +178,6 @@ const itemRecord = (
     sorts: { phase: "practice_fold(t.phase)" },
     filters: {
       plan: "t.plan_id",
-      client: "l.client_id",
       status: "t.status",
     },
     write: ({ value, previous }) => {

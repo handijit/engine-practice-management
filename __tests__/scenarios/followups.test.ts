@@ -79,7 +79,7 @@ describe("the rules of Takip", () => {
     const clinic = openClinic();
     expect(clinic.rules().map(({ name, when }) => [name, when])).toEqual([
       ["Kontrol zamanı", "Kontrol gününden 3 gün önce"],
-      ["Yarım plan", "Hatırlatma gününden 0 gün önce"],
+      ["Yarım plan", "Hatırlatma gününde"],
       ["Uzun süredir gelmeyen", "Son gelişinden 180 gün sonra"],
       ["Belge bitişi", "Belgenin bitişinden 30 gün önce"],
       ["Hakkı azalan", "2 seans kalınca"],
@@ -313,7 +313,11 @@ describe("what the night's look finds", () => {
     const vaccine = clinic.service("Karma aşı", { followup_rule: rule.id });
     clinic.visit({}, { services: [{ service: vaccine.id }] });
     expect(clinic.calls("later")).toMatchObject([
-      { nextOn: "2027-01-12", service: vaccine.id, detail: "Karma aşı" },
+      {
+        nextOn: "2027-01-12",
+        service: { id: vaccine.id },
+        detail: "Karma aşı",
+      },
     ]);
     clinic.later(30);
     clinic.scan();

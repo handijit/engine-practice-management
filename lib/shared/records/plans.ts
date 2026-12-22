@@ -271,6 +271,7 @@ const GOAL = defineRecord({
 });
 
 export {
+  PLAN_REF,
   GOAL,
   GOAL_LEVELS,
   GOAL_STATUSES,

@@ -414,7 +414,7 @@ describe("closing an encounter", () => {
 });
 
 describe("a closed encounter", () => {
-  it("is corrected within a day, then only added to", () => {
+  it("is corrected within a day, then only added to (S02)", () => {
     const clinic = openClinic();
     const fever = measureType(clinic);
     const [id = ""] = clinic.start();

@@ -10,7 +10,6 @@ import {
   ChipGroup,
   DateField,
   Field,
-  FormDialog,
   FormGrid,
   FormGridItem,
   Input,
@@ -402,8 +401,9 @@ const PrintTextDialog = ({
   const marks = blanksOf(String(text.data?.["text"] ?? ""));
   const save = useSave(marks);
   return (
-    <FormDialog
+    <WriteFormDialog
       isOpen
+      isWrite={false}
       onClose={onClose}
       title={`${topic.title} · ${client.name}`}
       submitLabel="Yazdır"
@@ -462,7 +462,7 @@ const PrintTextDialog = ({
           </FormGridItem>
         ))}
       </FormGrid>
-    </FormDialog>
+    </WriteFormDialog>
   );
 };
 

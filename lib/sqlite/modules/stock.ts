@@ -1,3 +1,4 @@
+import type { Qty4 } from "@handijitcom/decimal";
 import type { ProductId } from "@handijitcom/domain-product";
 import { productRecord } from "@handijitcom/domain-product/sqlite";
 import { PRODUCT_TABLES } from "@handijitcom/domain-product/sqlite";
@@ -24,7 +25,6 @@ import {
 } from "@handijitcom/engine-practice-management";
 import { z } from "zod";
 
-import { needFile } from "../client";
 import { day, id, optionalText, reason } from "../input";
 import { PRACTICE_TABLE } from "../schema";
 import type { PracticeStock } from "../stock";
@@ -228,6 +228,27 @@ const stockModule = (
             ...(size === undefined ? {} : { size: size as "40x30" }),
           }),
       }),
+      "stock.item.enter": operation({
+        input: z.object({
+          product,
+          quantity,
+          note: z.string().trim().max(200).default(""),
+        }),
+        write: true,
+        run: ({ quantity: entered, ...input }) =>
+          item.enter({ ...input, quantity: entered as Qty4 }),
+      }),
+      "stock.item.settings": operation({
+        input: z.object({
+          product,
+          critical: z.number().int().min(0).nullable(),
+        }),
+        write: true,
+        run: (input) => {
+          item.settings({ ...input, critical: input.critical as Qty4 | null });
+          return { id: input.product };
+        },
+      }),
       "stock.recipe": operation({
         input: z.object({
           services: z
@@ -321,6 +342,13 @@ const stockModule = (
           return { id: receipt };
         },
       }),
+      "stock.count.sheet": operation({
+        input: z.object({
+          search: z.string().max(200).default(""),
+          limit: z.number().int().min(1).max(500).default(200),
+        }),
+        run: (input) => stock.sheet(input),
+      }),
       "stock.count": operation({
         input: z.object({
           lines: z
@@ -348,21 +376,6 @@ const stockModule = (
         run: (input) => {
           stock.discard(input);
           return { product: input.product };
-        },
-      }),
-      "stock.usage.ofClient": operation({
-        input: z.object({ client: id }),
-        run: ({ client }) => {
-          needFile(world, client);
-          return data.db
-            .prepare(
-              `SELECT u.id AS id, u.used_on AS "on", u.quantity AS quantity, p.name AS name,
-                 u.encounter_id AS encounter FROM practice_usage u
-               JOIN product_product p ON p.id = u.product_id
-               WHERE u.client_id = ? AND u.status = 'live' AND u.deleted_at IS NULL
-               ORDER BY u.used_on DESC, u.id DESC LIMIT 200`
-            )
-            .all(client);
         },
       }),
     }),

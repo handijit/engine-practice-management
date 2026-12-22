@@ -233,8 +233,8 @@ describe("what an encounter uses", () => {
     expect(store.owes()).toBe(0);
     expect(lots({ status: ["soon"] })).toMatchObject([{ lot_no: "A1" }]);
     expect(
-      store.call("stock.usage.ofClient", { client: store.ayse.id })
-    ).toEqual([]);
+      store.list("stock.usage", { filters: { client: [store.ayse.id] } }).rows
+    ).toMatchObject([{ usage_status: "reversed" }]);
   });
 
   it("does not give a lot that is not there or is past its day", () => {
@@ -289,7 +289,7 @@ describe("a sale", () => {
     store.call("stock.consume", { ...sale, quantity: pieces(0.5) });
     expect([store.owes(), store.held(store.gloves)]).toEqual([tl(35), 16.5]);
     expect(
-      store.call("stock.usage.ofClient", { client: store.ayse.id })
+      store.list("stock.usage", { filters: { client: [store.ayse.id] } }).rows
     ).toHaveLength(2);
     store.call("stock.consume.reverse", { usage: id, reason: "İade" });
     expect([store.owes(), store.held(store.gloves)]).toEqual([tl(5), 19.5]);
@@ -344,6 +344,38 @@ describe("the shelves", () => {
           ...more,
         }).html
       ).toContain("Eldiven");
+  });
+
+  it("are entered by hand, watched, and listed to be counted lot by lot", () => {
+    const store = openStore();
+    twoLots(store);
+    const product = store.gloves.id;
+    store.call("stock.item.enter", { product, quantity: pieces(3) });
+    expect(store.held(store.gloves)).toBe(3);
+    store.call("stock.item.settings", { product, critical: pieces(2) });
+    expect(store.call("stock.item.view", { product })).toMatchObject({
+      critical: pieces(2),
+      belowCritical: false,
+    });
+    const sheet = (input: Values = {}) =>
+      store.call<{ rows: Values[]; total: number }>("stock.count.sheet", input);
+    expect(sheet()).toMatchObject({
+      total: 3,
+      rows: [
+        { name: "Eldiven", lot: null, held: pieces(3) },
+        { name: "Karma aşı", lotNo: "A1", held: pieces(1) },
+        { name: "Karma aşı", lotNo: "B2", held: pieces(5) },
+      ],
+    });
+    expect(sheet({ search: "karma", limit: 1 })).toMatchObject({
+      total: 2,
+      rows: [{ lotNo: "A1", expiresOn: "2027-01-10" }],
+    });
+    const [, , later] = sheet().rows as [Values, Values, Values];
+    store.call("stock.count", {
+      lines: [{ product: later["product"], lot: later["lot"], counted: 0 }],
+    });
+    expect(sheet().total).toBe(2);
   });
 
   it("keep the practice's own kinds of product", () => {
