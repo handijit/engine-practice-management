@@ -103,11 +103,7 @@ const detailText = ({ kind, detail }: TimelineRow): string | null =>
       ? detail === "open"
         ? "Yarım"
         : null
-      : kind === "measurement"
-        ? detail === "outside"
-          ? "Sınır dışı değer var"
-          : null
-        : detail || null;
+      : detail || null;
 
 /** Geçmiş: everything that happened to the file, the newest first. */
 const History = ({ client }: { readonly client: string }): ReactElement => {

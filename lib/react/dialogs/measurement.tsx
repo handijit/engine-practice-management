@@ -37,7 +37,8 @@ type Measured = {
   /** qty4 */
   readonly value: number;
   readonly measured_on: string;
-  readonly is_outside: boolean;
+  readonly ref_low: number | null;
+  readonly ref_high: number | null;
   readonly is_computed: boolean;
 };
 
@@ -47,13 +48,15 @@ type MeasuredItem = {
   readonly type: string;
   readonly qualifier: string;
   readonly value: number;
+  readonly refLow?: number | null;
+  readonly refHigh?: number | null;
 };
 
 const QTY = 10_000;
 const DIGITS = 4;
 /** The measures drawn at once; the others are added by name (TASARIM section 4). */
 const DRAWN = 5;
-/** A computed value is read to two places; what is kept, and compared with its range, is exact. */
+/** A computed value is read to two places; what is kept is exact. */
 const COMPUTED_DIGITS = 2;
 /** A measured value as it is read ("72,5 kg"). */
 const measureText = (
@@ -68,17 +71,19 @@ const measureText = (
     .filter(Boolean)
     .join(" ");
 
-/** The range a healthy value stands in, in words. */
-const rangeText = ({ ref_low, ref_high, unit }: MeasureType): string | null =>
+/** The reference range written for a value, as it is read beside it ("36–37,5 °C"). */
+const rangeText = ({
+  ref_low,
+  ref_high,
+  unit,
+}: Pick<MeasureType, "ref_low" | "ref_high" | "unit">): string | null =>
   ref_low === null && ref_high === null
     ? null
-    : `Beklenen: ${
-        ref_low !== null && ref_high !== null
-          ? `${measureText(ref_low, null)}–${measureText(ref_high, unit)}`
-          : ref_low === null
-            ? `en çok ${measureText(ref_high as number, unit)}`
-            : `en az ${measureText(ref_low, unit)}`
-      }`;
+    : ref_low !== null && ref_high !== null
+      ? `${measureText(ref_low, null)}–${measureText(ref_high, unit)}`
+      : ref_low === null
+        ? `en çok ${measureText(ref_high as number, unit)}`
+        : `en az ${measureText(ref_low, unit)}`;
 
 /**
  * Ölçüm gir: what was measured on a day, only the ones filled in; the computed ones follow by
@@ -112,6 +117,11 @@ const MeasurementDialog = ({
   const [places, setPlaces] = useState<Readonly<Record<string, string>>>(
     row === null ? {} : { [row.type]: row.qualifier }
   );
+  /** The range this one's laboratory wrote, when it is another than usual. */
+  const [range, setRange] = useState({
+    refLow: row?.ref_low ?? null,
+    refHigh: row?.ref_high ?? null,
+  });
   const [added, setAdded] = useState<readonly string[]>([]);
   const types = useLoad(
     () =>
@@ -135,11 +145,13 @@ const MeasurementDialog = ({
             type: id,
             qualifier: places[id] ?? "",
             value,
-            ...(row === null ? {} : { id: row.id, version: row.version }),
+            ...(row === null
+              ? {}
+              : { id: row.id, version: row.version, ...range }),
           },
         ];
   });
-  const save = useSave(["on", ...drawn.map(({ id }) => id)]);
+  const save = useSave(["on", "refHigh", ...drawn.map(({ id }) => id)]);
   return (
     <WriteFormDialog
       isOpen
@@ -193,13 +205,13 @@ const MeasurementDialog = ({
         )}
         {drawn.map((type) => {
           const { id, name, unit, qualifiers } = type;
-          const range = rangeText(type);
+          const usual = row === null ? rangeText(type) : null;
           return (
             <FormGridItem key={id} span={6}>
               <Field
                 label={name}
                 error={save.fieldError(id)}
-                {...(range === null ? {} : { hint: range })}
+                {...(usual === null ? {} : { hint: `Referans: ${usual}` })}
               >
                 {(props) => (
                   <QuantityInput
@@ -232,6 +244,34 @@ const MeasurementDialog = ({
             </FormGridItem>
           );
         })}
+        {row !== null &&
+          (
+            [
+              ["refLow", "Referans alt sınırı"],
+              ["refHigh", "Referans üst sınırı"],
+            ] as const
+          ).map(([key, label]) => (
+            <FormGridItem key={key} span={6}>
+              <Field
+                label={label}
+                error={
+                  key === "refHigh" ? save.fieldError("refHigh") : undefined
+                }
+              >
+                {(props) => (
+                  <QuantityInput
+                    {...props}
+                    unitDigits={DIGITS}
+                    {...(row.unit === "" ? {} : { unit: row.unit })}
+                    value={range[key]}
+                    onChange={(value) =>
+                      setRange((now) => ({ ...now, [key]: value }))
+                    }
+                  />
+                )}
+              </Field>
+            </FormGridItem>
+          ))}
         {onRemove !== undefined && (
           <FormGridItem span={12}>
             <WriteButton
@@ -268,4 +308,4 @@ const MeasurementDialog = ({
 };
 
 export type { Measured, MeasuredItem, MeasureType };
-export { MeasurementDialog, measureText };
+export { MeasurementDialog, measureText, rangeText };

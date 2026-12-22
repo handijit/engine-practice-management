@@ -321,7 +321,7 @@ const formsModule = (world: PracticeWorld): OperationTable => {
             .prepare(
               // One line a day: what was measured on it.
               `SELECT MIN(m.id) AS id, MIN(m.created_at) AS at,
-                 GROUP_CONCAT(DISTINCT t.name) AS title, MAX(m.out_of_range) AS outside
+                 GROUP_CONCAT(DISTINCT t.name) AS title
                FROM practice_measurement m JOIN practice_measure_type t ON t.id = m.measure_type_id
                WHERE m.client_id = ? AND m.deleted_at IS NULL GROUP BY m.measured_on
                HAVING MIN(m.created_at) < ? ORDER BY 2 DESC LIMIT ?`
@@ -330,13 +330,12 @@ const formsModule = (world: PracticeWorld): OperationTable => {
             id: string;
             at: string;
             title: string;
-            outside: number;
           }[]
-        ).map(({ outside, title, ...entry }) => ({
+        ).map(({ title, ...entry }) => ({
           kind: "measurement",
           ...entry,
           title: title.replaceAll(",", ", "),
-          detail: outside === 1 ? "outside" : "",
+          detail: "",
         })),
     }
   );
@@ -560,7 +559,8 @@ const formsModule = (world: PracticeWorld): OperationTable => {
                 `SELECT m.id AS id, m.version AS version, m.measure_type_id AS type,
                    t.name AS name, t.code AS code, t.unit AS unit, m.qualifier AS qualifier,
                    m.value AS value, m.measured_on AS measured_on,
-                   m.out_of_range AS is_outside, t.formula <> '' AS is_computed
+                   m.ref_low AS ref_low, m.ref_high AS ref_high,
+                   t.formula <> '' AS is_computed
                  FROM practice_measurement m
                  JOIN practice_measure_type t ON t.id = m.measure_type_id
                  WHERE m.client_id = ? AND m.deleted_at IS NULL
@@ -570,7 +570,6 @@ const formsModule = (world: PracticeWorld): OperationTable => {
               .all(needFile(world, client).id) as Record<string, unknown>[]
           ).map((row) => ({
             ...row,
-            is_outside: row["is_outside"] === 1,
             is_computed: row["is_computed"] === 1,
           })),
         }),
@@ -587,6 +586,8 @@ const formsModule = (world: PracticeWorld): OperationTable => {
                 type: id,
                 qualifier: z.string().trim().max(60).default(""),
                 value: z.number().int(),
+                refLow: z.number().int().nullable().optional(),
+                refHigh: z.number().int().nullable().optional(),
               })
             )
             .min(1, "En az bir ölçüm yazın.")

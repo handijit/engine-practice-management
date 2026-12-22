@@ -95,13 +95,14 @@ const encountersModule = (
        ORDER BY created_at, id`,
       encounterId
     ),
-    measurements: all<{ is_outside: number }>(
+    measurements: all(
       `SELECT m.id AS id, m.version AS version, m.measure_type_id AS type, t.name AS name,
-         t.unit AS unit, m.qualifier AS qualifier, m.value AS value, m.out_of_range AS is_outside
+         t.unit AS unit, m.qualifier AS qualifier, m.value AS value, m.ref_low AS ref_low,
+         m.ref_high AS ref_high
        FROM practice_measurement m JOIN practice_measure_type t ON t.id = m.measure_type_id
        WHERE m.encounter_id = ? AND m.deleted_at IS NULL ORDER BY t.name_sort, m.qualifier, m.id`,
       encounterId
-    ).map((row) => ({ ...row, is_outside: row.is_outside === 1 })),
+    ),
     addenda: all<{ staff: string }>(
       `SELECT id, text, reason, staff_id AS staff, created_at AS at
        FROM practice_encounter_addendum WHERE encounter_id = ? ORDER BY created_at, id`,

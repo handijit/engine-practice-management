@@ -109,17 +109,17 @@ const consents = (term: Term): ReportDefinition => ({
   sort: { key: "name", direction: "asc" },
 });
 
-/** What was measured and how it went, the values out of their range marked (R12). */
+/** What was measured and how it went, each beside the range written for it (R12). */
 const measurements = (term: Term): ReportDefinition => ({
   id: "measurements",
   group: "forms",
   title: "Ölçüm gelişimi",
-  description: "Ölçülen değerler ve referans aralığının dışında kalanlar.",
-  keywords: "ölçüm tahlil referans sınır gelişim",
+  description: "Ölçülen değerler ve yanlarında yazılan referans aralığı.",
+  keywords: "ölçüm tahlil referans gelişim",
   source: `SELECT m.id AS id, m.measured_on AS date, f.display_name AS name,
       f.display_name_sort AS name_sort, f.search AS search, t.name AS measure,
       t.name_sort AS measure_sort, m.qualifier AS qualifier, m.value AS value, t.unit AS unit,
-      m.out_of_range AS is_outside
+      m.ref_low AS ref_low, m.ref_high AS ref_high
     FROM practice_measurement m JOIN practice_measure_type t ON t.id = m.measure_type_id
     JOIN practice_client f ON f.id = m.client_id AND f.deleted_at IS NULL
     WHERE m.deleted_at IS NULL`,
@@ -135,7 +135,18 @@ const measurements = (term: Term): ReportDefinition => ({
       kind: "quantity",
       unit: { field: "unit" },
     },
-    { key: "is_outside", label: "Sınır dışı", kind: "boolean" },
+    {
+      key: "ref_low",
+      label: "Referans alt",
+      kind: "quantity",
+      unit: { field: "unit" },
+    },
+    {
+      key: "ref_high",
+      label: "Referans üst",
+      kind: "quantity",
+      unit: { field: "unit" },
+    },
   ],
   filters: [
     {
@@ -146,12 +157,6 @@ const measurements = (term: Term): ReportDefinition => ({
       default: "last90",
     },
     { key: "search", label: term("client"), type: "search", column: "search" },
-    {
-      key: "is_outside",
-      label: "Sınır dışı",
-      type: "boolean",
-      column: "is_outside",
-    },
   ],
   sort: { key: "date", direction: "desc" },
 });

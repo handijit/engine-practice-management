@@ -401,7 +401,8 @@ describe("the reports", () => {
         { type: weight.id, value: 800_000 },
       ],
     });
-    expect(page(clinic, "measurements")).toHaveLength(2);
-    expect(page(clinic, "measurements", { is_outside: true })).toHaveLength(1);
+    expect(page(clinic, "measurements").map((row) => row["ref_high"])).toEqual([
+      700_000, 700_000,
+    ]);
   });
 });

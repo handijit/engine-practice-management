@@ -29,6 +29,9 @@ type MeasuredValue = {
   readonly type: string;
   readonly qualifier: string;
   readonly value: number;
+  /** The range written beside this one; without it a new value takes its type's. */
+  readonly refLow?: number | null | undefined;
+  readonly refHigh?: number | null | undefined;
 };
 
 type Measurements = {
@@ -80,13 +83,6 @@ const createMeasurements = ({
         ),
       }
     );
-
-  const isOutside = (
-    { ref_low, ref_high }: MeasureType,
-    value: number
-  ): boolean =>
-    (ref_low !== null && value < ref_low) ||
-    (ref_high !== null && value > ref_high);
 
   /** The computed values of every day from `from` on, made what the measured ones say. */
   const recompute = (client: string, from: string): void => {
@@ -147,12 +143,10 @@ const createMeasurements = ({
             measure_type_id: type.id,
             value,
             measured_on: day,
-            out_of_range: isOutside(type, value),
           });
         else if (kept["value"] !== value)
           store.update(kept["id"] as string, kept["version"] as number, {
             value,
-            out_of_range: isOutside(type, value),
           });
       }
   };
@@ -173,7 +167,7 @@ const createMeasurements = ({
       const byId = new Map(types().map((type) => [type.id, type]));
       let from = on;
       const ids = items.map(
-        ({ id, version, type: typeId, qualifier, value }) => {
+        ({ id, version, type: typeId, qualifier, value, refLow, refHigh }) => {
           const type = byId.get(typeId);
           if (type === undefined)
             throw practiceError("NOT_FOUND", "Ölçüm tipi bulunamadı.", "type");
@@ -192,18 +186,32 @@ const createMeasurements = ({
               `${type.name} için yazılan değer sınırın dışında; değeri ve birimini denetleyin.`,
               "value"
             );
+          if (
+            typeof refLow === "number" &&
+            typeof refHigh === "number" &&
+            refLow > refHigh
+          )
+            throw practiceError(
+              "INVALID",
+              "Üst sınır, alt sınırdan küçük olamaz.",
+              "refHigh"
+            );
           const row = {
             client_id: client,
             measure_type_id: typeId,
             qualifier,
             value,
             measured_on: on,
-            out_of_range: isOutside(type, value),
+            ...(refLow === undefined ? {} : { ref_low: refLow }),
+            ...(refHigh === undefined ? {} : { ref_high: refHigh }),
           };
           if (id === undefined)
-            return store.insert({ ...row, encounter_id: encounter })[
-              "id"
-            ] as string;
+            return store.insert({
+              ref_low: type.ref_low,
+              ref_high: type.ref_high,
+              ...row,
+              encounter_id: encounter,
+            })["id"] as string;
           const before = written(id);
           if (before["client_id"] !== client)
             throw practiceError("INVALID", "Ölçüm başka bir dosyanın.");

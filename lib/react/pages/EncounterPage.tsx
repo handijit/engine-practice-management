@@ -37,7 +37,11 @@ import { useState } from "react";
 import { BookingDialog } from "../dialogs/booking";
 import { CollectFor } from "../dialogs/collect";
 import { EncounterCloseDialog } from "../dialogs/encounter-close";
-import { MeasurementDialog, measureText } from "../dialogs/measurement";
+import {
+  MeasurementDialog,
+  measureText,
+  rangeText,
+} from "../dialogs/measurement";
 import { StartFormDialog } from "../dialogs/start-form";
 import {
   act,
@@ -113,7 +117,8 @@ type Encounter = Notes & {
     readonly unit: string;
     readonly qualifier: string;
     readonly value: number;
-    readonly is_outside: boolean;
+    readonly ref_low: number | null;
+    readonly ref_high: number | null;
   }[];
   readonly addenda: readonly {
     readonly id: string;
@@ -945,16 +950,9 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
                           render: (row) => measureText(row.value, row.unit),
                         },
                         {
-                          key: "state",
-                          label: "Durum",
-                          render: (row) =>
-                            row.is_outside ? (
-                              <StatusBadge tone="danger">
-                                Sınır dışı
-                              </StatusBadge>
-                            ) : (
-                              "–"
-                            ),
+                          key: "range",
+                          label: "Referans",
+                          render: (row) => rangeText(row) ?? "–",
                         },
                       ]}
                     />

@@ -114,7 +114,7 @@ const FormsPage = ({
                 },
                 {
                   key: "range",
-                  label: "Olağan aralık",
+                  label: "Referans aralığı",
                   render: (row) =>
                     row["ref_low"] === null && row["ref_high"] === null
                       ? "–"

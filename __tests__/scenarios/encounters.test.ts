@@ -123,7 +123,14 @@ describe("an encounter", () => {
       privateNote: "Gizli bir söz",
       diagnoses: [{ code: "J02" }, { text: "Yorgunluk" }],
       medications: [{ name: "Parasetamol", weight: null }],
-      measurements: [{ name: "Ateş", value: 385_000, is_outside: true }],
+      measurements: [
+        {
+          name: "Ateş",
+          value: 385_000,
+          ref_low: 360_000,
+          ref_high: 375_000,
+        },
+      ],
     });
     // What is not named in a save stays as it was; what is, is replaced.
     clinic.save(id, { diagnoses: [{ text: "Farenjit" }] });

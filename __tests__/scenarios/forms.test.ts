@@ -196,7 +196,8 @@ type Measured = Row & {
   code: string;
   value: number;
   measured_on: string;
-  is_outside: boolean;
+  ref_low: number | null;
+  ref_high: number | null;
   is_computed: boolean;
 };
 const measured = (clinic: Practice, client: Row): Measured[] =>
@@ -223,8 +224,6 @@ const body = (clinic: Practice) => {
   const boy = measure(clinic, "Boy", { unit: "cm" });
   const bki = measure(clinic, "BKİ", {
     code: "bki",
-    ref_low: n(18.5),
-    ref_high: n(25),
     formula: "kilo / ((boy / 100) * (boy / 100))",
   });
   return { kilo, boy, bki };
@@ -247,9 +246,6 @@ describe("what is measured", () => {
       ["2026-11-01", 18.75],
     ]);
     const rows = measured(clinic, client);
-    expect(
-      rows.filter(({ code }) => code === "bki").map((row) => row.is_outside)
-    ).toEqual([true, false]);
 
     // The height was written wrong: every day that read it is worked out again.
     const height = rows.find(({ code }) => code === "boy") as Measured;
@@ -329,6 +325,46 @@ describe("what is measured", () => {
     expect(measured(clinic, client)).toHaveLength(4);
   });
 
+  it("a value keeps the range its laboratory wrote beside it", () => {
+    const clinic = openPractice();
+    const iron = measure(clinic, "Demir", { ref_low: n(60), ref_high: n(170) });
+    const client = clinic.client("Zeynep");
+    write(clinic, client, DAY, [{ type: iron.id, value: n(40) }]);
+    const ranges = () =>
+      measured(clinic, client).map(({ ref_low, ref_high }) => [
+        ref_low,
+        ref_high,
+      ]);
+    // Its type's range at first, and the one it was written with stays.
+    clinic.change("forms.measure-type", iron, { ref_low: n(50) });
+    expect(ranges()).toEqual([[n(60), n(170)]]);
+    const correct = (more: Values) => ({
+      client: client.id,
+      on: DAY,
+      items: [
+        {
+          ...versionOf(measured(clinic, client)[0] as Measured),
+          type: iron.id,
+          value: n(41),
+          ...more,
+        },
+      ],
+    });
+    clinic.call(
+      "forms.measure.save",
+      correct({ refLow: null, refHigh: n(150) })
+    );
+    expect(ranges()).toEqual([[null, n(150)]]);
+    clinic.call("forms.measure.save", correct({}));
+    expect(ranges()).toEqual([[null, n(150)]]);
+    expect(
+      clinic.refusal(
+        "forms.measure.save",
+        correct({ refLow: n(9), refHigh: n(5) })
+      )
+    ).toBe("INVALID");
+  });
+
   it("the types answer for each other's formulas", () => {
     const clinic = openPractice();
     const { kilo, boy, bki } = body(clinic);
@@ -345,7 +381,10 @@ describe("what is measured", () => {
     );
     expect(refused(kilo, { code: "1kilo" })).toBe("INVALID");
     expect(refused(kilo, { max_value: 0 })).toBe("INVALID");
-    expect(refused(bki, { ref_high: 0 })).toBe("INVALID");
+    // A worked-out number stands alone: nobody's range is written beside it.
+    expect(refused(bki, { ref_high: n(25) })).toBe("INVALID");
+    expect(refused(bki, { ref_low: n(18) })).toBe("INVALID");
+    expect(refused(kilo, { ref_low: n(2), ref_high: n(1) })).toBe("INVALID");
     const client = clinic.client("Zeynep");
     write(clinic, client, DAY, [
       { type: kilo.id, value: n(80) },

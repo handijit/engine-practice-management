@@ -324,10 +324,6 @@ const TABLES = {
       usage: text,
       duration: text,
       weight_kg: optionalScaled("qty4"),
-      computed_dose_json: {
-        sql: "TEXT",
-        spec: { type: "json", nullable: true },
-      },
     },
     index: [["encounter_id"]],
   },
@@ -380,7 +376,9 @@ const TABLES = {
       qualifier: text,
       value: signed("qty4"),
       measured_on: day,
-      out_of_range: flag(),
+      // The range its laboratory wrote beside it; only shown, never compared.
+      ref_low: optionalSigned("qty4"),
+      ref_high: optionalSigned("qty4"),
     },
     index: [["client_id", "measure_type_id", "measured_on"], ["encounter_id"]],
   },

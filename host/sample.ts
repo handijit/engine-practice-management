@@ -68,8 +68,6 @@ export const sampleOf =
     const weight = measure("Kilo", "kilo", { unit: "kg" });
     const height = measure("Boy", "boy", { unit: "cm" });
     measure("Beden kitle indeksi", "bki", {
-      ref_low: qty(18.5),
-      ref_high: qty(24.9),
       formula: "kilo / ((boy / 100) * (boy / 100))",
     });
     add("forms.code", { code: "J06.9", text: "Üst solunum yolu enfeksiyonu" });

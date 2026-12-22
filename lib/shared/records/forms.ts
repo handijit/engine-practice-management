@@ -61,6 +61,18 @@ const measureIssues = (row: object): FieldIssue[] => {
           },
         ]
       : []),
+    // The program works a number out; what it means is said by a person.
+    ...(typeof limits["formula"] === "string" &&
+    limits["formula"].trim() !== "" &&
+    (typeof limits["ref_low"] === "number" ||
+      typeof limits["ref_high"] === "number")
+      ? [
+          {
+            field: "ref_low",
+            message: "Hesaplanan ölçüme referans aralığı yazılmaz.",
+          },
+        ]
+      : []),
   ];
 };
 

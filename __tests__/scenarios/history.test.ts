@@ -6,14 +6,13 @@ import { DAY, openPractice, tl, versionOf } from "../support/practice";
 import type { Row, Values } from "../support/practice";
 
 describe("a file's history", () => {
-  it("has its documents and measurements, one outside its range marked", () => {
+  it("has its documents and measurements", () => {
     const clinic = openPractice();
     const client = clinic.client("Zeynep");
     attach(clinic, client.id, "Röntgen");
     const pulse = clinic.add("forms.measure-type", {
       name: "Nabız",
       code: "nabiz",
-      ref_high: 1_000_000,
     });
     clinic.call("forms.measure.save", {
       client: client.id,
@@ -26,7 +25,7 @@ describe("a file's history", () => {
     expect(rows).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ kind: "document", title: "Röntgen" }),
-        expect.objectContaining({ kind: "measurement", detail: "outside" }),
+        expect.objectContaining({ kind: "measurement", title: "Nabız" }),
       ])
     );
   });

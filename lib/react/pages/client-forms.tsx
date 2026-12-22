@@ -18,7 +18,11 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { MeasurementDialog, measureText } from "../dialogs/measurement";
+import {
+  MeasurementDialog,
+  measureText,
+  rangeText,
+} from "../dialogs/measurement";
 import type { Measured } from "../dialogs/measurement";
 import { act, useEngine } from "../kit";
 import type { Named } from "../kit";
@@ -31,6 +35,8 @@ type Series = {
   readonly key: string;
   readonly name: string;
   readonly unit: string;
+  /** The range written beside the newest of them. */
+  readonly range: string | null;
   readonly byDay: ReadonlyMap<string, Measured>;
 };
 
@@ -47,6 +53,7 @@ const seriesOf = (rows: readonly Measured[]) => {
       key,
       name: row.qualifier === "" ? row.name : `${row.name} (${row.qualifier})`,
       unit: row.unit,
+      range: rangeText(row),
       byDay: new Map<string, Measured>(),
     };
     // The rows come newest first: the first of a day is its last word.
@@ -176,6 +183,11 @@ const FormsTab = ({
                 isAlwaysVisible: true,
                 render: (row) => row.name,
               },
+              {
+                key: "range",
+                label: "Referans",
+                render: (row) => row.range ?? "–",
+              },
               ...days.map((day) => ({
                 key: day,
                 label: formatDay(day),
@@ -188,11 +200,12 @@ const FormsTab = ({
                     row.unit,
                     each.is_computed
                   );
-                  const shown = each.is_outside ? (
-                    <StatusBadge tone="danger">{text}</StatusBadge>
-                  ) : (
-                    text
-                  );
+                  const range = rangeText(each);
+                  // Another laboratory's range is read beside its own value.
+                  const shown =
+                    range === null || range === row.range
+                      ? text
+                      : `${text} (ref. ${range})`;
                   return each.is_computed ? (
                     shown
                   ) : (
