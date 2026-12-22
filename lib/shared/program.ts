@@ -1,6 +1,8 @@
 import { checkProfile } from "@handijitcom/engine-kit";
 import type { TermWords, TextRef } from "@handijitcom/engine-kit";
 
+import { CONSENT_DRAFTS } from "./consent-texts";
+import type { ConsentDraft } from "./consent-texts";
 import { MODULE_LIST, MODULE_NEEDS } from "./modules";
 import { ENGINE_TERMS } from "./terms";
 
@@ -23,6 +25,8 @@ type PracticeProgramSpec = {
   readonly modules?: readonly string[];
   /** The sector's words over the engine's. */
   readonly terms?: TermWords;
+  /** The ready notice and consent texts; default those of a practice for people. */
+  readonly consentTexts?: readonly ConsentDraft[];
 };
 
 /** A program on the engine: the one object its three processes read. */
@@ -44,6 +48,7 @@ const definePracticeProgram = ({
   menu = MENU_ITEMS,
   modules = MODULE_LIST,
   terms = {},
+  consentTexts = CONSENT_DRAFTS,
 }: PracticeProgramSpec): PracticeProgramDefinition => {
   checkProfile(
     { menu, modules },
@@ -61,6 +66,7 @@ const definePracticeProgram = ({
     glyph,
     menu,
     modules,
+    consentTexts,
     terms: ENGINE_TERMS.all(terms),
     isModuleOn: (module: string) => modules.includes(module),
     term,

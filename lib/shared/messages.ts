@@ -15,7 +15,11 @@ type MessageText = {
 const MESSAGE_TEXTS: readonly MessageText[] = Object.freeze([]);
 
 /** Every setting's value until the user changes it. */
-const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({});
+const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
+  // A practice whose people are not under a duty of secrecy (KVKK art. 6/3-e) needs the
+  // person's consent to keep health data at all.
+  "consent.healthProfession": true,
+});
 
 export type { MessageText };
 export { MESSAGE_TEXTS, SETTING_DEFAULTS };

@@ -15,11 +15,17 @@ type ClientKeys = {
 /** What the engine tells its later modules, inside the write's transaction. */
 type PracticeEvent =
   /** Two files became one: the later modules' own links move. */
-  {
-    readonly type: "practice.client.merged";
-    readonly fromId: string;
-    readonly toId: string;
-  };
+  | {
+      readonly type: "practice.client.merged";
+      readonly fromId: string;
+      readonly toId: string;
+    }
+  /** A consent was taken back: a later module stops what rested on it. */
+  | {
+      readonly type: "practice.consent.withdrawn";
+      readonly contactId: string;
+      readonly topic: string;
+    };
 
 /** One line of a client's history, newest first on the page. */
 type TimelineEntry = {

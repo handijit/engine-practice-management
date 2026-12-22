@@ -1,3 +1,4 @@
+import { searchText } from "@handijitcom/data";
 import type { DataContext } from "@handijitcom/data/sqlite";
 import type { Outputs } from "@handijitcom/doc-template/sqlite";
 import {
@@ -76,6 +77,12 @@ const createWorld = (
 ): PracticeWorld => {
   const { context, undo } = engine;
   const { data, transaction } = context;
+  // A search over text that has no folded column of its own: short lists only.
+  engine.db.raw.function(
+    "practice_fold",
+    { deterministic: true },
+    (value: unknown) => searchText(String(value))
+  );
   const hooks = createHooks(context.events);
   const services = createServices(context, hooks);
   const records = new Map<string, RecordService>();

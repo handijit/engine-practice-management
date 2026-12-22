@@ -148,6 +148,28 @@ const anonymousFile = (id: string, kind: string): ReplacementValues => {
     source: "",
     alert_note: "",
     custom_json: "{}",
+    custom_search: "",
+  };
+};
+
+/**
+ * Whether a person answers through another (a child, or someone with a guardian), and the cards
+ * of the relatives who may answer.
+ */
+const representationOf = (
+  { party }: Pick<PracticeServices, "party">,
+  contactId: string,
+  on: string
+): { readonly required: boolean; readonly contactIds: readonly string[] } => {
+  const born = party.contacts.get(contactId as never)?.birthDate ?? null;
+  const links = party.links.list(contactId as never);
+  return {
+    required:
+      (born !== null && addMonths(born, 18 * 12) > on) ||
+      links.some(({ kind }) => kind === "guardian"),
+    contactIds: links
+      .filter(({ canConsent }) => canConsent)
+      .map(({ relatedId }) => relatedId),
   };
 };
 
@@ -476,24 +498,11 @@ const createPrivacy = (
     ],
   };
 
-  /** Whether a person answers through another: a child, or someone with a guardian. */
-  const representation = (contactId: string, on: string) => {
-    const born = party.contacts.get(contactId as never)?.birthDate ?? null;
-    const links = party.links.list(contactId as never);
-    return {
-      required:
-        (born !== null && addMonths(born, 18 * 12) > on) ||
-        links.some(({ kind }) => kind === "guardian"),
-      contactIds: links
-        .filter(({ canConsent }) => canConsent)
-        .map(({ relatedId }) => relatedId as string),
-    };
-  };
-
   const privacy = createPrivacyService(data, {
     subjects: [person, animal],
     tables: PRACTICE_MIGRATION_CHAIN.flatMap(({ tables }) => tables),
-    representation,
+    representation: (contactId, on) =>
+      representationOf(services, contactId, on),
     afterPurge: writeCopy,
   });
   services.onContactMerge.push((from, to) => {
@@ -503,4 +512,4 @@ const createPrivacy = (
 };
 
 export type { PrivacyService };
-export { createPrivacy };
+export { createPrivacy, representationOf };

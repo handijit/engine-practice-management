@@ -4,6 +4,18 @@ export {
   PRACTICE_OPERATIONS,
   PRACTICE_OUTPUT_CHANNELS,
 } from "./shared/channels";
+export {
+  ANIMAL_CONSENT_DRAFTS,
+  blanksOf,
+  CONSENT_DRAFTS,
+  fillMarks,
+  HEALTH_DATA_CODE,
+  NOTICE_CODE,
+  TEXT_MARKS,
+} from "./shared/consent-texts";
+export type { ConsentDraft } from "./shared/consent-texts";
+export { PROCEDURE_TOPICS, RISKS } from "./shared/procedure-consent";
+export type { ProcedureTopic } from "./shared/procedure-consent";
 export { practiceError } from "./shared/errors";
 export { MESSAGE_TEXTS, SETTING_DEFAULTS } from "./shared/messages";
 export { MODULE_LIST, MODULE_NEEDS } from "./shared/modules";
@@ -39,6 +51,32 @@ export {
   RELATION,
   RELATION_KINDS,
 } from "./shared/records/party";
+export {
+  CONSENT_CHANNELS,
+  CONSENT_NOTICE,
+  CONSENT_RECORD,
+  CONSENT_STATES,
+} from "./shared/records/consent";
+export {
+  DIAGNOSIS_CODE,
+  FORM_KINDS,
+  FORM_TEMPLATE,
+  MEASURE_CODE,
+  MEASURE_TYPE,
+} from "./shared/records/forms";
+export {
+  DISPOSAL_METHODS,
+  DISPOSAL_SUBJECTS,
+  RETENTION_RULE,
+  RETENTION_UNITS,
+} from "./shared/records/retention";
+export {
+  COVERAGE_KINDS,
+  COVERAGE_RULE,
+  PACKAGE,
+  PRICE_LIST,
+  SERVICE,
+} from "./shared/records/services";
 export { EMPLOYEE, SKILL, WEEKDAYS } from "./shared/records/staff";
 export { REPORT_GROUPS, REPORTS } from "./shared/reports";
 export { ENGINE_TERMS } from "./shared/terms";

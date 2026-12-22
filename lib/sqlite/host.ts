@@ -15,10 +15,14 @@ import type {
 import { createAccounts } from "./account";
 import { PRACTICE_MIGRATION_CHAIN } from "./chain";
 import { attachmentsModule } from "./modules/attachments";
+import { consentModule } from "./modules/consent";
 import { coreModule } from "./modules/core";
 import { dashboardModule } from "./modules/dashboard";
+import { formsModule } from "./modules/forms";
 import { partyModule } from "./modules/party";
+import { retentionModule } from "./modules/retention";
 import { sampleModule } from "./modules/sample";
+import { servicesModule } from "./modules/services";
 import { shellModule } from "./modules/shell";
 import { staffModule } from "./modules/staff";
 import { transferModule } from "./modules/transfer";
@@ -57,6 +61,13 @@ const createPracticeDataHost = ({
     databaseFile: DATABASE_FILE,
     encrypted: true,
     attachments: (db) => attachmentFileNames(db.raw),
+    onRestored: (engine, { destroyed }) => {
+      const answer = engine.ops["retention.repeat"]?.({ destroyed }) as {
+        readonly ok: boolean;
+      };
+      // Thrown, it is asked again at the next start.
+      if (!answer.ok) throw new Error("retention.repeat was refused");
+    },
     modules: PRACTICE_MIGRATION_CHAIN,
     records: RECORDS,
     isModuleOn: program.isModuleOn,
@@ -71,7 +82,11 @@ const createPracticeDataHost = ({
         ...coreModule(world),
         ...attachmentsModule(world),
         ...partyModule(world, createAccounts(world)),
+        ...consentModule(world),
+        ...formsModule(world),
         ...staffModule(world),
+        ...servicesModule(world),
+        ...retentionModule(world),
         ...shellModule(world),
         ...dashboardModule(world),
         ...transferModule(world),

@@ -11,6 +11,15 @@ import {
   RELATION,
 } from "./records/party";
 
+import { CONSENT_NOTICE, CONSENT_RECORD } from "./records/consent";
+import { DIAGNOSIS_CODE, FORM_TEMPLATE, MEASURE_TYPE } from "./records/forms";
+import { RETENTION_RULE } from "./records/retention";
+import {
+  COVERAGE_RULE,
+  PACKAGE,
+  PRICE_LIST,
+  SERVICE,
+} from "./records/services";
 import { EMPLOYEE, SKILL } from "./records/staff";
 
 /** The records engine-kit keeps itself (their tables come from the definition). */
@@ -28,6 +37,16 @@ const SERVICE_RECORDS: readonly RecordDefinition[] = Object.freeze([
   RELATION,
   COVERAGE,
   GROUP,
+  SERVICE,
+  PACKAGE,
+  PRICE_LIST,
+  COVERAGE_RULE,
+  FORM_TEMPLATE,
+  MEASURE_TYPE,
+  DIAGNOSIS_CODE,
+  CONSENT_NOTICE,
+  CONSENT_RECORD,
+  RETENTION_RULE,
 ] as unknown as readonly RecordDefinition[]);
 
 /** Every record, in the order the export and the import list them. */

@@ -7,7 +7,11 @@ const MODULE_LIST = [
   "shell",
   "party",
   "attachments",
+  "consent",
+  "forms",
   "staff",
+  "services",
+  "retention",
   "sample",
   "transfer",
   "dashboard",
@@ -19,7 +23,11 @@ type PracticeModule = (typeof MODULE_LIST)[number];
 const MODULE_NEEDS: Readonly<Record<string, string>> = Object.freeze({
   party: "core",
   attachments: "party",
+  consent: "attachments",
+  forms: "party",
   staff: "core",
+  services: "staff",
+  retention: "consent",
   dashboard: "core",
 });
 

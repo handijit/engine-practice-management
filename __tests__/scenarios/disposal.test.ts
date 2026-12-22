@@ -1,29 +1,9 @@
 import { findText } from "@handijitcom/domain-privacy/testing";
 import { describe, expect, it } from "vitest";
 
+import { attach } from "../support/documents";
 import { openPractice, tl } from "../support/practice";
 import type { Practice, Row } from "../support/practice";
-
-/** A document of a file, as main's half of domain-attachment records it. */
-const attach = (clinic: Practice, clientId: string, title: string): string => {
-  const { attachments } = clinic.engine().services;
-  attachments.putFile({
-    hash: "a".repeat(64),
-    storedName: `${"a".repeat(64)}.jpg`,
-    size: 10,
-    mime: "image/jpeg",
-    extension: "jpg",
-    kind: "image",
-    width: null,
-    height: null,
-    thumbnail: null,
-  } as never);
-  return attachments.createDocument({
-    entity: { type: "practice.client", id: clientId },
-    title,
-    file: { hash: "a".repeat(64), fileName: `${title}.jpg` },
-  } as never).id;
-};
 
 const execute = async (
   clinic: Practice,

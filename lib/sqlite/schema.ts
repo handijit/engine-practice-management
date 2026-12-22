@@ -140,8 +140,9 @@ const TABLES = {
       primary_staff_id: optionalRef("employee_staff"),
       // The user's own fields (domain-custom-field): each record keeps its own values.
       custom_json: object,
+      custom_search: text,
     },
-    search: ["display_name", "file_no"],
+    search: ["display_name", "file_no", "custom_search"],
     unique: [["file_no_key"]],
     index: [["status"], ["contact_id"], ["display_name_sort"]],
     checks: ["kind <> 'person' OR contact_id IS NOT NULL"],
@@ -175,7 +176,6 @@ const TABLES = {
       policy_no: text,
       valid_from: optionalDay,
       valid_to: optionalDay,
-      price_list_id: optionalId,
       note: text,
     },
     search: ["policy_no"],
@@ -193,7 +193,8 @@ const TABLES = {
       resource_needs_json: list,
       consumables_json: list,
       followup_rule_id: optionalId,
-      consent_text_id: optionalId,
+      // What the doctor completes on the consent form, by its topic (PROCEDURE_TOPICS).
+      consent_json: object,
       checklist_json: list,
       discipline: text,
     },
@@ -213,6 +214,15 @@ const TABLES = {
       "(kind = 'excluded') = (value IS NULL)",
       "kind <> 'percent' OR value <= 10000",
     ],
+  },
+  // An institution's price list: domain-product's list, and whose it is.
+  price_list: {
+    columns: {
+      price_list_id: ref("product_price_list"),
+      institution_account_id: ref("party_account"),
+    },
+    unique: [["price_list_id"]],
+    index: [["institution_account_id"]],
   },
   package: {
     columns: {
@@ -397,6 +407,16 @@ const TABLES = {
     index: [["encounter_id"]],
   },
   // forms
+  form_profile: {
+    columns: {
+      template_id: ref("dynamicform_template"),
+      // An encounter is not closed until the form is filled.
+      required_at_close: flag(),
+      // The scores of a scale: a name and a formula over the form's field codes.
+      scores_json: list,
+    },
+    unique: [["template_id"]],
+  },
   diagnosis_code: {
     columns: {
       code_system: required,

@@ -1,0 +1,452 @@
+import { createStore } from "@handijitcom/data/sqlite";
+import { percentOf, rescale } from "@handijitcom/decimal";
+import type { ProductId } from "@handijitcom/domain-product";
+import { productRecord } from "@handijitcom/domain-product/sqlite";
+import {
+  COVERAGE_RULE,
+  PACKAGE,
+  practiceError,
+  PRICE_LIST,
+  PROCEDURE_TOPICS,
+  SERVICE,
+} from "@handijitcom/engine-practice-management";
+import type { RecordService } from "@handijitcom/engine-kit";
+import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
+import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import { uniqueKey } from "@handijitcom/data";
+import { z } from "zod";
+
+import { needFile } from "../client";
+import { day, id } from "../input";
+import { PRACTICE_TABLE } from "../schema";
+import { tableRecord } from "../table-record";
+import type { PracticeWorld } from "../world";
+
+/** One of a line: the quantity prices are resolved for. */
+const ONE = 10_000;
+
+/** The names of the papers a service asks for. */
+const titlesOf = (row: Readonly<Record<string, unknown>>): string[] =>
+  JSON.parse(row["checklist_json"] as string) as string[];
+
+/** A service's or a package's card, its row beside it with the card's own id. */
+const cardRecord = (
+  { data, services: { products } }: PracticeWorld,
+  {
+    table,
+    codePrefix,
+    read,
+    write,
+    uses,
+  }: {
+    readonly table: "package" | "service";
+    readonly codePrefix: string;
+    readonly read: (
+      row: Readonly<Record<string, unknown>>
+    ) => Readonly<Record<string, unknown>>;
+    readonly write: (
+      value: (field: string) => unknown
+    ) => Readonly<Record<string, unknown>>;
+    /** What stops the card's removal: a query over its id that names the user. */
+    readonly uses: readonly string[];
+  }
+): RecordService => {
+  const store = createStore(data, PRACTICE_TABLE[table]);
+  const name = PRACTICE_TABLE[table].name;
+  const record = productRecord(data, products, {
+    kinds: ["service"],
+    codePrefix,
+    extra: {
+      read: ({ id: cardId }) => read(store.require(cardId)),
+      // Services and packages are both service cards: each list has its own.
+      filter: ({ discipline }) =>
+        (
+          data.db
+            .prepare(
+              `SELECT id FROM ${name} WHERE deleted_at IS NULL${
+                Array.isArray(discipline)
+                  ? " AND discipline IN (SELECT value FROM json_each(?))"
+                  : ""
+              }`
+            )
+            .all(
+              ...(Array.isArray(discipline) ? [JSON.stringify(discipline)] : [])
+            ) as { id: ProductId }[]
+        ).map((row) => row.id),
+      save: (cardId, { value, card }) => {
+        const row = { product_id: cardId, ...write(value) };
+        if (card === null) store.insert({ id: cardId, ...row });
+        else
+          store.update(cardId, store.require(cardId)["version"] as number, row);
+      },
+    },
+  });
+  const remove = (item: { id: string; version: number }): void => {
+    for (const sql of uses) {
+      const user = data.db.prepare(sql).get(item.id) as
+        { name: string } | undefined;
+      if (user !== undefined)
+        throw practiceError(
+          "BLOCKED",
+          `“${user.name}” bunu kullanıyor; önce oradan çıkarın ya da kullanımdan kaldırın.`
+        );
+    }
+    record.remove(item);
+    store.remove(item.id, store.require(item.id)["version"] as number);
+  };
+  return {
+    ...record,
+    remove,
+    undoInsert: (item) => {
+      remove(item);
+    },
+  };
+};
+
+const serviceRecord = (world: PracticeWorld): RecordService =>
+  cardRecord(world, {
+    table: "service",
+    codePrefix: "H-",
+    read: (row) => ({
+      duration: row["duration_min"],
+      prep_time: row["prep_min"],
+      discipline: row["discipline"] === "" ? null : row["discipline"],
+      checklist: titlesOf(row).map((title) => ({
+        title,
+      })),
+      ...Object.fromEntries(
+        PROCEDURE_TOPICS.map(({ field }) => [
+          field,
+          (
+            JSON.parse(row["consent_json"] as string) as Readonly<
+              Record<string, string>
+            >
+          )[field] ?? null,
+        ])
+      ),
+    }),
+    write: (value) => ({
+      duration_min: value("duration"),
+      prep_min: value("prep_time"),
+      discipline: value("discipline") ?? "",
+      checklist_json: (
+        (value("checklist") ?? []) as readonly { title: string }[]
+      ).map(({ title }) => title),
+      consent_json: Object.fromEntries(
+        PROCEDURE_TOPICS.flatMap(({ field }) => {
+          const text = value(field);
+          return typeof text === "string" && text !== "" ? [[field, text]] : [];
+        })
+      ),
+    }),
+    uses: [
+      `SELECT p.name AS name FROM practice_package k JOIN product_product p ON p.id = k.product_id
+        WHERE k.service_id = ? AND k.deleted_at IS NULL LIMIT 1`,
+      `SELECT l.name AS name FROM product_price_list_line x
+        JOIN product_price_list l ON l.id = x.price_list_id AND l.deleted_at IS NULL
+        WHERE x.product_id = ? AND x.deleted_at IS NULL LIMIT 1`,
+      `SELECT c.name AS name FROM practice_coverage_rule r
+        JOIN party_account a ON a.id = r.institution_account_id
+        JOIN party_contact c ON c.id = a.contact_id
+        WHERE r.service_id = ? AND r.deleted_at IS NULL LIMIT 1`,
+    ],
+  });
+
+const packageRecord = (world: PracticeWorld): RecordService =>
+  cardRecord(world, {
+    table: "package",
+    codePrefix: "P-",
+    read: (row) => ({
+      service: row["service_id"],
+      sessions: row["sessions"],
+      valid_days: row["valid_days"],
+    }),
+    write: (value) => ({
+      service_id: value("service"),
+      sessions: value("sessions"),
+      valid_days: value("valid_days"),
+    }),
+    uses: [],
+  });
+
+/** An institution's list: domain-product's prices, and whose they are beside it. */
+const priceListRecord = ({
+  data,
+  services: { products },
+}: PracticeWorld): RecordService => {
+  const lists = products.priceLists;
+  const listOf = (row: { readonly id: string }): string =>
+    (
+      data.db
+        .prepare(
+          "SELECT price_list_id AS id FROM practice_price_list WHERE id = ?"
+        )
+        .get(row.id) as { id: string }
+    ).id;
+  const linesOf = (listId: string) =>
+    data.db
+      .prepare(
+        `SELECT id, version, product_id AS service, price FROM product_price_list_line
+         WHERE price_list_id = ? AND deleted_at IS NULL ORDER BY created_at, id`
+      )
+      .all(listId) as {
+      id: string;
+      version: number;
+      service: string;
+      price: number;
+    }[];
+  // No restore: the prices are domain-product's and are not brought back with the row.
+  const { get, list, save, remove } = tableRecord(data, {
+    table: "price_list",
+    joins: `JOIN product_price_list l ON l.id = t.price_list_id
+      JOIN party_account a ON a.id = t.institution_account_id
+      JOIN party_contact c ON c.id = a.contact_id`,
+    select: `l.name AS name, t.institution_account_id AS institution,
+      l.valid_from AS valid_from, l.valid_to AS valid_to,
+      (SELECT COUNT(*) FROM product_price_list_line x
+        WHERE x.price_list_id = l.id AND x.deleted_at IS NULL) AS line_count`,
+    search: "practice_fold(l.name || ' ' || c.name)",
+    name: "l.name_sort",
+    filters: { institution: "t.institution_account_id" },
+    read: (row) => ({
+      lines: linesOf(listOf(row)).map(({ service, price }) => ({
+        service,
+        price,
+      })),
+    }),
+    write: ({ value, previous }) => {
+      const lines = (value("lines") ?? []) as readonly {
+        service: string;
+        price: number;
+      }[];
+      if (new Set(lines.map(({ service }) => service)).size < lines.length)
+        throw practiceError("INVALID", "Bir hizmet iki kez yazılmış.", "lines");
+      const from = value("valid_from") as string | null;
+      const to = value("valid_to") as string | null;
+      if (from !== null && to !== null && to < from)
+        throw practiceError(
+          "INVALID",
+          "Bitiş başlangıçtan önce olamaz.",
+          "valid_to"
+        );
+      const known = previous === null ? null : listOf(previous);
+      const listId = lists.save({
+        id: known as never,
+        ...(known === null
+          ? {}
+          : { version: lists.get(known as never)?.version as number }),
+        name: value("name") as string,
+        currency: "TRY",
+        pricesIncludeVat: true,
+        validFrom: from,
+        validTo: to,
+      });
+      const kept = new Map(linesOf(listId).map((line) => [line.service, line]));
+      for (const { service, price } of lines) {
+        const line = kept.get(service);
+        kept.delete(service);
+        if (line?.price !== price)
+          lists.saveLine({
+            id: (line?.id ?? null) as never,
+            ...(line === undefined ? {} : { version: line.version }),
+            priceListId: listId,
+            productId: service as ProductId,
+            price: price as never,
+          });
+      }
+      for (const { id: lineId } of kept.values())
+        lists.removeLine(lineId as never);
+      return {
+        price_list_id: listId,
+        institution_account_id: value("institution"),
+      };
+    },
+  });
+  return {
+    get,
+    list,
+    save,
+    remove: (item, previous) => {
+      const listId = listOf(previous);
+      remove(item, previous);
+      lists.remove(listId as never);
+    },
+  };
+};
+
+type RuleRow = {
+  readonly kind: "excluded" | "fixed" | "percent";
+  readonly value: number | null;
+};
+
+const ruleRecord = ({ data }: PracticeWorld): RecordService =>
+  tableRecord(data, {
+    table: "coverage_rule",
+    joins: `JOIN party_account a ON a.id = t.institution_account_id
+      JOIN party_contact c ON c.id = a.contact_id
+      LEFT JOIN product_product p ON p.id = t.service_id`,
+    select: `t.institution_account_id AS institution, t.service_id AS service,
+      t.kind AS share_kind, CASE t.kind WHEN 'percent' THEN t.value END AS rate,
+      CASE t.kind WHEN 'fixed' THEN t.value END AS amount`,
+    search: "practice_fold(c.name || ' ' || COALESCE(p.name, ''))",
+    // The rule of everything else stands under the services' own.
+    name: "c.name_sort, p.name_sort IS NULL, p.name_sort",
+    filters: { institution: "t.institution_account_id" },
+    write: ({ value, previous }) => {
+      const institution = value("institution") as string;
+      const service = value("service") as string | null;
+      if (
+        data.db
+          .prepare(
+            `SELECT 1 FROM practice_coverage_rule WHERE institution_account_id = ?
+              AND COALESCE(service_id, '') = ? AND id <> ? AND deleted_at IS NULL`
+          )
+          .get(institution, service ?? "", previous?.id ?? "") !== undefined
+      )
+        throw practiceError(
+          "CONFLICT",
+          "Bu kurumun bu hizmet için kuralı var; onu değiştirin.",
+          "service"
+        );
+      const kind = value("share_kind") as RuleRow["kind"];
+      return {
+        institution_account_id: institution,
+        service_id: service,
+        kind,
+        value: {
+          percent: value("rate"),
+          fixed: value("amount"),
+          excluded: null,
+        }[kind],
+      };
+    },
+  });
+
+/** What a service costs, and who pays which part of it. */
+type ResolvedPrice = {
+  readonly price: number;
+  readonly vatRate: number;
+  readonly source: "card" | "price_list";
+  readonly institutionShare: number;
+  readonly clientShare: number;
+  /** The institution pays nothing of it by its rule. */
+  readonly isExcluded: boolean;
+};
+
+type PracticePrices = {
+  readonly resolve: (question: {
+    readonly service: string;
+    readonly institution?: string | null | undefined;
+    readonly date: string;
+  }) => ResolvedPrice;
+};
+
+/** `services.price.resolve`, for the operation and the modules that charge. */
+const createPrices = ({
+  data,
+  services: { products },
+}: Pick<PracticeWorld, "data" | "services">): PracticePrices => ({
+  resolve: ({ service, institution = null, date }) => {
+    const card = products.products.get(service as ProductId);
+    if (card === null)
+      throw practiceError("NOT_FOUND", "Hizmet bulunamadı.", "service");
+    // Of the lists in force on the day, the one that began last.
+    const list = data.db
+      .prepare(
+        `SELECT l.id AS id FROM practice_price_list t
+         JOIN product_price_list l ON l.id = t.price_list_id AND l.deleted_at IS NULL
+         JOIN product_price_list_line x ON x.price_list_id = l.id AND x.product_id = ?1
+           AND x.deleted_at IS NULL
+         WHERE t.institution_account_id = ?2 AND t.deleted_at IS NULL
+           AND COALESCE(l.valid_from, ?3) <= ?3 AND COALESCE(l.valid_to, ?3) >= ?3
+         ORDER BY l.valid_from DESC, l.created_at DESC LIMIT 1`
+      )
+      .get(service, institution, date) as { id: string } | undefined;
+    const found = products.priceLists.resolve({
+      productId: service as ProductId,
+      priceListId: (list?.id ?? null) as never,
+      date,
+      quantity: ONE as never,
+    });
+    const price = rescale(found.price ?? 0, 4, 2);
+    // The service's own rule before the institution's general one.
+    const rule = data.db
+      .prepare(
+        `SELECT kind, value FROM practice_coverage_rule
+         WHERE institution_account_id = ? AND (service_id = ? OR service_id IS NULL)
+           AND deleted_at IS NULL ORDER BY service_id IS NULL LIMIT 1`
+      )
+      .get(institution, service) as RuleRow | undefined;
+    const share =
+      rule === undefined || rule.kind === "excluded"
+        ? 0
+        : rule.kind === "fixed"
+          ? Math.min(rule.value as number, price)
+          : percentOf(price as never, rule.value as never);
+    return {
+      price,
+      vatRate: card.vatRate,
+      source: found.source === "price_list" ? "price_list" : "card",
+      institutionShare: share,
+      // The kuruş left over is the client's (engine document section 3.4/4).
+      clientShare: price - share,
+      isExcluded: rule?.kind === "excluded",
+    };
+  },
+});
+
+/** `services`: what is done here, what it costs and what an institution pays of it. */
+const servicesModule = (world: PracticeWorld): OperationTable => {
+  const { bridge, data, operations, services } = world;
+  const { attachments } = services;
+  const prices = createPrices(world);
+  const checklists = createStore(data, PRACTICE_TABLE.service);
+  return {
+    ...bridge(SERVICE, serviceRecord(world)),
+    ...bridge(PACKAGE, packageRecord(world)),
+    ...bridge(PRICE_LIST, priceListRecord(world)),
+    ...bridge(COVERAGE_RULE, ruleRecord(world)),
+    ...operationTable(operations, "services", {
+      "services.price.resolve": operation({
+        input: z.object({
+          service: id,
+          institution: id.nullable().optional(),
+          date: day,
+        }),
+        run: prices.resolve,
+      }),
+      /** A service's papers, and which of them the file has and still counts. */
+      "services.checklist": operation({
+        input: z.object({ service: id, client: id }),
+        run: ({ service, client }) => {
+          const row = checklists.get(service);
+          if (row === undefined)
+            throw practiceError("NOT_FOUND", "Hizmet bulunamadı.");
+          const today = world.clock.today();
+          const documents = attachments.listDocuments({
+            entity: { type: "practice.client", id: needFile(world, client).id },
+          });
+          return {
+            items: titlesOf(row).map((title) => {
+              const own = documents.filter(
+                ({ category }) => uniqueKey(category) === uniqueKey(title)
+              );
+              return {
+                title,
+                isThere: own.length > 0,
+                isExpired:
+                  own.length > 0 &&
+                  own.every(
+                    ({ expiresOn }) => expiresOn !== null && expiresOn < today
+                  ),
+              };
+            }),
+          };
+        },
+      }),
+    }),
+  };
+};
+
+export type { PracticePrices, ResolvedPrice };
+export { createPrices, servicesModule };
