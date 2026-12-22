@@ -496,7 +496,7 @@ describe("the day's end", () => {
     expect(read.tills[0]).toMatchObject({
       summary: { expected: tl(500) },
       comparisons: [{ label: "Kart", expected: tl(100) }],
-      lines: [{ label: "Bugünden ödenmeyen", amount: tl(100) }],
+      lines: [{ label: "Ödenmeyen", amount: tl(100) }],
     });
     const [closed] = till.closeDay(tl(480));
     expect(closed?.difference).toBe(-tl(20));
@@ -518,6 +518,37 @@ describe("the day's end", () => {
         record: closed?.id,
       }).html
     ).toContain("480,00");
+  });
+
+  it("closes a day that only gave back, and counts a till left open overnight whole", () => {
+    const till = openTill();
+    till.owe(700);
+    const read = () =>
+      till.call<{ tills: Values[] }>("treasury.session.read", {}).tills[0];
+    const card = till.collect(300, { method: "card" });
+    till.closeDay();
+    till.later(1);
+    till.call("billing.collect.reverse", {
+      payment: card.id,
+      reason: "Yanlış kart",
+    });
+    expect(read()).toMatchObject({ comparisons: [], lines: [] });
+    till.closeDay();
+    // Nobody closes the third day; the fourth is counted with it.
+    till.later(1);
+    till.collect(100, { method: "card" });
+    till.owe(50);
+    till.later(1);
+    till.collect(200, { method: "card" });
+    till.owe(40);
+    expect(read()).toMatchObject({
+      comparisons: [{ label: "Kart", expected: tl(300) }],
+      lines: [{ label: "Ödenmeyen" }],
+    });
+    till.closeDay();
+    till.clock.now += 1000;
+    // What is counted is not asked for again.
+    expect(read()).toMatchObject({ comparisons: [], lines: [] });
   });
 
   it("gives a closed day's payment back with a receipt of today", () => {

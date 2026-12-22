@@ -368,10 +368,21 @@ describe("free hours", () => {
     const free = ask({ staff: null, client: clinic.ayse.id, kinds: ["room"] });
     expect(free[0]).toMatchObject({ preferred: true });
     expect(free[0]?.holds.map(({ staff }) => staff)).toContain(second.id);
-    // Today, from the next five minutes on; a day that is over has none.
+    // Today, from the next line of the calendar on; a day that is over has none.
     expect(ask({ from: DAY, to: DAY })[0]?.startsAt).toBe(at("12:00", DAY));
     clinic.clock.now += 60_000;
+    expect(ask({ from: DAY, to: DAY })[0]?.startsAt).toBe(at("12:15", DAY));
+    clinic.call("core.settings.save", {
+      key: "calendar.slotMinutes",
+      value: 5,
+    });
     expect(ask({ from: DAY, to: DAY })[0]?.startsAt).toBe(at("12:05", DAY));
+    expect(
+      clinic.call<{ slotMinutes: number }>("calendar.board", {
+        from: DAY,
+        to: DAY,
+      }).slotMinutes
+    ).toBe(5);
     expect(ask({ from: "2026-12-20", to: "2026-12-21" })).toEqual([]);
   });
 

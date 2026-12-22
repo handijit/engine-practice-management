@@ -1,0 +1,324 @@
+import { useLoad } from "@handijitcom/app-kit/program-react";
+import { useNavigation, WriteButton } from "@handijitcom/app-kit/react";
+import {
+  APPOINTMENT_KINDS,
+  RESOURCE_KINDS,
+} from "@handijitcom/engine-practice-management";
+import {
+  Alert,
+  DataTable,
+  StatusBadge,
+  UISize,
+  UIVariant,
+} from "@handijitcom/ui";
+import type { StatusTone } from "@handijitcom/ui";
+import type { ReactElement } from "react";
+import { useState } from "react";
+
+import { BookingDialog } from "./dialogs/booking";
+import type { BookingAsk } from "./dialogs/booking";
+import { Message, visitAsks } from "./dialogs/message";
+import type { MessageTo, Recipient } from "./dialogs/message";
+import { VisitCancelDialog } from "./dialogs/visit-cancel";
+import { DetailDrawer, Facts } from "./drawer";
+import type { DrawerAct } from "./drawer";
+import { act, labelOf, useEngine, useOpen } from "./kit";
+import type { Route } from "./routes";
+import { isWaiting, spanText, visitBadge } from "./visit";
+import type { Visit } from "./visit";
+
+/** How somebody of a group stands on the day. */
+const MARKS: Readonly<
+  Record<string, { readonly label: string; readonly tone: StatusTone }>
+> = {
+  present: { label: "Geldi", tone: "info" },
+  absent: { label: "Gelmedi", tone: "danger" },
+  excused: { label: "Mazeretli", tone: "neutral" },
+};
+
+/** Opens the encounter of an appointment, or the one already open. */
+const useOpenEncounter = (): ((
+  what: Readonly<Record<string, unknown>>
+) => Promise<void>) => {
+  const { call, profile } = useEngine();
+  const navigation = useNavigation<Route>();
+  return async (what) => {
+    const { ids } = await call<{ ids: readonly string[] }>("encounters.open", {
+      kind: profile.lists.encounterKinds[0],
+      ...what,
+    });
+    const [id] = ids;
+    if (id !== undefined) navigation.navigate({ view: "encounter", id });
+  };
+};
+
+type Shown =
+  | { readonly kind: "book"; readonly ask: BookingAsk }
+  | { readonly kind: "cancel" }
+  | { readonly kind: "message"; readonly to: MessageTo };
+
+/** An appointment beside the calendar: its next step without leaving the day. */
+const VisitDrawer = ({
+  id,
+  onClose,
+  onChanged,
+}: {
+  readonly id: string;
+  readonly onClose: () => void;
+  readonly onChanged: () => void;
+}): ReactElement => {
+  const { call, print, profile, term } = useEngine();
+  const open = useOpen();
+  const openEncounter = useOpenEncounter();
+  const [shown, setShown] = useState<Shown | null>(null);
+  const load = useLoad(
+    () => call<Visit>("calendar.open", { appointment: id }),
+    [id]
+  );
+  const visit = load.data;
+  const changed = (): void => {
+    load.reload();
+    onChanged();
+  };
+  const run = (channel: string, more: object = {}): void =>
+    void act(async () => {
+      await call(channel, { appointment: id, ...more });
+      changed();
+    });
+  const encounter = (): void =>
+    void act(() => openEncounter({ appointment: id }));
+  const close = (): void => setShown(null);
+  const placeName = (kind: string): string => {
+    const known = RESOURCE_KINDS.find(({ value }) => value === kind);
+    return known === undefined ? term("staff") : profile.text(known.label);
+  };
+  const write = async ({ client, startsAt, holds }: Visit): Promise<void> => {
+    if (client === null) return;
+    const recipient = await call<Recipient>("messaging.recipient", { client });
+    setShown({
+      kind: "message",
+      to: {
+        ...recipient,
+        asks: visitAsks({
+          startsAt,
+          staffName: holds.find((held) => held.staff !== null)?.name ?? null,
+        }),
+        remind: { appointment: id, client },
+      },
+    });
+  };
+  const again = ({
+    client,
+    group,
+    who,
+    service,
+    serviceName,
+    planItem,
+    holds,
+  }: Visit): BookingAsk => ({
+    ...(group === null
+      ? { client: { id: client ?? "", name: who } }
+      : { group: { id: group, name: who } }),
+    service: { id: service, name: serviceName },
+    staff: holds.find((held) => held.staff !== null)?.staff ?? null,
+    ...(planItem === null ? {} : { planItem }),
+  });
+  const primaryOf = (now: Visit): DrawerAct =>
+    now.status === "cancelled" || now.status === "no_show"
+      ? {
+          label: "Yeniden randevu ver",
+          onClick: () => setShown({ kind: "book", ask: again(now) }),
+        }
+      : now.group === null && isWaiting(now.status)
+        ? { label: "Geldi", onClick: () => run("calendar.arrive") }
+        : { label: `${term("encounter")} aç`, onClick: encounter };
+  const actsOf = (now: Visit): readonly DrawerAct[] => [
+    ...(now.status === "planned"
+      ? [{ label: "Onayla", onClick: () => run("calendar.confirm") }]
+      : []),
+    ...(isWaiting(now.status)
+      ? [
+          {
+            label: "Taşı ya da değiştir",
+            onClick: () => setShown({ kind: "book", ask: { visit: now } }),
+          },
+        ]
+      : []),
+    ...(now.client === null
+      ? []
+      : [
+          {
+            label: "Mesaj yaz",
+            isWrite: false,
+            onClick: () => void act(() => write(now)),
+          },
+        ]),
+    {
+      label: "Kartı yazdır",
+      isWrite: false,
+      onClick: () => void print({ output: "appointment-card", record: id }),
+    },
+    ...(now.group === null && isWaiting(now.status)
+      ? [{ label: "Gelmedi", onClick: () => run("calendar.noShow") }]
+      : []),
+    ...(now.group === null &&
+    (now.status === "arrived" || now.status === "no_show")
+      ? [
+          {
+            label:
+              now.status === "arrived"
+                ? "“Geldi” işaretini kaldır"
+                : "“Gelmedi” işaretini kaldır",
+            onClick: () => run("calendar.reopen"),
+          },
+        ]
+      : []),
+    ...(now.status === "arrived"
+      ? [{ label: "Bitti", onClick: () => run("calendar.finish") }]
+      : []),
+    ...(isWaiting(now.status)
+      ? [
+          {
+            label: "İptal et",
+            isDanger: true,
+            onClick: () => setShown({ kind: "cancel" }),
+          },
+        ]
+      : []),
+  ];
+  const badge = visit === null ? null : visitBadge(visit.status);
+  return (
+    <>
+      <DetailDrawer<Visit>
+        title={visit?.who ?? term("appointment")}
+        load={load}
+        onClose={onClose}
+        {...(visit === null ? {} : { primary: primaryOf(visit) })}
+        acts={visit === null ? [] : actsOf(visit)}
+        testId="visit-drawer"
+      >
+        {(now) => (
+          <>
+            {badge !== null && (
+              <span>
+                <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>
+              </span>
+            )}
+            {now.overrideReason !== "" && (
+              <Alert tone="warning">
+                {`Çakışmaya rağmen verildi: ${now.overrideReason}`}
+              </Alert>
+            )}
+            <Facts
+              facts={[
+                {
+                  label: now.group === null ? term("client") : term("group"),
+                  value: now.who,
+                  onOpen: open("client", now.client),
+                },
+                { label: "Zaman", value: spanText(now.startsAt, now.endsAt) },
+                { label: term("service"), value: now.serviceName },
+                ...now.holds.map(({ kind, name }) => ({
+                  label: placeName(kind),
+                  value: name,
+                })),
+                now.kind === "normal"
+                  ? null
+                  : {
+                      label: "Yer",
+                      value: [labelOf(APPOINTMENT_KINDS, now.kind), now.address]
+                        .filter(Boolean)
+                        .join(" · "),
+                    },
+                now.cancelReason === ""
+                  ? null
+                  : {
+                      label:
+                        now.cancelClass === "late"
+                          ? "Geç iptal"
+                          : "İptal nedeni",
+                      value: now.cancelReason,
+                      isWide: true,
+                    },
+                now.note === ""
+                  ? null
+                  : { label: "Not", value: now.note, isWide: true },
+              ]}
+            />
+            {now.group !== null && (
+              <DataTable<Visit["members"][number]>
+                label="Katılanlar"
+                rows={[...now.members]}
+                getRowKey={(row) => row.client}
+                columns={[
+                  {
+                    key: "name",
+                    label: "Ad",
+                    isAlwaysVisible: true,
+                    render: (row) => row.name,
+                  },
+                  {
+                    key: "mark",
+                    label: "Durum",
+                    render: (row) => {
+                      const mark = MARKS[row.mark];
+                      return mark === undefined ? (
+                        "–"
+                      ) : (
+                        <StatusBadge tone={mark.tone}>{mark.label}</StatusBadge>
+                      );
+                    },
+                  },
+                  {
+                    key: "actions",
+                    srLabel: "İşlemler",
+                    isAlwaysVisible: true,
+                    render: (row) =>
+                      now.status === "cancelled" ? null : (
+                        <WriteButton
+                          type="button"
+                          variant={UIVariant.GHOST}
+                          size={UISize.XSMALL}
+                          onClick={() =>
+                            run(
+                              row.mark === "present"
+                                ? "calendar.noShow"
+                                : "calendar.arrive",
+                              { client: row.client }
+                            )
+                          }
+                        >
+                          {row.mark === "present" ? "Gelmedi" : "Geldi"}
+                        </WriteButton>
+                      ),
+                  },
+                ]}
+              />
+            )}
+          </>
+        )}
+      </DetailDrawer>
+      {shown?.kind === "book" && (
+        <BookingDialog
+          ask={shown.ask}
+          onClose={close}
+          onBooked={() => {
+            close();
+            changed();
+          }}
+        />
+      )}
+      {shown?.kind === "cancel" && visit !== null && (
+        <VisitCancelDialog
+          visit={visit}
+          onClose={close}
+          onDone={changed}
+          onBook={(ask) => setShown({ kind: "book", ask })}
+        />
+      )}
+      {shown?.kind === "message" && <Message to={shown.to} onClose={close} />}
+    </>
+  );
+};
+
+export { useOpenEncounter, VisitDrawer };

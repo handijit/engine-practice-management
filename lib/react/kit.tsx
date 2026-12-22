@@ -5,10 +5,20 @@ import {
   useLoad,
 } from "@handijitcom/app-kit/program-react";
 import type { Engine, FieldProblem } from "@handijitcom/app-kit/program-react";
-import { useOpen as useOpenRoute } from "@handijitcom/app-kit/react";
+import {
+  useOpen as useOpenRoute,
+  WriteButton,
+} from "@handijitcom/app-kit/react";
 import { CLIENT_STATUSES } from "@handijitcom/engine-practice-management";
 import type { PracticeProgramDefinition } from "@handijitcom/engine-practice-management";
-import { Combobox, Field, MoneyInput, toast } from "@handijitcom/ui";
+import {
+  Combobox,
+  Field,
+  MoneyInput,
+  toast,
+  UISize,
+  UIVariant,
+} from "@handijitcom/ui";
 import type { StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
@@ -208,6 +218,30 @@ const MoneyField = ({
   </Field>
 );
 
+/** An act of a table's row; the row's own press opens the row. */
+const RowButton = ({
+  label,
+  onClick,
+  isWrite = true,
+}: {
+  readonly label: string;
+  readonly onClick: () => void;
+  readonly isWrite?: boolean;
+}): ReactElement => (
+  <WriteButton
+    type="button"
+    isWrite={isWrite}
+    variant={UIVariant.SECONDARY}
+    size={UISize.XSMALL}
+    onClick={(event) => {
+      event.stopPropagation();
+      onClick();
+    }}
+  >
+    {label}
+  </WriteButton>
+);
+
 /** "12 kayıt", or how many of them are drawn when the list is longer. */
 const countText = (page: Page<unknown> | null, noun: string): string =>
   page === null
@@ -229,6 +263,7 @@ export {
   LIST_LIMIT,
   MoneyField,
   RecordChoice,
+  RowButton,
   sayError,
   statusBadge,
   unfilled,

@@ -41,6 +41,14 @@ type Measured = {
   readonly is_computed: boolean;
 };
 
+type MeasuredItem = {
+  readonly id?: string;
+  readonly version?: number;
+  readonly type: string;
+  readonly qualifier: string;
+  readonly value: number;
+};
+
 const QTY = 10_000;
 const DIGITS = 4;
 /** The measures drawn at once; the others are added by name (TASARIM section 4). */
@@ -79,19 +87,25 @@ const rangeText = ({ ref_low, ref_high, unit }: MeasureType): string | null =>
 const MeasurementDialog = ({
   client,
   row = null,
+  onKeep,
+  day,
   onClose,
   onSaved,
   onRemove,
 }: {
   readonly client: Named;
   readonly row?: Measured | null;
+  /** Writes them elsewhere than on the file alone: on the encounter they were taken at. */
+  readonly onKeep?: (items: readonly MeasuredItem[]) => Promise<unknown>;
+  /** The encounter's own day. */
+  readonly day?: string;
   /** Deletes the one being corrected. */
   readonly onRemove?: () => void;
   readonly onClose: () => void;
   readonly onSaved: () => void;
 }): ReactElement => {
   const { call, lower } = useEngine();
-  const [on, setOn] = useState(row?.measured_on ?? todayIso());
+  const [on, setOn] = useState(row?.measured_on ?? day ?? todayIso());
   const [values, setValues] = useState<Readonly<Record<string, number | null>>>(
     row === null ? {} : { [row.type]: row.value }
   );
@@ -137,7 +151,10 @@ const MeasurementDialog = ({
       error={save.error}
       onSubmit={async () => {
         const isDone = await save.run(
-          () => call("forms.measure.save", { client: client.id, on, items }),
+          () =>
+            onKeep === undefined
+              ? call("forms.measure.save", { client: client.id, on, items })
+              : onKeep(items),
           items.length > 0
             ? []
             : [
@@ -158,6 +175,7 @@ const MeasurementDialog = ({
             {(props) => (
               <DateField
                 {...props}
+                readOnly={day !== undefined}
                 max={todayIso()}
                 value={on}
                 onChange={(event) => setOn(event.target.value)}
@@ -249,5 +267,5 @@ const MeasurementDialog = ({
   );
 };
 
-export type { Measured, MeasureType };
+export type { Measured, MeasuredItem, MeasureType };
 export { MeasurementDialog, measureText };

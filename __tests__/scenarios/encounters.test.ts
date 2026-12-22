@@ -318,7 +318,36 @@ describe("closing an encounter", () => {
         nextControlOn: "2027-01-05",
       },
     ]);
-    expect(clinic.encounter(id)).toMatchObject({ status: "closed" });
+    expect(clinic.encounter(id)).toMatchObject({
+      status: "closed",
+      visit: { service: clinic.exam.id, serviceName: "Muayene" },
+      others: [],
+      services: [{ serviceName: "Muayene" }, { serviceName: "Dolgu" }],
+    });
+    // The examination is from the package; the plan's item waits for its money.
+    const debt = () =>
+      clinic.call<{
+        account: string;
+        open: number;
+        charges: { charge: string; amount: number }[];
+      } | null>("billing.encounter.debt", { encounter: id });
+    const owed = debt();
+    expect(owed).toMatchObject({
+      open: 100_000,
+      charges: [{ amount: 100_000 }],
+    });
+    const { id: paid } = clinic.call<{ id: string }>("billing.collect", {
+      account: owed?.account,
+      amount: owed?.open,
+      method: "cash",
+      charges: owed?.charges,
+    });
+    expect(debt()).toBeNull();
+    clinic.call("billing.collect.reverse", {
+      payment: paid,
+      reason: "Yanlış hesap",
+    });
+    expect(debt()?.open).toBe(100_000);
     // Reopened, everything it did is taken back.
     clinic.call("encounters.reopen", { encounter: id, reason: "Eksik yazdım" });
     expect(remaining()).toBe(2);
@@ -496,6 +525,9 @@ describe("a group's encounter", () => {
     const ids = clinic.start({ appointment, client: null, staff: null });
     expect(ids).toHaveLength(2);
     const [first = "", second = ""] = ids;
+    expect(clinic.encounter(first)["others"]).toEqual([
+      expect.objectContaining({ id: second, status: "open" }),
+    ]);
     clinic.call("encounters.shared.save", {
       encounter: first,
       findings: "Ortak konu: öfke",

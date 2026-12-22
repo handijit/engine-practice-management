@@ -406,6 +406,53 @@ const billingModule = (
           };
         },
       }),
+      /** What the client's own side still owes of an encounter's work: whom to ask, for what. */
+      "billing.encounter.debt": operation({
+        input: z.object({ encounter: id }),
+        run: ({ encounter: encounterId }) => {
+          const { reception_id: atDesk, services_json: done } = data.db
+            .prepare(
+              "SELECT reception_id, services_json FROM practice_encounter WHERE id = ?"
+            )
+            .get(encounterId) as {
+            reception_id: string | null;
+            services_json: string;
+          };
+          const items = (
+            JSON.parse(done) as readonly { planItem: string | null }[]
+          ).flatMap((each) => each.planItem ?? []);
+          const used = data.db
+            .prepare("SELECT id FROM practice_usage WHERE encounter_id = ?")
+            .all(encounterId) as { id: string }[];
+          const owed = [
+            { type: encounter, id: encounterId },
+            ...items.map((id) => ({ type: planItem, id })),
+            ...used.map(({ id }) => ({ type: USAGE, id })),
+            ...(atDesk === null ? [] : [{ type: RECEPTION, id: atDesk }]),
+          ]
+            .flatMap(charges.ofSource)
+            // What is paid in instalments is asked for on their days.
+            .filter((row) => row.plan_id === null)
+            .flatMap((row) =>
+              debtOf(row)
+                .filter(({ isInstitution, open }) => !isInstitution && open > 0)
+                .map(({ account, open }) => ({
+                  account,
+                  charge: row.id,
+                  amount: open,
+                }))
+            );
+          const [first] = owed;
+          if (first === undefined) return null;
+          // One collection is from one account.
+          const its = owed.filter(({ account }) => account === first.account);
+          return {
+            account: first.account,
+            open: its.reduce((sum, { amount }) => sum + amount, 0),
+            charges: its.map(({ charge, amount }) => ({ charge, amount })),
+          };
+        },
+      }),
       /** A thing sold, or work charged, that no other screen writes. */
       "billing.charge.add": operation({
         input: z.object({

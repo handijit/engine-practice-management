@@ -18,11 +18,13 @@ import { createDocuments, DocumentsContext } from "./documents";
 import { helpOf } from "./help";
 import { menuOf, SETTINGS_ITEM, subjectOf } from "./menu";
 import { BillingPage } from "./pages/BillingPage";
+import { CalendarPage } from "./pages/CalendarPage";
 import { ClientPage } from "./pages/ClientPage";
 import { ClientsPage } from "./pages/ClientsPage";
 import { DayEndPage, DayEndsPage } from "./pages/DayEndPage";
 import { DisposalPage } from "./pages/DisposalPage";
 import { EmployeePage } from "./pages/EmployeePage";
+import { EncounterPage } from "./pages/EncounterPage";
 import { FormsPage } from "./pages/FormsPage";
 import { InstitutionsPage } from "./pages/InstitutionsPage";
 import { InvoicePage } from "./pages/InvoicePage";
@@ -85,6 +87,16 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
     switch (route.view) {
       case "today":
         return <TodayPage key={imports} />;
+      case "calendar":
+        return (
+          <CalendarPage
+            key={imports}
+            {...(route.tab === undefined ? {} : { tab: route.tab })}
+            {...(route.date === undefined ? {} : { date: route.date })}
+          />
+        );
+      case "encounter":
+        return <EncounterPage key={route.id} id={route.id} />;
       case "clients":
         return (
           <ClientsPage

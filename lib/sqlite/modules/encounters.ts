@@ -72,6 +72,17 @@ const encountersModule = (
   const nameOfStaff = (staffId: string): string =>
     services.employee.staff.get(staffId as never)?.name ?? "";
 
+  const nameOfService = (serviceId: string): string =>
+    (
+      data.db
+        .prepare("SELECT name FROM product_product WHERE id = ?")
+        .get(serviceId) as { name: string }
+    ).name;
+  const visitOf = data.db.prepare(
+    `SELECT t.service_id AS service, p.name AS serviceName, t.plan_item_id AS planItem
+     FROM practice_appointment t JOIN product_product p ON p.id = t.service_id WHERE t.id = ?`
+  );
+
   const partsOf = (encounterId: string) => ({
     diagnoses: all(
       `SELECT id, code_system AS system, code, text, rank, chronic_group AS chronicGroup
@@ -257,7 +268,27 @@ const encountersModule = (
             privateNote: row.private_note,
             summary: row.shareable_summary,
             nextControlOn: row.next_control_on,
-            services: encounters.servicesOf(row),
+            services: encounters.servicesOf(row).map((done) => ({
+              ...done,
+              serviceName: nameOfService(done.service),
+            })),
+            /** What the appointment was given for: the closing step starts from it. */
+            visit:
+              row.appointment_id === null
+                ? null
+                : visitOf.get(row.appointment_id),
+            /** The others of the group's session. */
+            others:
+              row.appointment_id === null
+                ? []
+                : all(
+                    `SELECT t.id AS id, c.display_name AS name, t.status AS status
+                     FROM practice_encounter t JOIN practice_client c ON c.id = t.client_id
+                     WHERE t.appointment_id = ? AND t.id <> ? AND t.status <> 'cancelled'
+                       AND t.deleted_at IS NULL ORDER BY c.display_name_sort, t.id`,
+                    row.appointment_id,
+                    row.id
+                  ),
             status: row.status,
             statusLabel: (
               ENCOUNTER_STATUSES.find(({ value }) => value === row.status) as {

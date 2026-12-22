@@ -20,6 +20,7 @@ const whole = (max: number): z.ZodType => z.number().int().min(0).max(max);
 const fee = whole(10_000_000);
 const RULES: Readonly<Record<string, z.ZodType>> = {
   "consent.healthProfession": z.boolean(),
+  "calendar.slotMinutes": z.number().int().min(5).max(120),
   "calendar.cancelHours": whole(720),
   "calendar.lateCancelFee": fee,
   "calendar.noShowFee": fee,

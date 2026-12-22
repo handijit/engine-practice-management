@@ -96,8 +96,18 @@ const treasuryModule = (world: PracticeWorld): OperationTable => {
       throw practiceError("INVALID", "İleri bir gün seçilmez.", "date");
     return on;
   };
-  /** What the day's work left unpaid. */
-  const unpaidOn = (date: string): number =>
+  /** When a till was last counted; what it and the POS took after that is still to be compared. */
+  const countedAt = (till: string): string =>
+    (
+      data.db
+        .prepare(
+          `SELECT MAX(closed_at) AS at FROM treasury_session
+           WHERE account_id = ? AND status = 'closed' AND deleted_at IS NULL`
+        )
+        .get(till) as { at: string | null }
+    ).at ?? "";
+  /** What the work written since then left unpaid. */
+  const unpaidSince = (at: string): number =>
     (
       data.db
         .prepare(
@@ -105,36 +115,38 @@ const treasuryModule = (world: PracticeWorld): OperationTable => {
            JOIN party_movement m ON m.source_type = 'practice.charge' AND m.source_id = c.id
              AND m.side = 'debit' AND m.account_id = c.payer_account_id
            JOIN party_open_item o ON o.movement_id = m.id
-           WHERE c.charged_on = ? AND c.status = 'live' AND c.deleted_at IS NULL`
+           WHERE c.created_at > ? AND c.status = 'live' AND c.deleted_at IS NULL`
         )
-        .get(date) as { amount: number }
+        .get(at) as { amount: number }
+    ).amount;
+  /** What people paid by card since then, less what went back to a card. */
+  const cardSince = (at: string): number =>
+    (
+      data.db
+        .prepare(
+          `SELECT COALESCE(SUM(m.amount), 0) AS amount FROM treasury_movement m
+           JOIN treasury_account a ON a.id = m.account_id AND a.kind = 'pos'
+           WHERE m.created_at > ? AND m.party_account_id IS NOT NULL`
+        )
+        .get(at) as { amount: number }
     ).amount;
   const readDay = () => {
-    const today = clock.today();
     // Asking for the till opens its day.
     const till = treasury.accountFor({ method: "cash" });
     const { id: session } = treasury.currentSession(till.id) as CashSession;
-    const card = treasury
-      .movements({
-        from: today,
-        to: today,
-        accountKinds: ["pos"],
-        onlyStanding: true,
-        limit: 1000,
-      })
-      .rows.reduce((sum, { amount }) => sum + amount, 0);
-    const unpaid = unpaidOn(today);
+    // One left open overnight is counted with the days before.
+    const since = countedAt(till.id);
+    const card = cardSince(since);
+    const unpaid = unpaidSince(since);
     return {
-      day: today,
+      day: clock.today(),
       tills: [
         {
           accountId: till.id,
           summary: treasury.sessionSummary(session),
-          comparisons: card === 0 ? [] : [{ label: "Kart", expected: card }],
-          lines:
-            unpaid === 0
-              ? []
-              : [{ label: "Bugünden ödenmeyen", amount: unpaid }],
+          // A day of refunds alone has no total to compare.
+          comparisons: card <= 0 ? [] : [{ label: "Kart", expected: card }],
+          lines: unpaid === 0 ? [] : [{ label: "Ödenmeyen", amount: unpaid }],
         },
       ],
       blockers: [],

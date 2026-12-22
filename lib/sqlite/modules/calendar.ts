@@ -729,6 +729,7 @@ const calendarModule = (
                 : [{ ...line, resource }];
             }),
             away: columns.flatMap(({ id: column }) => awayOf(column, from, to)),
+            slotMinutes: settings.read("calendar.slotMinutes") as number,
             opensAt: hours.map(({ start }) => start).sort()[0] ?? null,
             closesAt:
               hours

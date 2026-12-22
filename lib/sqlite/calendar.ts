@@ -764,7 +764,7 @@ const createCalendar = ({
       from: first,
       to: last,
       limit,
-      gridMin: GRID_MINUTES,
+      gridMin: settings.read("calendar.slotMinutes") as number,
       ...(usualColumn === undefined ? {} : { preferred: [usualColumn] }),
       ...(client === null ? {} : { customerBusy: busyOf(client, appointment) }),
       ...(appointment === null

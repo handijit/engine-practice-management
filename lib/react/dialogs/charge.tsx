@@ -558,7 +558,7 @@ const ChargeDrawer = ({
           account={shown.debt.account}
           name={shown.debt.isInstitution ? "Kurum" : charge.clientName}
           suggested={shown.debt.open}
-          charge={id}
+          charges={[{ charge: id, amount: shown.debt.open }]}
           onClose={close}
           onCollected={done}
         />

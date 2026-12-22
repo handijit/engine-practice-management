@@ -53,6 +53,8 @@ const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
   // A practice whose people are not under a duty of secrecy (KVKK art. 6/3-e) needs the
   // person's consent to keep health data at all.
   "consent.healthProfession": true,
+  // How far apart the hours offered and drawn stand.
+  "calendar.slotMinutes": 15,
   // An appointment given up fewer hours before is a late one.
   "calendar.cancelHours": 24,
   // In kuruş; a late cancellation or an absence is charged only once the practice says how much.

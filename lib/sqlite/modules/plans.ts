@@ -175,7 +175,11 @@ const itemRecord = (
     search: "practice_fold(p.name || ' ' || t.phase)",
     name: "t.sort_order, t.created_at",
     sorts: { phase: "practice_fold(t.phase)" },
-    filters: { plan: "t.plan_id", status: "t.status" },
+    filters: {
+      plan: "t.plan_id",
+      client: "l.client_id",
+      status: "t.status",
+    },
     write: ({ value, previous }) => {
       const planId = (previous?.["plan"] ?? value("plan")) as string;
       const plan = needDraft(planId);

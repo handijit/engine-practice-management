@@ -1,0 +1,64 @@
+import { formatDay } from "@handijitcom/app-kit";
+import { MessageDialog } from "@handijitcom/app-kit/program-react";
+import type { MessageAsk } from "@handijitcom/app-kit/program-react";
+import { MESSAGE_TEXTS } from "@handijitcom/engine-practice-management";
+import type { ReactElement } from "react";
+
+import { act, useEngine } from "../kit";
+import { timeOf } from "../visit";
+
+/** Whom a message is written to and the ready texts that fit. */
+type MessageTo = {
+  readonly name: string;
+  readonly phone: string | null;
+  readonly asks: readonly MessageAsk[];
+  /** The visit that is marked reminded once WhatsApp opened or the text was copied. */
+  readonly remind?: { readonly appointment: string; readonly client: string };
+};
+/** Whom a file's messages go to (`messaging.recipient`): the person, or who may be told. */
+type Recipient = { readonly name: string; readonly phone: string | null };
+
+/** "Mesaj yaz": the program sends nothing; WhatsApp opens with the text. */
+const Message = ({
+  to: { name, phone, asks, remind },
+  onClose,
+}: {
+  readonly to: MessageTo;
+  readonly onClose: () => void;
+}): ReactElement => {
+  const { call } = useEngine();
+  const reminded = async (): Promise<void> => {
+    if (remind !== undefined)
+      await act(() => call("calendar.reminded", remind));
+  };
+  return (
+    <MessageDialog
+      texts={MESSAGE_TEXTS}
+      asks={asks}
+      recipient={{ name, phone }}
+      onClose={onClose}
+      onOpened={reminded}
+      onCopied={reminded}
+    />
+  );
+};
+
+/** The texts about an appointment, filled with its day, hour and staff; `first` stands first. */
+const visitAsks = (
+  visit: { readonly startsAt: string; readonly staffName?: string | null },
+  first: "appointment" | "appointmentReminder" = "appointment"
+): MessageAsk[] => {
+  const values = {
+    tarih: formatDay(visit.startsAt.slice(0, 10)),
+    saat: timeOf(visit.startsAt),
+    uzman: visit.staffName ?? "",
+  };
+  const kinds = ["appointment", "appointmentReminder"];
+  return (first === "appointment" ? kinds : kinds.toReversed()).map((kind) => ({
+    kind,
+    values,
+  }));
+};
+
+export type { MessageTo, Recipient };
+export { Message, visitAsks };

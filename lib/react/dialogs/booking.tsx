@@ -1,0 +1,557 @@
+import { todayIso } from "@handijitcom/app-kit";
+import { useLoad } from "@handijitcom/app-kit/program-react";
+import { WholeNumberInput, WriteFormDialog } from "@handijitcom/app-kit/react";
+import { addDays } from "@handijitcom/date";
+import {
+  APPOINTMENT_KINDS,
+  RESOURCE_KINDS,
+} from "@handijitcom/engine-practice-management";
+import {
+  ChipGroup,
+  DateField,
+  Field,
+  FormGrid,
+  FormGridItem,
+  Input,
+  Select,
+  Textarea,
+  toast,
+} from "@handijitcom/ui";
+import type { ReactElement } from "react";
+import { useState } from "react";
+
+import { LIST_LIMIT, RecordChoice, unfilled, useEngine, useSave } from "../kit";
+import type { Named, Page, Row } from "../kit";
+import { minutesBetween, timeOf, whenText } from "../visit";
+import type { Visit } from "../visit";
+
+/** What Randevu ver opens with; every part may be changed. */
+type BookingAsk = {
+  readonly client?: Named | null;
+  readonly group?: Named | null;
+  readonly service?: Named | null;
+  readonly staff?: string | null;
+  /** A room or another place it was asked in. */
+  readonly place?: string | null;
+  /** The day, or the moment when it is known. */
+  readonly startsAt?: string;
+  /** What it answers: a row of Takip, a waiting request, a plan's item. */
+  readonly followup?: string;
+  readonly waitlist?: string;
+  readonly planItem?: string;
+  /** The appointment that is changed; without it a new one is given. */
+  readonly visit?: Visit;
+};
+
+type Slot = {
+  readonly startsAt: string;
+  readonly holds: readonly {
+    readonly name: string;
+    readonly staff: string | null;
+  }[];
+};
+
+const ANYONE = "";
+const SLOTS = 12;
+/** A full day offers the first times of the weeks after it. */
+const NEXT_SLOTS = 6;
+const LOOK_AHEAD_DAYS = 30;
+
+type Choice = { readonly id: string; readonly name: string };
+
+/** Who works here, and the places an appointment may take. */
+const useHolders = (): {
+  readonly staff: readonly Choice[];
+  readonly places: readonly Choice[];
+} => {
+  const { call, profile } = useEngine();
+  const load = useLoad(async () => {
+    const [staff, places] = await Promise.all([
+      call<Page<Row & Named>>("staff.employee:list", {
+        filters: { active: [true] },
+        limit: LIST_LIMIT,
+      }),
+      call<Page<Row & Named>>("calendar.resource:list", { limit: LIST_LIMIT }),
+    ]);
+    return {
+      staff: staff.rows,
+      places: places.rows
+        .filter((row) => row["in_service"] !== false)
+        .map((row) => {
+          const kind = RESOURCE_KINDS.find(
+            ({ value }) => value === row["resource_kind"]
+          );
+          return {
+            id: row.id,
+            name: `${row.name}${kind === undefined ? "" : ` (${profile.text(kind.label)})`}`,
+          };
+        }),
+    };
+  }, []);
+  return load.data ?? { staff: [], places: [] };
+};
+
+/** One of a few, or "Fark etmez". */
+const ChoiceField = ({
+  label,
+  options,
+  value,
+  onChange,
+  none = "Fark etmez",
+  error,
+}: {
+  readonly label: string;
+  readonly options: readonly Choice[];
+  readonly value: string;
+  readonly onChange: (id: string) => void;
+  readonly none?: string;
+  readonly error?: string | undefined;
+}): ReactElement => (
+  <Field label={label} error={error}>
+    {({ id }) => (
+      <Select<string>
+        id={id}
+        label={label}
+        options={[
+          { value: ANYONE, label: none },
+          ...options.map(({ id: value_, name }) => ({
+            value: value_,
+            label: name,
+          })),
+        ]}
+        value={value}
+        onChange={onChange}
+      />
+    )}
+  </Field>
+);
+
+const TimeField = ({
+  label,
+  value,
+  onChange,
+  error,
+}: {
+  readonly label: string;
+  readonly value: string;
+  readonly onChange: (time: string) => void;
+  readonly error?: string | undefined;
+}): ReactElement => (
+  <Field label={label} isRequired error={error}>
+    {(props) => (
+      <Input
+        {...props}
+        type="time"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    )}
+  </Field>
+);
+
+/** The place a visit already takes beside its staff. */
+const placeOf = (visit: Visit | undefined): string | null =>
+  visit?.holds.find(({ kind }) => kind !== "person")?.id ?? null;
+const staffOf = (visit: Visit | undefined): string | null =>
+  visit?.holds.find(({ staff }) => staff !== null)?.staff ?? null;
+
+/**
+ * Randevu ver: who, for what, with whom and which day; the hours that fit come as chips. What
+ * stands against an hour is said, and a reason written goes past it.
+ */
+const BookingDialog = ({
+  ask,
+  onClose,
+  onBooked,
+}: {
+  readonly ask: BookingAsk;
+  readonly onClose: () => void;
+  readonly onBooked: (id: string) => void;
+}): ReactElement => {
+  const { call, print, term } = useEngine();
+  const { visit } = ask;
+  const today = todayIso();
+  const isGroup = (visit?.group ?? ask.group?.id ?? null) !== null;
+  const [client, setClient] = useState<Named | null>(
+    visit === undefined
+      ? (ask.group ?? ask.client ?? null)
+      : { id: visit.group ?? visit.client ?? "", name: visit.who }
+  );
+  const [service, setService] = useState<Named | null>(
+    visit === undefined
+      ? (ask.service ?? null)
+      : { id: visit.service, name: visit.serviceName }
+  );
+  const holders = useHolders();
+  const [staff, setStaff] = useState(staffOf(visit) ?? ask.staff ?? ANYONE);
+  const [place, setPlace] = useState(placeOf(visit) ?? ask.place ?? ANYONE);
+  const [kind, setKind] = useState<Visit["kind"]>(visit?.kind ?? "normal");
+  const [address, setAddress] = useState(visit?.address ?? "");
+  const [note, setNote] = useState(visit?.note ?? "");
+  const first = visit?.startsAt ?? ask.startsAt;
+  const [day, setDay] = useState(first?.slice(0, 10) ?? today);
+  const [time, setTime] = useState(
+    first !== undefined && first.length > 10 ? timeOf(first) : ""
+  );
+  const [minutes, setMinutes] = useState(
+    visit === undefined || visit.kind === "overnight"
+      ? ""
+      : String(minutesBetween(visit.startsAt, visit.endsAt))
+  );
+  const [leaves, setLeaves] = useState({
+    day: visit?.kind === "overnight" ? visit.endsAt.slice(0, 10) : "",
+    time: visit?.kind === "overnight" ? timeOf(visit.endsAt) : "12:00",
+  });
+  const [override, setOverride] = useState("");
+  const save = useSave([
+    "client",
+    "service",
+    "staff",
+    "startsAt",
+    "endsAt",
+    "minutes",
+    "address",
+    "override",
+  ]);
+  const isStay = kind === "overnight";
+  const holds = {
+    staff: staff === ANYONE ? null : staff,
+    resources: [
+      ...(place === ANYONE ? [] : [place]),
+      // What else it takes is kept as it is.
+      ...(visit?.holds ?? [])
+        .filter((held) => held.staff === null && held.id !== placeOf(visit))
+        .map((held) => held.id),
+    ],
+  };
+  const length = minutes.trim() === "" ? null : Number(minutes);
+  const asked = {
+    service: service?.id ?? null,
+    client: isGroup ? null : (client?.id ?? null),
+    appointment: visit?.id ?? null,
+    minutes: length,
+    ...holds,
+  };
+  const isAskable =
+    asked.service !== null &&
+    !isStay &&
+    day >= today &&
+    (length === null || length >= 5);
+  const suggestion = useLoad(async () => {
+    if (!isAskable) return null;
+    const find = (from: string, to: string, limit: number) =>
+      call<{ slots: readonly Slot[] }>("calendar.slots.suggest", {
+        ...asked,
+        from,
+        to,
+        limit,
+      });
+    const { slots: onDay } = await find(day, day, SLOTS);
+    if (onDay.length > 0) return { slots: onDay, isLater: false };
+    const later = await find(
+      addDays(day, 1),
+      addDays(day, LOOK_AHEAD_DAYS),
+      NEXT_SLOTS
+    );
+    return { slots: later.slots, isLater: true };
+  }, [JSON.stringify(asked), day, isAskable]);
+  const slots = suggestion.data?.slots ?? [];
+  const isLater = suggestion.data?.isLater === true;
+  const startsAt = time === "" ? null : `${day}T${time}`;
+  const isConflict = save.code === "CONFLICT" || override !== "";
+  const who = isGroup ? term("group") : term("client");
+  const submit = async (): Promise<void> => {
+    let booked: string | null = null;
+    // Nobody was chosen: the hour's own person is taken.
+    const free =
+      holds.staff === null
+        ? slots
+            .find((slot) => slot.startsAt === startsAt)
+            ?.holds.find((held) => held.staff !== null)?.staff
+        : null;
+    const isDone = await save.run(async () => {
+      ({ id: booked } = await call<{ id: string }>("calendar.book", {
+        ...asked,
+        client: isGroup ? null : client?.id,
+        group: isGroup ? client?.id : null,
+        staff: holds.staff ?? free ?? null,
+        startsAt,
+        minutes: isStay ? null : length,
+        endsAt: isStay ? `${leaves.day}T${leaves.time}` : null,
+        kind,
+        address,
+        note,
+        planItem: visit?.planItem ?? ask.planItem ?? null,
+        waitlist: ask.waitlist ?? null,
+        followup: ask.followup ?? null,
+        override: override.trim() === "" ? null : override,
+      }));
+    }, [
+      ...unfilled(
+        "client",
+        client?.id ?? "",
+        "Kime randevu verileceğini seçin."
+      ),
+      ...unfilled("service", service?.id ?? "", "Hizmeti seçin."),
+      ...unfilled("startsAt", time, "Saati seçin."),
+      ...(isStay ? unfilled("endsAt", leaves.day, "Çıkış gününü yazın.") : []),
+    ]);
+    if (!isDone || booked === null) return;
+    const id: string = booked;
+    toast.success(
+      visit === undefined
+        ? `Randevu verildi: ${whenText(startsAt as string)}.`
+        : "Randevu değişti.",
+      {
+        action: {
+          label: "Kartı yazdır",
+          onClick: () => void print({ output: "appointment-card", record: id }),
+        },
+      }
+    );
+    onBooked(id);
+  };
+  return (
+    <WriteFormDialog
+      isOpen
+      onClose={onClose}
+      title={visit === undefined ? "Randevu ver" : "Randevuyu değiştir"}
+      submitLabel={isConflict ? "Yine de kaydet" : "Randevuyu kaydet"}
+      isSubmitting={save.isSaving}
+      isDirty={client !== null && service !== null && time !== ""}
+      error={save.code === "CONFLICT" ? null : save.error}
+      onSubmit={submit}
+      size="standard"
+      testId="booking-dialog"
+    >
+      <FormGrid>
+        <FormGridItem span={6}>
+          {visit === undefined && ask.group == null ? (
+            <RecordChoice
+              channel="party.dossier"
+              label={who}
+              value={client}
+              onChange={setClient}
+              error={save.fieldError("client")}
+              isRequired
+            />
+          ) : (
+            <Field label={who}>
+              {(props) => (
+                <Input {...props} value={client?.name ?? ""} readOnly />
+              )}
+            </Field>
+          )}
+        </FormGridItem>
+        <FormGridItem span={6}>
+          <RecordChoice
+            channel="services.service"
+            label={term("service")}
+            value={service}
+            onChange={setService}
+            error={save.fieldError("service")}
+            placeholder="Ad ya da kod"
+            isRequired
+          />
+        </FormGridItem>
+        <FormGridItem span={6}>
+          <ChoiceField
+            label={term("staff")}
+            options={holders.staff}
+            value={staff}
+            onChange={setStaff}
+            error={save.fieldError("staff")}
+          />
+        </FormGridItem>
+        {holders.places.length > 0 && (
+          <FormGridItem span={6}>
+            <ChoiceField
+              label={term("resource")}
+              options={holders.places}
+              value={place}
+              onChange={setPlace}
+              none="Ayrılmasın"
+            />
+          </FormGridItem>
+        )}
+        <FormGridItem span={12}>
+          <Field label="Yer">
+            {({ id }) => (
+              <ChipGroup<Visit["kind"]>
+                id={id}
+                label="Yer"
+                options={[...APPOINTMENT_KINDS]}
+                value={kind}
+                onChange={(next) => {
+                  if (next !== null) setKind(next);
+                }}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+        {kind === "home_visit" && (
+          <FormGridItem span={12}>
+            <Field label="Adres" isRequired error={save.fieldError("address")}>
+              {(props) => (
+                <Input
+                  {...props}
+                  value={address}
+                  onChange={(event) => setAddress(event.target.value)}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+        )}
+        <FormGridItem span={4}>
+          <Field label={isStay ? "Giriş günü" : "Gün"} isRequired>
+            {(props) => (
+              <DateField
+                {...props}
+                value={day}
+                onChange={(event) => setDay(event.target.value)}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+        <FormGridItem span={4}>
+          <TimeField
+            label={isStay ? "Giriş saati" : "Saat"}
+            value={time}
+            onChange={setTime}
+            error={save.fieldError("startsAt")}
+          />
+        </FormGridItem>
+        {isStay ? (
+          <>
+            <FormGridItem span={4}>
+              <Field
+                label="Çıkış günü"
+                isRequired
+                error={save.fieldError("endsAt")}
+              >
+                {(props) => (
+                  <DateField
+                    {...props}
+                    min={day}
+                    value={leaves.day}
+                    onChange={(event) =>
+                      setLeaves({ ...leaves, day: event.target.value })
+                    }
+                  />
+                )}
+              </Field>
+            </FormGridItem>
+            <FormGridItem span={4}>
+              <TimeField
+                label="Çıkış saati"
+                value={leaves.time}
+                onChange={(next) => setLeaves({ ...leaves, time: next })}
+              />
+            </FormGridItem>
+          </>
+        ) : (
+          <FormGridItem span={4}>
+            <Field label="Süre (dakika)" error={save.fieldError("minutes")}>
+              {(props) => (
+                <WholeNumberInput
+                  {...props}
+                  value={minutes}
+                  onChange={setMinutes}
+                  placeholder={`${term("service")} süresi`}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+        )}
+        {!isStay && (
+          <FormGridItem span={12}>
+            <Field
+              label="Uygun saatler"
+              hint={
+                suggestion.data === null
+                  ? "Önce hizmeti seçin; uygun saatler burada çıkar."
+                  : !isLater
+                    ? undefined
+                    : slots.length === 0
+                      ? "Önümüzdeki 30 günde boş saat yok; saati kendiniz yazabilirsiniz."
+                      : "Bu gün yer yok. En yakın uygun saatler:"
+              }
+            >
+              {({ id, "aria-describedby": describedBy }) => (
+                <ChipGroup<string>
+                  id={id}
+                  {...(describedBy === undefined
+                    ? {}
+                    : { "aria-describedby": describedBy })}
+                  label="Uygun saatler"
+                  options={slots.map((slot) => ({
+                    value: slot.startsAt,
+                    label: [
+                      isLater ? whenText(slot.startsAt) : timeOf(slot.startsAt),
+                      ...(holds.staff === null
+                        ? [
+                            slot.holds.find((held) => held.staff !== null)
+                              ?.name ?? "",
+                          ]
+                        : []),
+                    ]
+                      .join(" ")
+                      .trim(),
+                  }))}
+                  value={
+                    slots.some((slot) => slot.startsAt === startsAt)
+                      ? startsAt
+                      : null
+                  }
+                  onChange={(slot) => {
+                    if (slot === null) return;
+                    setDay(slot.slice(0, 10));
+                    setTime(timeOf(slot));
+                  }}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+        )}
+        <FormGridItem span={12}>
+          <Field label="Not">
+            {(props) => (
+              <Input
+                {...props}
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+        {isConflict && (
+          <FormGridItem span={12}>
+            <Field
+              label="Yine de verme nedeni"
+              isRequired
+              // What stands against it is said here, where the focus goes: it is below the hours.
+              error={
+                save.fieldError("override") ??
+                (save.code === "CONFLICT"
+                  ? (save.error ?? undefined)
+                  : undefined)
+              }
+            >
+              {(props) => (
+                <Textarea
+                  {...props}
+                  rows={2}
+                  value={override}
+                  onChange={(event) => setOverride(event.target.value)}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+        )}
+      </FormGrid>
+    </WriteFormDialog>
+  );
+};
+
+export type { BookingAsk, Choice };
+export { ANYONE, BookingDialog, ChoiceField, TimeField, useHolders };

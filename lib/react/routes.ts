@@ -8,6 +8,7 @@ type StaffTab = "working" | "left" | "all" | "branches";
 type ServicesTab = "services" | "packages" | "price-lists";
 type InstitutionsTab = "institutions" | "coverage";
 type FormsTab = "templates" | "measures" | "diagnoses" | "fields";
+type CalendarTab = "calendar" | "places" | "rules" | "waitlist";
 type BillingTab =
   | "unpaid"
   | "instalments"
@@ -21,6 +22,12 @@ type PrivacyTab = "due" | "disposals" | "texts" | "rules";
 /** Every screen of the program: one route per screen, a record's page carries its id. */
 type Route =
   | { readonly view: "today" }
+  | {
+      readonly view: "calendar";
+      readonly tab?: CalendarTab;
+      readonly date?: string;
+    }
+  | { readonly view: "encounter"; readonly id: string }
   | { readonly view: "clients"; readonly tab?: ClientsTab }
   | { readonly view: "client"; readonly id: string; readonly tab?: string }
   | { readonly view: "new-client" }
@@ -49,6 +56,7 @@ type Route =
 
 export type {
   BillingTab,
+  CalendarTab,
   ClientsTab,
   FormsTab,
   InstitutionsTab,

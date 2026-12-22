@@ -9,6 +9,7 @@ import { ENGINE_TERMS } from "./terms";
 /** The sidebar's items the engine has, Bugün first and Raporlar last. */
 const MENU_ITEMS = Object.freeze([
   "today",
+  "calendar",
   "clients",
   "billing",
   "services",
@@ -23,11 +24,17 @@ type MenuItemId = (typeof MENU_ITEMS)[number];
 
 /** The sector's ready words a form offers; what the practice types itself is offered as well. */
 type PracticeLists = {
+  /** The kinds of encounter; the first is the usual one. */
+  readonly encounterKinds: readonly string[];
   /** What is asked of a laboratory (a dental clinic's "Zirkonyum kron"). */
   readonly labWorkTypes: readonly string[];
   readonly labShades: readonly string[];
 };
-const NO_LISTS: PracticeLists = { labWorkTypes: [], labShades: [] };
+const NO_LISTS: PracticeLists = {
+  encounterKinds: ["Görüşme", "Kontrol", "Değerlendirme", "Ev ziyareti"],
+  labWorkTypes: [],
+  labShades: [],
+};
 
 /** What a program's sector file says (engine document section 8). */
 type PracticeProgramSpec = {

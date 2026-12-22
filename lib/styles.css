@@ -36,3 +36,22 @@
   display: grid;
   gap: var(--hd-space-6);
 }
+
+/* An appointment's box in the calendar: who, then what for. */
+.hd-practice-event {
+  display: grid;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.hd-practice-event > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A few choices under each other. */
+.hd-practice-column {
+  display: grid;
+  gap: var(--hd-space-2);
+}

@@ -1,0 +1,1068 @@
+import { formatDateTime, formatDay, todayIso } from "@handijitcom/app-kit";
+import { ReasonDialog, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  ContentCard,
+  RecordPage,
+  Reference,
+  TableCard,
+  useNavigation,
+  useUnsavedWork,
+  WriteButton,
+  WriteFormDialog,
+} from "@handijitcom/app-kit/react";
+import type { RecordAction } from "@handijitcom/app-kit/react";
+import type { ResponseRow } from "@handijitcom/domain-dynamic-form";
+import {
+  Alert,
+  Button,
+  DataTable,
+  DateField,
+  Field,
+  FormGrid,
+  FormGridItem,
+  Input,
+  Select,
+  StatusBadge,
+  Textarea,
+  Timeline,
+  toast,
+  UISize,
+  UIVariant,
+} from "@handijitcom/ui";
+import type { StatusTone } from "@handijitcom/ui";
+import type { ReactElement } from "react";
+import { useState } from "react";
+
+import { BookingDialog } from "../dialogs/booking";
+import { CollectFor } from "../dialogs/collect";
+import { EncounterCloseDialog } from "../dialogs/encounter-close";
+import { MeasurementDialog, measureText } from "../dialogs/measurement";
+import { StartFormDialog } from "../dialogs/start-form";
+import {
+  act,
+  RecordChoice,
+  unfilled,
+  useEngine,
+  useOpen,
+  useSave,
+} from "../kit";
+import type { Named, Row } from "../kit";
+import type { Route } from "../routes";
+import { useSlots } from "../slots";
+
+type Diagnosis = {
+  readonly system: "free" | "icd10";
+  readonly code: string;
+  readonly text: string;
+  readonly rank: "primary" | "secondary";
+  readonly chronicGroup: string;
+};
+type Medication = {
+  readonly name: string;
+  readonly dose: string;
+  readonly usage: string;
+  readonly duration: string;
+  readonly weight: number | null;
+};
+type Notes = {
+  readonly kind: string;
+  readonly complaint: string;
+  readonly findings: string;
+  readonly privateNote: string;
+  readonly summary: string;
+  readonly nextControlOn: string | null;
+  readonly diagnoses: readonly Diagnosis[];
+  readonly medications: readonly Medication[];
+};
+/** `encounters.get`. */
+type Encounter = Notes & {
+  readonly id: string;
+  readonly version: number;
+  readonly client: string;
+  readonly clientName: string;
+  readonly group: string | null;
+  readonly staff: string;
+  readonly staffName: string;
+  readonly startedAt: string;
+  readonly day: string;
+  readonly closedAt: string | null;
+  readonly isLocked: boolean;
+  readonly status: "cancelled" | "closed" | "open";
+  readonly statusLabel: string;
+  readonly services: readonly {
+    readonly service: string;
+    readonly serviceName: string;
+    readonly quantity: number;
+    readonly covered: number;
+  }[];
+  readonly visit: {
+    readonly service: string;
+    readonly serviceName: string;
+    readonly planItem: string | null;
+  } | null;
+  readonly others: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly status: string;
+  }[];
+  readonly responses: readonly ResponseRow[];
+  readonly measurements: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly unit: string;
+    readonly qualifier: string;
+    readonly value: number;
+    readonly is_outside: boolean;
+  }[];
+  readonly addenda: readonly {
+    readonly id: string;
+    readonly text: string;
+    readonly reason: string;
+    readonly at: string;
+    readonly staffName: string;
+  }[];
+};
+type Debt = {
+  readonly account: string;
+  readonly open: number;
+  readonly charges: readonly {
+    readonly charge: string;
+    readonly amount: number;
+  }[];
+};
+
+const TONES: Readonly<Record<Encounter["status"], StatusTone>> = {
+  open: "info",
+  closed: "success",
+  cancelled: "neutral",
+};
+const notesOf = ({
+  kind,
+  complaint,
+  findings,
+  privateNote,
+  summary,
+  nextControlOn,
+  diagnoses,
+  medications,
+}: Notes): Notes => ({
+  kind,
+  complaint,
+  findings,
+  privateNote,
+  summary,
+  nextControlOn,
+  diagnoses: diagnoses.map(({ system, code, text, rank, chronicGroup }) => ({
+    system,
+    code,
+    text,
+    rank,
+    chronicGroup,
+  })),
+  medications: medications.map(({ name, dose, usage, duration, weight }) => ({
+    name,
+    dose,
+    usage,
+    duration,
+    weight,
+  })),
+});
+
+const NEW_MEDICATION: Medication = {
+  name: "",
+  dose: "",
+  usage: "",
+  duration: "",
+  weight: null,
+};
+
+/** The ten or so words of a long text. */
+const Long = ({
+  label,
+  value,
+  onChange,
+  hint,
+  isDisabled,
+}: {
+  readonly label: string;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  readonly hint?: string;
+  readonly isDisabled: boolean;
+}): ReactElement => (
+  <Field label={label} hint={hint}>
+    {(props) => (
+      <Textarea
+        {...props}
+        rows={4}
+        readOnly={isDisabled}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    )}
+  </Field>
+);
+
+type EditorProps = {
+  readonly notes: Notes;
+  readonly set: (part: Partial<Notes>) => void;
+  readonly isDisabled: boolean;
+};
+
+/** Not: what was said and seen; the private note apart from what may be shared. */
+const NotesCard = ({ notes, set, isDisabled }: EditorProps): ReactElement => {
+  const { profile } = useEngine();
+  const kinds = [...new Set([...profile.lists.encounterKinds, notes.kind])];
+  return (
+    <FormGrid>
+      <FormGridItem span={6}>
+        <Field label="Tür">
+          {({ id }) => (
+            <Select<string>
+              id={id}
+              label="Tür"
+              isDisabled={isDisabled}
+              options={kinds.map((kind) => ({ value: kind, label: kind }))}
+              value={notes.kind}
+              onChange={(kind) => set({ kind })}
+            />
+          )}
+        </Field>
+      </FormGridItem>
+      <FormGridItem span={6}>
+        <Field label="Sonraki kontrol">
+          {(props) => (
+            <DateField
+              {...props}
+              min={todayIso()}
+              readOnly={isDisabled}
+              value={notes.nextControlOn ?? ""}
+              onChange={(event) =>
+                set({ nextControlOn: event.target.value || null })
+              }
+            />
+          )}
+        </Field>
+      </FormGridItem>
+      <FormGridItem span={12}>
+        <Long
+          label="Yakınma"
+          value={notes.complaint}
+          isDisabled={isDisabled}
+          onChange={(complaint) => set({ complaint })}
+        />
+      </FormGridItem>
+      <FormGridItem span={12}>
+        <Long
+          label="Bulgu"
+          value={notes.findings}
+          isDisabled={isDisabled}
+          onChange={(findings) => set({ findings })}
+        />
+      </FormGridItem>
+      <FormGridItem span={12}>
+        <Long
+          label="Özel not"
+          hint="Çıktıya ve aramaya girmez."
+          value={notes.privateNote}
+          isDisabled={isDisabled}
+          onChange={(privateNote) => set({ privateNote })}
+        />
+      </FormGridItem>
+      <FormGridItem span={12}>
+        <Long
+          label="Paylaşılacak özet"
+          hint="Bilgi notunda ve seans föyünde yazdırılır."
+          value={notes.summary}
+          isDisabled={isDisabled}
+          onChange={(summary) => set({ summary })}
+        />
+      </FormGridItem>
+    </FormGrid>
+  );
+};
+
+/** Tanı ve ilaç: from the practice's own list, or as it is typed. */
+const ClinicalCard = ({
+  notes: { diagnoses, medications },
+  set,
+  isDisabled,
+}: EditorProps): ReactElement => {
+  const { call, term } = useEngine();
+  const [typed, setTyped] = useState("");
+  const add = (diagnosis: Pick<Diagnosis, "code" | "system" | "text">): void =>
+    set({
+      diagnoses: [
+        ...diagnoses,
+        {
+          ...diagnosis,
+          rank: diagnoses.length === 0 ? "primary" : "secondary",
+          chronicGroup: "",
+        },
+      ],
+    });
+  const change = (index: number, part: Partial<Medication>): void =>
+    set({
+      medications: medications.map((each, at) =>
+        at === index ? { ...each, ...part } : each
+      ),
+    });
+  const removeButton = (onClick: () => void) => (
+    <Button
+      type="button"
+      variant={UIVariant.GHOST}
+      size={UISize.XSMALL}
+      onClick={onClick}
+    >
+      Çıkar
+    </Button>
+  );
+  return (
+    <FormGrid>
+      {!isDisabled && (
+        <>
+          <FormGridItem span={6}>
+            <RecordChoice
+              key={diagnoses.length}
+              channel="forms.code"
+              label={`${term("diagnosisCode")} ekle`}
+              placeholder="Kod ya da ad"
+              value={null}
+              onChange={(chosen) => {
+                if (chosen !== null)
+                  void act(async () => {
+                    const row = await call<Row>("forms.code:get", chosen.id);
+                    add({
+                      system: "icd10",
+                      code: String(row["code"] ?? ""),
+                      text: String(row["text"] ?? chosen.name),
+                    });
+                  });
+              }}
+            />
+          </FormGridItem>
+          <FormGridItem span={6}>
+            <Field label="Listede yoksa yazıp Enter'a basın">
+              {(props) => (
+                <Input
+                  {...props}
+                  value={typed}
+                  onChange={(event) => setTyped(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter" || typed.trim() === "") return;
+                    event.preventDefault();
+                    add({ system: "free", code: "", text: typed.trim() });
+                    setTyped("");
+                  }}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+        </>
+      )}
+      <FormGridItem span={12}>
+        <DataTable<Diagnosis & { readonly index: number }>
+          label={term("diagnosisCode.plural")}
+          rows={diagnoses.map((each, index) => ({ ...each, index }))}
+          getRowKey={({ index }) => String(index)}
+          emptyMessage="Yazılmış tanı yok."
+          columns={[
+            {
+              key: "text",
+              label: term("diagnosisCode"),
+              isAlwaysVisible: true,
+              render: ({ code, text }) =>
+                [code, text].filter(Boolean).join(" · "),
+            },
+            {
+              key: "rank",
+              label: "Öncelik",
+              render: ({ rank }) => (rank === "primary" ? "Ana" : "Ek"),
+            },
+            ...(isDisabled
+              ? []
+              : [
+                  {
+                    key: "actions",
+                    srLabel: "İşlemler",
+                    isAlwaysVisible: true,
+                    render: ({ index }: { readonly index: number }) =>
+                      removeButton(() =>
+                        set({
+                          diagnoses: diagnoses.filter((_, at) => at !== index),
+                        })
+                      ),
+                  },
+                ]),
+          ]}
+        />
+      </FormGridItem>
+      <FormGridItem span={12}>
+        <DataTable<Medication & { readonly index: number }>
+          label="İlaçlar"
+          rows={medications.map((each, index) => ({ ...each, index }))}
+          getRowKey={({ index }) => String(index)}
+          emptyMessage="Yazılmış ilaç yok."
+          columns={[
+            ...(
+              [
+                ["name", "İlaç"],
+                ["dose", "Doz"],
+                ["usage", "Kullanım"],
+                ["duration", "Süre"],
+              ] as const
+            ).map(([key, label]) => ({
+              key,
+              label,
+              isAlwaysVisible: true,
+              render: (row: Medication & { readonly index: number }) =>
+                isDisabled ? (
+                  row[key] || "–"
+                ) : (
+                  <Input
+                    aria-label={`${label}, ${String(row.index + 1)}. satır`}
+                    value={row[key]}
+                    onChange={(event) =>
+                      change(row.index, { [key]: event.target.value })
+                    }
+                  />
+                ),
+            })),
+            ...(isDisabled
+              ? []
+              : [
+                  {
+                    key: "actions",
+                    srLabel: "İşlemler",
+                    isAlwaysVisible: true,
+                    render: ({ index }: { readonly index: number }) =>
+                      removeButton(() =>
+                        set({
+                          medications: medications.filter(
+                            (_, at) => at !== index
+                          ),
+                        })
+                      ),
+                  },
+                ]),
+          ]}
+        />
+      </FormGridItem>
+      {!isDisabled && (
+        <FormGridItem span={12}>
+          <WriteButton
+            type="button"
+            variant={UIVariant.SECONDARY}
+            onClick={() =>
+              set({ medications: [...medications, NEW_MEDICATION] })
+            }
+          >
+            İlaç ekle
+          </WriteButton>
+        </FormGridItem>
+      )}
+    </FormGrid>
+  );
+};
+
+/** Ek not: to a closed encounter, with who writes it and why. */
+const AddendumDialog = ({
+  encounter,
+  staff: first,
+  onClose,
+  onDone,
+}: {
+  readonly encounter: string;
+  readonly staff: Named;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}): ReactElement => {
+  const { call, term } = useEngine();
+  const [staff, setStaff] = useState<Named | null>(first);
+  const [text, setText] = useState("");
+  const [reason, setReason] = useState("");
+  const save = useSave(["staff", "text", "reason"]);
+  return (
+    <WriteFormDialog
+      isOpen
+      onClose={onClose}
+      title="Ek not yaz"
+      submitLabel="Ek notu yaz"
+      isSubmitting={save.isSaving}
+      isDirty={text !== ""}
+      error={save.error}
+      onSubmit={async () => {
+        const isDone = await save.run(
+          () =>
+            call("encounters.addendum", {
+              encounter,
+              staff: staff?.id,
+              text,
+              reason,
+            }),
+          [
+            ...unfilled("staff", staff?.id ?? "", "Kimin yazdığını seçin."),
+            ...unfilled("text", text, "Notu yazın."),
+            ...unfilled("reason", reason, "Nedenini yazın."),
+          ]
+        );
+        if (!isDone) return;
+        toast.success("Ek not yazıldı.");
+        onDone();
+      }}
+      size="standard"
+      testId="addendum-dialog"
+    >
+      <FormGrid>
+        <FormGridItem span={12}>
+          <RecordChoice
+            channel="staff.employee"
+            label={term("staff")}
+            value={staff}
+            onChange={setStaff}
+            error={save.fieldError("staff")}
+            isRequired
+          />
+        </FormGridItem>
+        <FormGridItem span={12}>
+          <Field label="Not" isRequired error={save.fieldError("text")}>
+            {(props) => (
+              <Textarea
+                {...props}
+                rows={4}
+                value={text}
+                onChange={(event) => setText(event.target.value)}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+        <FormGridItem span={12}>
+          <Field
+            label="Neden sonradan yazılıyor"
+            isRequired
+            error={save.fieldError("reason")}
+          >
+            {(props) => (
+              <Input
+                {...props}
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+      </FormGrid>
+    </WriteFormDialog>
+  );
+};
+
+type Dialog =
+  | "addendum"
+  | "book"
+  | "cancel"
+  | "close"
+  | "collect"
+  | "fill"
+  | "measure"
+  | "reopen";
+
+/** Görüşme: written while the person is there, closed with what was done, then paid. */
+const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
+  const { call, print, term } = useEngine();
+  const navigation = useNavigation<Route>();
+  const open = useOpen();
+  const slots = useSlots();
+  const [tab, setTab] = useState("notes");
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [typed, setTyped] = useState<Notes | null>(null);
+  const save = useSave();
+  const load = useLoad(async () => {
+    const [encounter, debt] = await Promise.all([
+      call<Encounter>("encounters.get", { encounter: id }),
+      call<Debt | null>("billing.encounter.debt", { encounter: id }),
+    ]);
+    return { encounter, debt };
+  }, [id]);
+  const encounter = load.data?.encounter ?? null;
+  const debt = load.data?.debt ?? null;
+  const kept = encounter === null ? null : notesOf(encounter);
+  const notes = typed ?? kept;
+  const isDirty =
+    typed !== null && JSON.stringify(typed) !== JSON.stringify(kept);
+  useUnsavedWork(isDirty);
+  const isOpen = encounter?.status === "open";
+  const close = (): void => setDialog(null);
+  const changed = (): void => {
+    close();
+    load.reload();
+  };
+  const set = (part: Partial<Notes>): void => {
+    if (notes !== null) setTyped({ ...notes, ...part });
+  };
+  /** Writes what is typed; false when it was refused, and the reason stands on the page. */
+  const keep = async (): Promise<boolean> => {
+    if (!isDirty || encounter === null || typed === null) return true;
+    const isDone = await save.run(() =>
+      call("encounters.save", {
+        encounter: id,
+        version: encounter.version,
+        ...typed,
+        medications: typed.medications.filter(({ name, dose, usage }) =>
+          [name, dose, usage].some((part) => part.trim() !== "")
+        ),
+      })
+    );
+    if (!isDone) return false;
+    setTyped(null);
+    load.reload();
+    return true;
+  };
+  /** The next act stands on what is kept, not on what is only typed. */
+  const after = (next: Dialog) => (): void =>
+    void keep().then((isKept) => {
+      if (isKept) setDialog(next);
+    });
+  const foot = isOpen ? (
+    <>
+      {save.error !== null && <Alert tone="danger">{save.error}</Alert>}
+      <span className="hd-practice-actions hd-practice-actions--end">
+        <WriteButton
+          type="button"
+          variant={UIVariant.SECONDARY}
+          disabled={!isDirty}
+          isLoading={save.isSaving}
+          onClick={() =>
+            void keep().then((isKept) => {
+              if (isKept) toast.success("Kaydedildi.");
+            })
+          }
+        >
+          Kaydet
+        </WriteButton>
+      </span>
+    </>
+  ) : null;
+  const action = (
+    label: string,
+    onSelect: () => void,
+    more: Partial<RecordAction> = {}
+  ): RecordAction => ({ id: label, label, isWrite: true, onSelect, ...more });
+  const paper = (label: string, output: string): RecordAction =>
+    action(
+      label,
+      () =>
+        void keep().then((isKept) => {
+          if (isKept) void print({ output, record: id });
+        }),
+      { isWrite: false }
+    );
+  const actions: readonly RecordAction[] =
+    encounter === null
+      ? []
+      : [
+          paper("Bilgi notunu yazdır", "info-note"),
+          paper("Reçete notunu yazdır", "prescription-note"),
+          paper("Seans föyünü yazdır", "session-sheet"),
+          ...(isOpen
+            ? [
+                action("Form doldur", after("fill")),
+                action("Ölçüm gir", after("measure")),
+                ...(encounter.others.length === 0
+                  ? []
+                  : [
+                      action(
+                        "Bulguyu gruptaki herkese yaz",
+                        () =>
+                          void act(async () => {
+                            if (!(await keep())) return;
+                            await call("encounters.shared.save", {
+                              encounter: id,
+                              findings: notes?.findings ?? "",
+                            });
+                            load.reload();
+                            toast.success("Bulgu gruptaki herkese yazıldı.");
+                          })
+                      ),
+                    ]),
+                action("İptal et", () => setDialog("cancel"), {
+                  isDanger: true,
+                }),
+              ]
+            : encounter.status === "closed"
+              ? [
+                  action("Randevu ver", () => setDialog("book")),
+                  action("Ek not yaz", () => setDialog("addendum")),
+                  ...(encounter.isLocked
+                    ? []
+                    : [action("Yeniden aç", () => setDialog("reopen"))]),
+                ]
+              : []),
+        ];
+  const client = {
+    id: encounter?.client ?? "",
+    name: encounter?.clientName ?? "",
+  };
+  return (
+    <>
+      <RecordPage
+        title={
+          encounter === null
+            ? term("encounter")
+            : `${client.name} · ${encounter.kind}`
+        }
+        {...(encounter === null
+          ? {}
+          : {
+              status: {
+                label: encounter.statusLabel,
+                tone: TONES[encounter.status],
+              },
+              meta: (
+                <>
+                  {formatDateTime(encounter.startedAt)}
+                  {" · "}
+                  <Reference
+                    text={encounter.staffName}
+                    onOpen={open("employee", encounter.staff)}
+                  />
+                  {encounter.others.map((other) => (
+                    <span key={other.id}>
+                      {" · "}
+                      <Reference
+                        text={other.name}
+                        onOpen={open("encounter", other.id)}
+                      />
+                    </span>
+                  ))}
+                </>
+              ),
+            })}
+        back={{
+          label: client.name || term("client"),
+          onClick: () =>
+            navigation.navigate({
+              view: "client",
+              id: client.id,
+              tab: "encounters",
+            }),
+        }}
+        reference={
+          encounter === null ? term("encounter") : formatDay(encounter.day)
+        }
+        {...(isOpen
+          ? {
+              nextStep: {
+                label: "Bitir",
+                isWrite: true,
+                onClick: after("close"),
+              },
+            }
+          : encounter?.status === "closed" && debt !== null
+            ? {
+                nextStep: {
+                  label: "Tahsil et",
+                  isWrite: true,
+                  onClick: () => setDialog("collect"),
+                },
+              }
+            : {})}
+        actions={actions}
+        activeTabId={tab}
+        onTabChange={setTab}
+        isLoading={load.isLoading && encounter === null}
+        error={load.error}
+        onRetry={load.reload}
+        testId="encounter"
+        tabs={[
+          {
+            id: "notes",
+            label: "Not",
+            frame: "cards",
+            content:
+              encounter === null || notes === null ? null : (
+                <>
+                  <ContentCard>
+                    {encounter.isLocked && (
+                      <Alert tone="info">
+                        Kapanalı 24 saat geçti; değişmez. Eklenecek bir şey
+                        varsa Diğer işlemler&apos;den ek not yazın.
+                      </Alert>
+                    )}
+                    <NotesCard notes={notes} set={set} isDisabled={!isOpen} />
+                    {foot}
+                  </ContentCard>
+                  {encounter.addenda.length > 0 && (
+                    <ContentCard title="Ek notlar">
+                      <Timeline
+                        label="Ek notlar"
+                        events={encounter.addenda.map((each) => ({
+                          id: each.id,
+                          title: each.text,
+                          time: formatDateTime(each.at),
+                          description: `${each.staffName} · ${each.reason}`,
+                          status: "done",
+                        }))}
+                      />
+                    </ContentCard>
+                  )}
+                </>
+              ),
+          },
+          {
+            id: "clinical",
+            label: "Tanı ve ilaç",
+            content:
+              notes === null ? null : (
+                <>
+                  <ClinicalCard notes={notes} set={set} isDisabled={!isOpen} />
+                  {foot}
+                </>
+              ),
+          },
+          ...(encounter === null ? [] : (slots.encounterTabs ?? [])).map(
+            ({ render, ...slot }) => ({
+              ...slot,
+              frame: "cards" as const,
+              content: render({ id, client: client.id }),
+            })
+          ),
+          {
+            id: "records",
+            label: "Formlar ve ölçümler",
+            frame: "cards",
+            content:
+              encounter === null ? null : (
+                <>
+                  <TableCard
+                    title="Formlar"
+                    toolbar={
+                      isOpen ? (
+                        <WriteButton
+                          type="button"
+                          variant={UIVariant.SECONDARY}
+                          onClick={after("fill")}
+                        >
+                          Form doldur
+                        </WriteButton>
+                      ) : undefined
+                    }
+                  >
+                    <DataTable<ResponseRow>
+                      label="Formlar"
+                      rows={[...encounter.responses]}
+                      getRowKey={(row) => row.id}
+                      emptyMessage="Bu görüşmede doldurulmuş form yok."
+                      onRowActivate={(row) =>
+                        navigation.navigate({ view: "form", id: row.id })
+                      }
+                      columns={[
+                        {
+                          key: "name",
+                          label: "Form",
+                          isAlwaysVisible: true,
+                          render: (row) => row.templateName,
+                        },
+                        {
+                          key: "state",
+                          label: "Durum",
+                          render: (row) =>
+                            row.completedAt === null ? (
+                              <StatusBadge tone="warning">Yarım</StatusBadge>
+                            ) : (
+                              <StatusBadge tone="success">
+                                Tamamlandı
+                              </StatusBadge>
+                            ),
+                        },
+                      ]}
+                    />
+                  </TableCard>
+                  <TableCard
+                    title="Ölçümler"
+                    toolbar={
+                      isOpen ? (
+                        <WriteButton
+                          type="button"
+                          variant={UIVariant.SECONDARY}
+                          onClick={after("measure")}
+                        >
+                          Ölçüm gir
+                        </WriteButton>
+                      ) : undefined
+                    }
+                  >
+                    <DataTable<Encounter["measurements"][number]>
+                      label="Ölçümler"
+                      rows={[...encounter.measurements]}
+                      getRowKey={(row) => row.id}
+                      emptyMessage="Bu görüşmede ölçüm girilmedi."
+                      columns={[
+                        {
+                          key: "name",
+                          label: "Ölçüm",
+                          isAlwaysVisible: true,
+                          render: (row) =>
+                            [row.name, row.qualifier]
+                              .filter(Boolean)
+                              .join(" · "),
+                        },
+                        {
+                          key: "value",
+                          label: "Değer",
+                          isNumeric: true,
+                          render: (row) => measureText(row.value, row.unit),
+                        },
+                        {
+                          key: "state",
+                          label: "Durum",
+                          render: (row) =>
+                            row.is_outside ? (
+                              <StatusBadge tone="danger">
+                                Sınır dışı
+                              </StatusBadge>
+                            ) : (
+                              "–"
+                            ),
+                        },
+                      ]}
+                    />
+                  </TableCard>
+                </>
+              ),
+          },
+          ...(encounter?.status === "closed"
+            ? [
+                {
+                  id: "done",
+                  label: "Yapılanlar",
+                  content: (
+                    <DataTable<Encounter["services"][number]>
+                      label="Yapılanlar"
+                      rows={[...encounter.services]}
+                      getRowKey={(row) => row.service}
+                      emptyMessage="Yapılan hizmet yazılmadı."
+                      columns={[
+                        {
+                          key: "name",
+                          label: term("service"),
+                          isAlwaysVisible: true,
+                          render: (row) => (
+                            <Reference
+                              text={row.serviceName}
+                              onOpen={open("service", row.service)}
+                            />
+                          ),
+                        },
+                        {
+                          key: "quantity",
+                          label: "Adet",
+                          isNumeric: true,
+                          render: (row) => String(row.quantity),
+                        },
+                        {
+                          key: "covered",
+                          label: "Paketten",
+                          isNumeric: true,
+                          render: (row) =>
+                            row.covered === 0 ? "–" : String(row.covered),
+                        },
+                      ]}
+                    />
+                  ),
+                },
+              ]
+            : []),
+        ]}
+      />
+      {encounter === null || dialog === null ? null : dialog === "close" ? (
+        <EncounterCloseDialog
+          encounter={encounter}
+          onClose={close}
+          onClosed={(isBooking) => {
+            toast.success(`${term("encounter")} bitti.`);
+            load.reload();
+            setDialog(isBooking ? "book" : null);
+          }}
+        />
+      ) : dialog === "book" ? (
+        <BookingDialog
+          ask={{
+            client,
+            staff: encounter.staff,
+            ...(encounter.visit === null
+              ? {}
+              : {
+                  service: {
+                    id: encounter.visit.service,
+                    name: encounter.visit.serviceName,
+                  },
+                }),
+            ...(encounter.nextControlOn === null
+              ? {}
+              : { startsAt: encounter.nextControlOn }),
+          }}
+          onClose={close}
+          onBooked={changed}
+        />
+      ) : dialog === "collect" ? (
+        debt !== null && (
+          <CollectFor
+            account={debt.account}
+            name={client.name}
+            suggested={debt.open}
+            charges={debt.charges}
+            onClose={close}
+            onCollected={changed}
+          />
+        )
+      ) : dialog === "fill" ? (
+        <StartFormDialog client={client} encounter={id} onClose={close} />
+      ) : dialog === "measure" ? (
+        <MeasurementDialog
+          client={client}
+          day={encounter.day}
+          onKeep={(measurements) =>
+            call("encounters.save", {
+              encounter: id,
+              version: encounter.version,
+              measurements,
+            })
+          }
+          onClose={close}
+          onSaved={changed}
+        />
+      ) : dialog === "addendum" ? (
+        <AddendumDialog
+          encounter={id}
+          staff={{ id: encounter.staff, name: encounter.staffName }}
+          onClose={close}
+          onDone={changed}
+        />
+      ) : (
+        <ReasonDialog
+          title={
+            dialog === "cancel"
+              ? `${term("encounter")} iptal edilsin mi?`
+              : `${term("encounter")} yeniden açılsın mı?`
+          }
+          description={
+            dialog === "cancel"
+              ? "Yanlış açılan kayıt için; yazılanlar listelerde ve raporlarda görünmez."
+              : "Yazılan ücret ve düşülen malzeme geri alınır; bitirince yeniden yazılır."
+          }
+          submitLabel={dialog === "cancel" ? "İptal et" : "Yeniden aç"}
+          onClose={close}
+          onSubmit={async (reason) => {
+            await call(
+              dialog === "cancel" ? "encounters.cancel" : "encounters.reopen",
+              { encounter: id, reason }
+            );
+            changed();
+          }}
+        />
+      )}
+    </>
+  );
+};
+
+export { EncounterPage };

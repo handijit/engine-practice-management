@@ -3,19 +3,8 @@ import {
   ProgramRecordDialog,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
-import {
-  RecordPage,
-  useNavigation,
-  WriteFormDialog,
-} from "@handijitcom/app-kit/react";
-import {
-  ConfirmDialog,
-  Field,
-  formatPhone,
-  Select,
-  Text,
-  toast,
-} from "@handijitcom/ui";
+import { RecordPage, useNavigation } from "@handijitcom/app-kit/react";
+import { ConfirmDialog, formatPhone, toast } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
@@ -23,9 +12,9 @@ import { AccountTab } from "../account";
 import { CustomFieldsDialog, MergeDialog } from "../dialogs/client";
 import { DisposalDialog } from "../dialogs/disposal";
 import { MeasurementDialog } from "../dialogs/measurement";
-import { entityOf } from "../documents";
-import { act, LIST_LIMIT, statusBadge, useEngine, useSave } from "../kit";
-import type { Named, Page, Row } from "../kit";
+import { StartFormDialog } from "../dialogs/start-form";
+import { act, statusBadge, useEngine } from "../kit";
+import type { Named } from "../kit";
 import { subjectOf } from "../menu";
 import type { Route } from "../routes";
 import { useSlots } from "../slots";
@@ -327,79 +316,6 @@ const ClientPage = ({
         />
       )}
     </>
-  );
-};
-
-/** Form doldur: which published form; it opens on its own page, half filled until completed. */
-const StartFormDialog = ({
-  client,
-  onClose,
-}: {
-  readonly client: Named;
-  readonly onClose: () => void;
-}): ReactElement => {
-  const { call } = useEngine();
-  const navigation = useNavigation<Route>();
-  const [template, setTemplate] = useState<string | null>(null);
-  const save = useSave(["template"]);
-  const templates = useLoad(
-    () =>
-      call<Page<Row & Named & { readonly revision_no: number | null }>>(
-        "forms.template:list",
-        { limit: LIST_LIMIT }
-      ),
-    []
-  );
-  const published = (templates.data?.rows ?? []).filter(
-    (row) => row.revision_no !== null && row["active"] !== false
-  );
-  return (
-    <WriteFormDialog
-      isOpen
-      onClose={onClose}
-      title={`Form doldur · ${client.name}`}
-      submitLabel="Formu aç"
-      isSubmitting={save.isSaving}
-      isSubmitDisabled={template === null}
-      submitDisabledReason="Formu seçin."
-      error={save.error}
-      onSubmit={async () => {
-        await save.run(async () => {
-          const response = await call<string>("forms.response.start", {
-            template,
-            owner: entityOf(client.id),
-            target: entityOf(client.id),
-          });
-          navigation.navigate({ view: "form", id: response });
-        });
-      }}
-      size="compact"
-      testId="start-form-dialog"
-    >
-      {templates.data !== null && published.length === 0 ? (
-        <Text>
-          Yayınlanmış form yok. Formlar ve ölçümler sayfasında bir şablon
-          hazırlayıp yayınlayın.
-        </Text>
-      ) : (
-        <Field label="Form" isRequired error={save.fieldError("template")}>
-          {({ id, ...aria }) => (
-            <Select<string>
-              {...aria}
-              id={id}
-              label="Form"
-              placeholder="Seçin"
-              options={published.map((row) => ({
-                value: row.id,
-                label: row.name,
-              }))}
-              value={template}
-              onChange={setTemplate}
-            />
-          )}
-        </Field>
-      )}
-    </WriteFormDialog>
   );
 };
 

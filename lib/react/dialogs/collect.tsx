@@ -68,12 +68,25 @@ const useReceiptToast = (): ((text: string, payment: string) => void) => {
   };
 };
 
+/** The money over the debts it is given for, in their order. */
+const spread = <Debt extends { readonly amount: number }>(
+  amount: number,
+  debts: readonly Debt[]
+): Debt[] => {
+  let left = amount;
+  return debts.flatMap((debt) => {
+    const part = Math.min(left, debt.amount);
+    left -= part;
+    return part > 0 ? [{ ...debt, amount: part }] : [];
+  });
+};
+
 /** Tahsil et: the charge it is opened from closes first, then the oldest debts. */
 const CollectFor = ({
   account,
   name,
   suggested,
-  charge,
+  charges = [],
   onClose,
   onCollected,
 }: {
@@ -81,7 +94,11 @@ const CollectFor = ({
   readonly name: string;
   /** What is owed. */
   readonly suggested: number;
-  readonly charge?: string;
+  /** What is owed for which charge; the money closes them in this order. */
+  readonly charges?: readonly {
+    readonly charge: string;
+    readonly amount: number;
+  }[];
   readonly onClose: () => void;
   readonly onCollected: () => void;
 }): ReactElement => {
@@ -98,10 +115,7 @@ const CollectFor = ({
           account,
           amount,
           method: METHOD_OF[method],
-          charges:
-            charge === undefined
-              ? []
-              : [{ charge, amount: Math.min(amount, suggested) }],
+          charges: spread(amount, charges),
         });
         say(`${formatMoney(amount)} tahsil edildi.`, id);
         onCollected();

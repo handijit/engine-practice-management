@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import {
   BarChart,
   Building,
+  Calendar3,
   CashCoin,
   Gear,
   House,
@@ -37,10 +38,22 @@ const menuOf = (
     Record<PracticeProgramDefinition["menu"][number], MenuItem>
   > = {
     today: { label: "Bugün", route: { view: "today" }, icon: <House /> },
+    calendar: {
+      label: "Takvim",
+      route: { view: "calendar" },
+      icon: <Calendar3 />,
+    },
     clients: {
       label: program.term(`${subjectOf(program)}.plural`),
       route: { view: "clients" },
-      matches: ["client", "new-client", "owner", "procedure", "form"],
+      matches: [
+        "client",
+        "new-client",
+        "owner",
+        "procedure",
+        "form",
+        "encounter",
+      ],
       icon: <People />,
     },
     billing: {
