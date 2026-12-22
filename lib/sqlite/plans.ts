@@ -1,0 +1,360 @@
+import type { Row } from "@handijitcom/data";
+import { createStore } from "@handijitcom/data/sqlite";
+import { practiceError } from "@handijitcom/engine-practice-management";
+
+import { PRACTICE_TABLE } from "./schema";
+import type { PracticeWorld } from "./world";
+
+type PlanStatus =
+  | "accepted"
+  | "completed"
+  | "declined"
+  | "draft"
+  | "in_progress"
+  | "partially_accepted"
+  | "presented"
+  | "superseded";
+
+type PlanItemStatus =
+  | "accepted"
+  | "cancelled"
+  | "declined"
+  | "done"
+  | "in_progress"
+  | "planned"
+  | "postponed";
+
+type PlanRow = {
+  readonly id: string;
+  readonly version: number;
+  readonly client_id: string;
+  readonly kind: string;
+  readonly title: string;
+  readonly revision: number;
+  readonly previous_id: string | null;
+  readonly staff_id: string | null;
+  readonly status: PlanStatus;
+  readonly presented_on: string | null;
+  readonly decided_on: string | null;
+  readonly valid_to: string | null;
+};
+
+type PlanItemRow = {
+  readonly id: string;
+  readonly version: number;
+  readonly plan_id: string;
+  readonly service_id: string;
+  readonly phase: string;
+  readonly stage_chain_json: string;
+  readonly stage_index: number;
+  readonly attributes_json: string;
+  readonly quantity: number;
+  readonly unit_price: number;
+  readonly discount: number;
+  readonly status: PlanItemStatus;
+  readonly reason: string;
+  readonly remind_on: string | null;
+  readonly sort_order: number;
+};
+
+/** What a person says of an item of a plan. */
+type PlanDecision = {
+  readonly item: string;
+  readonly decision: "accepted" | "declined" | "postponed";
+  readonly reason?: string | undefined;
+  readonly remindOn?: string | undefined;
+};
+
+/** The names of an item's stages, in their order. */
+const stagesOf = (row: Readonly<Record<string, unknown>>): string[] =>
+  JSON.parse(row["stage_chain_json"] as string) as string[];
+
+/** What an item costs, in kuruş, with its discount taken off. */
+const itemTotal = (
+  item: Pick<PlanItemRow, "discount" | "quantity" | "unit_price">
+): number => item.quantity * item.unit_price - item.discount;
+
+const isOneOf =
+  (...wanted: readonly PlanItemStatus[]) =>
+  ({ status }: { readonly status: PlanItemStatus }): boolean =>
+    wanted.includes(status);
+
+/** Where a presented plan stands: its items say it. */
+const planStatusOf = (
+  items: readonly { readonly status: PlanItemStatus }[]
+): PlanStatus => {
+  const live = items.filter(({ status }) => status !== "cancelled");
+  if (live.length === 0) return "presented";
+  if (live.every(isOneOf("declined"))) return "declined";
+  if (live.every(isOneOf("declined", "done"))) return "completed";
+  if (live.some(isOneOf("in_progress", "done"))) return "in_progress";
+  if (live.every(isOneOf("accepted"))) return "accepted";
+  return live.some(isOneOf("accepted")) ? "partially_accepted" : "presented";
+};
+
+/** The plans' own rules, for the operations and for the modules that move a plan on. */
+type PracticePlans = {
+  readonly plan: (id: string) => PlanRow;
+  readonly item: (id: string) => PlanItemRow;
+  readonly itemsOf: (planId: string) => PlanItemRow[];
+  /** Refuses a plan a newer revision replaced. */
+  readonly needCurrent: (id: string) => PlanRow;
+  readonly present: (id: string) => void;
+  readonly decide: (id: string, decisions: readonly PlanDecision[]) => void;
+  /** The plan's next revision; what goes on moves to it with everything that hangs on it. */
+  readonly revise: (id: string, reason: string) => string;
+  /** The item's next stage; past the last one it is done. */
+  readonly advance: (itemId: string, staffId?: string | null) => PlanItemRow;
+  /** One stage back: the encounter that did it was opened again. */
+  readonly retreat: (itemId: string) => PlanItemRow;
+};
+
+const createPlans = ({
+  clock,
+  data,
+  hooks,
+}: Pick<PracticeWorld, "clock" | "data" | "hooks">): PracticePlans => {
+  const plans = createStore(data, PRACTICE_TABLE.plan);
+  const items = createStore(data, PRACTICE_TABLE.plan_item);
+  const goals = createStore(data, PRACTICE_TABLE.goal);
+
+  const plan = (id: string): PlanRow => {
+    const row = plans.get(id);
+    if (row === undefined) throw practiceError("NOT_FOUND", "Plan bulunamadı.");
+    return row as unknown as PlanRow;
+  };
+  const item = (id: string): PlanItemRow => {
+    const row = items.get(id);
+    if (row === undefined)
+      throw practiceError("NOT_FOUND", "Plan kalemi bulunamadı.");
+    return row as unknown as PlanItemRow;
+  };
+  const itemsOf = (planId: string): PlanItemRow[] =>
+    items.list({
+      where: "plan_id = ?",
+      params: [planId],
+      orderBy: "sort_order, created_at, id",
+    }) as unknown as PlanItemRow[];
+  const needCurrent = (id: string): PlanRow => {
+    const row = plan(id);
+    if (row.status === "superseded")
+      throw practiceError(
+        "LOCKED",
+        "Bu planın yeni sürümü var; eski sürüm değiştirilmez."
+      );
+    return row;
+  };
+
+  /** Writes where the plan stands after its items changed. */
+  const settle = (id: string, more: Row = {}): void => {
+    const row = plan(id);
+    const now = itemsOf(id);
+    const status = planStatusOf(now);
+    plans.update(id, row.version, {
+      ...more,
+      status,
+      decline_reason:
+        status === "declined"
+          ? [...new Set(now.map(({ reason }) => reason))]
+              .filter((reason) => reason !== "")
+              .join("; ")
+          : "",
+    });
+  };
+
+  const present: PracticePlans["present"] = (id) => {
+    const row = needCurrent(id);
+    if (row.status !== "draft")
+      throw practiceError("WRONG_STATUS", "Bu plan zaten sunuldu.");
+    if (itemsOf(id).length === 0)
+      throw practiceError("INVALID", "Önce plana kalem ekleyin.");
+    settle(id, { presented_on: clock.today() });
+  };
+
+  const decide: PracticePlans["decide"] = (id, decisions) => {
+    const row = needCurrent(id);
+    const today = clock.today();
+    for (const { item: itemId, decision, reason = "", remindOn } of decisions) {
+      const chosen = item(itemId);
+      if (chosen.plan_id !== id)
+        throw practiceError("INVALID", "Kalem bu planın değil.");
+      if (isOneOf("in_progress", "done", "cancelled")(chosen))
+        throw practiceError(
+          "WRONG_STATUS",
+          "Başlamış, yapılmış ya da iptal edilmiş kalemin kararı değişmez."
+        );
+      const isOpen = decision === "accepted";
+      if (!isOpen && reason.trim() === "")
+        throw practiceError("INVALID", "Nedenini yazın.", "reason");
+      if (!isOpen && (remindOn === undefined || remindOn <= today))
+        throw practiceError(
+          "INVALID",
+          "Hatırlatma için ileri bir gün seçin.",
+          "remindOn"
+        );
+      items.update(itemId, chosen.version, {
+        status: decision,
+        reason: isOpen ? "" : reason.trim(),
+        remind_on: isOpen ? null : (remindOn as string),
+      });
+    }
+    settle(id, {
+      presented_on: row.presented_on ?? today,
+      decided_on: today,
+    });
+    hooks.events.emit({
+      type: "practice.plan.decided",
+      planId: id,
+      clientId: row.client_id,
+      items: decisions.map(({ item: itemId, decision }) => ({
+        itemId,
+        decision,
+      })),
+    });
+  };
+
+  const revise: PracticePlans["revise"] = (id, reason) => {
+    const row = needCurrent(id);
+    if (row.status === "draft")
+      throw practiceError(
+        "WRONG_STATUS",
+        "Hazırlanan plan doğrudan düzenlenir; yeni sürüm sunulan plana açılır."
+      );
+    plans.update(id, row.version, { status: "superseded" });
+    const next = plans.insert({
+      client_id: row.client_id,
+      kind: row.kind,
+      title: row.title,
+      staff_id: row.staff_id,
+      valid_to: row.valid_to,
+      status: "draft",
+      revision: row.revision + 1,
+      previous_id: id,
+      revision_reason: reason,
+    })["id"] as string;
+    // Appointments, charges and laboratory work hang on the item itself, so the item goes on
+    // to the new revision; the old one keeps a copy of what it said.
+    for (const each of itemsOf(id)) {
+      if (isOneOf("declined", "cancelled")(each)) continue;
+      const { id: itemId, version, ...copy } = each;
+      items.insert({
+        ...Object.fromEntries(
+          ITEM_COLUMNS.map((column) => [column, copy[column]])
+        ),
+        stage_chain_json: stagesOf(each),
+        attributes_json: JSON.parse(each.attributes_json) as Row,
+      });
+      items.update(itemId, version, {
+        plan_id: next,
+        ...(each.status === "postponed"
+          ? { status: "planned", reason: "", remind_on: null }
+          : {}),
+      });
+    }
+    const copies = new Map<string, string>();
+    const tree = goals.list({ where: "plan_id = ?", params: [id] });
+    const copyGoal = (goal: Row): string => {
+      const known = copies.get(goal["id"] as string);
+      if (known !== undefined) return known;
+      const parent = tree.find((other) => other["id"] === goal["parent_id"]);
+      const copyId = goals.insert({
+        ...Object.fromEntries(
+          GOAL_COLUMNS.map((column) => [column, goal[column]])
+        ),
+        parent_id: parent === undefined ? null : copyGoal(parent),
+      })["id"] as string;
+      copies.set(goal["id"] as string, copyId);
+      return copyId;
+    };
+    for (const goal of tree) copyGoal(goal);
+    for (const goal of tree)
+      goals.update(goal["id"] as string, goal["version"] as number, {
+        plan_id: next,
+      });
+    return next;
+  };
+
+  const advance: PracticePlans["advance"] = (itemId, staffId = null) => {
+    const chosen = item(itemId);
+    const row = needCurrent(chosen.plan_id);
+    if (!isOneOf("accepted", "in_progress")(chosen))
+      throw practiceError(
+        "WRONG_STATUS",
+        "Yalnız kabul edilmiş, bitmemiş kalem ilerler."
+      );
+    const stage = chosen.stage_index + 1;
+    const isDone = stage >= stagesOf(chosen).length;
+    items.update(itemId, chosen.version, {
+      stage_index: stage,
+      status: isDone ? "done" : "in_progress",
+    });
+    // A revision still being prepared is presented first; its items say nothing of it yet.
+    if (row.status !== "draft") settle(row.id);
+    if (isDone)
+      hooks.events.emit({
+        type: "practice.plan_item.done",
+        itemId,
+        clientId: row.client_id,
+        staffId: staffId ?? row.staff_id,
+        on: clock.today(),
+      });
+    return item(itemId);
+  };
+
+  const retreat: PracticePlans["retreat"] = (itemId) => {
+    const chosen = item(itemId);
+    const row = needCurrent(chosen.plan_id);
+    if (!isOneOf("in_progress", "done")(chosen))
+      throw practiceError("WRONG_STATUS", "Kalem henüz başlamadı.");
+    const stage = Math.max(chosen.stage_index - 1, 0);
+    items.update(itemId, chosen.version, {
+      stage_index: stage,
+      status: stage === 0 ? "accepted" : "in_progress",
+    });
+    if (row.status !== "draft") settle(row.id);
+    if (chosen.status === "done")
+      hooks.events.emit({
+        type: "practice.plan_item.undone",
+        itemId,
+        clientId: row.client_id,
+      });
+    return item(itemId);
+  };
+
+  return {
+    plan,
+    item,
+    itemsOf,
+    needCurrent,
+    present,
+    decide,
+    revise,
+    advance,
+    retreat,
+  };
+};
+
+const ITEM_COLUMNS = [
+  "plan_id",
+  "service_id",
+  "phase",
+  "stage_index",
+  "quantity",
+  "unit_price",
+  "discount",
+  "status",
+  "reason",
+  "remind_on",
+  "sort_order",
+] as const;
+const GOAL_COLUMNS = [
+  "plan_id",
+  "level",
+  "text",
+  "criterion",
+  "status",
+  "progress_pct",
+] as const;
+
+export type { PlanDecision, PlanItemRow, PlanRow, PracticePlans };
+export { createPlans, itemTotal, planStatusOf, stagesOf };

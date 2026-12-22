@@ -1,0 +1,66 @@
+import { PRACTICE_RECORD_TYPES } from "@handijitcom/engine-practice-management";
+
+import type { PracticeServices } from "./services";
+
+/** What a session is paid with when it was bought or given before. */
+type PracticeRights = {
+  /** Uses what the file has of the service, up to `quantity`; answers how many it covered. */
+  readonly use: (what: {
+    readonly client: string;
+    readonly service: string;
+    readonly quantity: number;
+    readonly on: string;
+    readonly source: { readonly type: string; readonly id: string };
+  }) => number;
+  /** Gives back what a source used of a service. */
+  readonly giveBack: (
+    client: string,
+    service: string,
+    source: { readonly type: string; readonly id: string }
+  ) => void;
+};
+
+/**
+ * The kind a right is kept under: domain-entitlement names it in lower-case letters and digits, and
+ * a right is of one service.
+ */
+const kindOf = (service: string): string => `s${service.replaceAll("-", "")}`;
+const serviceOf = (kind: string): string =>
+  kind.slice(1).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/u, "$1-$2-$3-$4-$5");
+
+const createRights = ({
+  entitlement,
+}: Pick<PracticeServices, "entitlement">): PracticeRights => {
+  const ownerOf = (id: string) => ({ type: PRACTICE_RECORD_TYPES.client, id });
+  return {
+    use: ({ client, service, quantity, on, source }) => {
+      const owner = ownerOf(client);
+      const usable =
+        entitlement.balance(owner, { asOf: on, kind: kindOf(service) }).lines[0]
+          ?.remaining ?? 0;
+      const amount = Math.min(usable, quantity);
+      if (amount > 0)
+        entitlement.ledger.consume({
+          owner,
+          kind: kindOf(service),
+          amount,
+          on,
+          sourceType: source.type,
+          sourceId: `${source.id}|${service}`,
+        });
+      return amount;
+    },
+    giveBack: (client, service, source) => {
+      const consumed = entitlement.ledger.forSource({
+        owner: ownerOf(client),
+        sourceType: source.type,
+        sourceId: `${source.id}|${service}`,
+      });
+      if (consumed !== null && !consumed.reversed)
+        entitlement.ledger.reverse(consumed.id);
+    },
+  };
+};
+
+export type { PracticeRights };
+export { createRights, kindOf, serviceOf };

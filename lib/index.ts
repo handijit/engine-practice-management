@@ -78,6 +78,16 @@ export {
   MEASURE_TYPE,
 } from "./shared/records/forms";
 export {
+  GOAL,
+  GOAL_LEVELS,
+  GOAL_STATUSES,
+  PLAN,
+  PLAN_ITEM,
+  PLAN_ITEM_STATUSES,
+  PLAN_KINDS,
+  PLAN_STATUSES,
+} from "./shared/records/plans";
+export {
   DISPOSAL_METHODS,
   DISPOSAL_SUBJECTS,
   RETENTION_RULE,

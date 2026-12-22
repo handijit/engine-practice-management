@@ -26,6 +26,112 @@ type PracticeEvent =
       readonly type: "practice.consent.withdrawn";
       readonly contactId: string;
       readonly topic: string;
+    }
+  /** A person said what they want of a plan's items. */
+  | {
+      readonly type: "practice.plan.decided";
+      readonly planId: string;
+      readonly clientId: string;
+      readonly items: readonly {
+        readonly itemId: string;
+        readonly decision: "accepted" | "declined" | "postponed";
+      }[];
+    }
+  /** The last stage of a plan's item is done. */
+  | {
+      readonly type: "practice.plan_item.done";
+      readonly itemId: string;
+      readonly clientId: string;
+      readonly staffId: string | null;
+      readonly on: string;
+    }
+  /** Sessions were sold together; the price is in kuruş. */
+  | {
+      readonly type: "practice.package.sold";
+      readonly saleId: string;
+      readonly clientId: string;
+      readonly packageId: string;
+      readonly price: number;
+      readonly on: string;
+      readonly dueOn: string | null;
+    }
+  /** A sold package was taken back with this many of its sessions used. */
+  | {
+      readonly type: "practice.package.cancelled";
+      readonly saleId: string;
+      readonly clientId: string;
+      readonly used: number;
+      readonly granted: number;
+      readonly reason: string;
+    }
+  | {
+      readonly type: "practice.plan_item.undone";
+      readonly itemId: string;
+      readonly clientId: string;
+    }
+  | {
+      readonly type: "practice.appointment.booked";
+      readonly appointmentId: string;
+      readonly clientIds: readonly string[];
+      readonly startsAt: string;
+    }
+  | {
+      readonly type: "practice.appointment.moved";
+      readonly appointmentId: string;
+      readonly from: string;
+      readonly to: string;
+    }
+  | {
+      readonly type: "practice.appointment.arrived";
+      readonly appointmentId: string;
+    }
+  /** Given up, in time or too late (the setting's hours say which). */
+  | {
+      readonly type: "practice.appointment.cancelled";
+      readonly appointmentId: string;
+      readonly clientIds: readonly string[];
+      readonly cancelClass: "late" | "on_time";
+      readonly on: string;
+    }
+  | {
+      readonly type: "practice.appointment.no_show";
+      readonly appointmentId: string;
+      readonly clientId: string;
+      readonly on: string;
+    }
+  | {
+      readonly type: "practice.appointment.no_show_undone";
+      readonly appointmentId: string;
+    }
+  /** An encounter is over: what was done is charged, what was used leaves the stock. */
+  | {
+      readonly type: "practice.encounter.closed";
+      readonly encounterId: string;
+      readonly clientId: string;
+      readonly staffId: string;
+      readonly receptionId: string | null;
+      readonly on: string;
+      readonly services: readonly {
+        readonly service: string;
+        readonly quantity: number;
+        /** In kuruş, for one; null for the price list's. */
+        readonly price: number | null;
+        readonly planItem: string | null;
+        /** How many of them a right of the file covered: they are not charged. */
+        readonly covered: number;
+      }[];
+      readonly supplies: readonly {
+        readonly product: string;
+        readonly quantity: number;
+        readonly lot: string | null;
+      }[];
+      readonly nextControlOn: string | null;
+    }
+  | {
+      readonly type: "practice.encounter.reopened";
+      readonly encounterId: string;
+      readonly clientId: string;
+      readonly reason: string;
     };
 
 /** One line of a client's history, newest first on the page. */

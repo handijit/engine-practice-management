@@ -13,6 +13,7 @@ import {
 
 import { CONSENT_NOTICE, CONSENT_RECORD } from "./records/consent";
 import { DIAGNOSIS_CODE, FORM_TEMPLATE, MEASURE_TYPE } from "./records/forms";
+import { GOAL, PLAN, PLAN_ITEM } from "./records/plans";
 import { RETENTION_RULE } from "./records/retention";
 import {
   COVERAGE_RULE,
@@ -41,6 +42,9 @@ const SERVICE_RECORDS: readonly RecordDefinition[] = Object.freeze([
   PACKAGE,
   PRICE_LIST,
   COVERAGE_RULE,
+  PLAN,
+  PLAN_ITEM,
+  GOAL,
   FORM_TEMPLATE,
   MEASURE_TYPE,
   DIAGNOSIS_CODE,

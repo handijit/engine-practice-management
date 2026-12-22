@@ -1,0 +1,766 @@
+import { createStore } from "@handijitcom/data/sqlite";
+import { newId } from "@handijitcom/data";
+import { addDays, addMonths, endOfMonth } from "@handijitcom/date";
+import type {
+  EntitlementPackage,
+  PackageId,
+} from "@handijitcom/domain-entitlement";
+import {
+  GOAL,
+  GOAL_STATUSES,
+  PLAN,
+  PLAN_ITEM,
+  PLAN_STATUSES,
+  PRACTICE_RECORD_TYPES,
+  practiceError,
+} from "@handijitcom/engine-practice-management";
+import type { RecordService } from "@handijitcom/engine-kit";
+import {
+  operation,
+  operationTable,
+  tableRecord,
+} from "@handijitcom/engine-kit/sqlite";
+import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import { z } from "zod";
+
+import { needFile } from "../client";
+import { day, id, reason } from "../input";
+import { createPlans, itemTotal, stagesOf } from "../plans";
+import type { PlanItemRow, PlanRow, PracticePlans } from "../plans";
+import { kindOf, serviceOf } from "../rights";
+import { PRACTICE_TABLE } from "../schema";
+import type { PracticeWorld } from "../world";
+import { createPrices } from "./services";
+
+const ENTITLEMENT_SOURCES = {
+  package: "practice.package_sale",
+  report: "practice.report",
+  approval: "practice.approval",
+} as const;
+/** What a plan still costs or costs in all: its items in some of their states, in kuruş. */
+const sumOf = (statuses: string): string =>
+  `(SELECT COALESCE(SUM(i.quantity * i.unit_price - i.discount), 0) FROM practice_plan_item i
+    WHERE i.plan_id = t.id AND i.deleted_at IS NULL AND i.status ${statuses})`;
+
+const planRecord = (
+  { clock, data }: PracticeWorld,
+  plans: PracticePlans
+): RecordService =>
+  tableRecord(data, {
+    table: PRACTICE_TABLE.plan,
+    joins: "JOIN practice_client c ON c.id = t.client_id",
+    select: `t.client_id AS client, t.title AS title, t.kind AS plan_kind,
+      t.staff_id AS staff, t.valid_to AS valid_to, t.revision AS revision,
+      t.status AS plan_status, t.revision_reason AS revision_reason,
+      t.decline_reason AS decline_reason, t.previous_id AS previous_id,
+      t.presented_on AS presented_on, t.decided_on AS decided_on,
+      ${sumOf("<> 'cancelled'")} AS total,
+      ${sumOf("IN ('accepted','in_progress','done')")} AS accepted_total,
+      ${sumOf("IN ('accepted','in_progress')")} AS open_total`,
+    search: "(t.search || ' ' || c.search)",
+    name: "t.title",
+    sorts: { title: "t.title" },
+    filters: {
+      client: "t.client_id",
+      status: "t.status",
+      staff: "t.staff_id",
+      kind: "t.kind",
+    },
+    write: ({ value, previous }) => {
+      if (previous !== null) {
+        plans.needCurrent(previous.id);
+        if (previous["client"] !== value("client"))
+          throw practiceError(
+            "INVALID",
+            "Planın dosyası değiştirilmez; yeni plan açın.",
+            "client"
+          );
+      }
+      const validTo = value("valid_to") as string | null;
+      if (
+        validTo !== null &&
+        validTo !== previous?.["valid_to"] &&
+        validTo < clock.today()
+      )
+        throw practiceError(
+          "INVALID",
+          "Geçerlilik bugünden önce olamaz.",
+          "valid_to"
+        );
+      return {
+        client_id: value("client"),
+        title: value("title"),
+        kind: value("plan_kind"),
+        staff_id: value("staff"),
+        valid_to: validTo,
+        ...(previous === null ? { status: "draft" } : {}),
+      };
+    },
+    canRemove: ({ id: planId }) => {
+      const { status, revision } = plans.plan(planId);
+      if (status !== "draft" || revision > 1)
+        throw practiceError(
+          "BLOCKED",
+          "Sunulmuş plan silinmez; kalemlerinden vazgeçildiğini yazın."
+        );
+      if (
+        plans.itemsOf(planId).length > 0 ||
+        data.db
+          .prepare(
+            "SELECT 1 FROM practice_goal WHERE plan_id = ? AND deleted_at IS NULL"
+          )
+          .get(planId) !== undefined
+      )
+        throw practiceError(
+          "BLOCKED",
+          "Önce kalemlerini ve hedeflerini silin."
+        );
+    },
+  });
+
+const itemRecord = (
+  world: PracticeWorld,
+  plans: PracticePlans
+): RecordService => {
+  const { clock, data } = world;
+  const prices = createPrices(world);
+  /** Only a plan being prepared is edited; one that was shown opens a new revision. */
+  const needDraft = (planId: string): PlanRow => {
+    const plan = plans.needCurrent(planId);
+    if (plan.status !== "draft")
+      throw practiceError(
+        "WRONG_STATUS",
+        "Sunulan planın kalemi değişmez; yeni sürüm açın."
+      );
+    return plan;
+  };
+  const needUnstarted = (item: PlanItemRow): void => {
+    if (item.status === "in_progress" || item.status === "done")
+      throw practiceError(
+        "WRONG_STATUS",
+        "Başlamış ya da yapılmış kalem değiştirilmez."
+      );
+  };
+  /** Who pays of the file's price list: the institution of its policy in force today. */
+  const institutionOf = (clientId: string): string | null =>
+    (
+      data.db
+        .prepare(
+          `SELECT institution_account_id AS id FROM practice_coverage
+           WHERE client_id = ?1 AND deleted_at IS NULL
+             AND COALESCE(valid_from, ?2) <= ?2 AND COALESCE(valid_to, ?2) >= ?2
+           ORDER BY created_at DESC LIMIT 1`
+        )
+        .get(clientId, clock.today()) as { id: string } | undefined
+    )?.id ?? null;
+  return tableRecord(data, {
+    table: PRACTICE_TABLE.plan_item,
+    joins: `JOIN practice_plan l ON l.id = t.plan_id
+      JOIN product_product p ON p.id = t.service_id`,
+    select: `t.plan_id AS plan, t.service_id AS service, t.phase AS phase,
+      json_extract(t.attributes_json, '$.area') AS area,
+      json_extract(t.attributes_json, '$.detail') AS detail,
+      t.attributes_json AS attributes_json, t.quantity AS quantity,
+      t.unit_price AS unit_price, t.discount AS discount,
+      t.stage_chain_json AS stage_chain_json, t.stage_index AS stage_index,
+      t.quantity * t.unit_price - t.discount AS total,
+      t.status AS item_status, t.reason AS reason, t.remind_on AS remind_on,
+      t.sort_order AS sort_order`,
+    read: (row) => ({
+      stages: stagesOf(row).map((title) => ({ title })),
+      stage: stagesOf(row)[row["stage_index"] as number] ?? null,
+    }),
+    search: "practice_fold(p.name || ' ' || t.phase)",
+    name: "t.sort_order, t.created_at",
+    sorts: { phase: "practice_fold(t.phase)" },
+    filters: { plan: "t.plan_id", status: "t.status" },
+    write: ({ value, previous }) => {
+      const planId = (previous?.["plan"] ?? value("plan")) as string;
+      const plan = needDraft(planId);
+      if (previous !== null) needUnstarted(plans.item(previous.id));
+      const service = value("service") as string;
+      const given = value("unit_price") as number | null;
+      const quantity = value("quantity") as number;
+      const unitPrice =
+        given ??
+        prices.resolve({
+          service,
+          institution: institutionOf(plan.client_id),
+          date: clock.today(),
+        }).price;
+      const discount = (value("discount") ?? 0) as number;
+      if (itemTotal({ quantity, unit_price: unitPrice, discount }) < 0)
+        throw practiceError(
+          "INVALID",
+          "İskonto tutardan büyük olamaz.",
+          "discount"
+        );
+      return {
+        plan_id: planId,
+        service_id: service,
+        phase: value("phase") ?? "",
+        attributes_json: {
+          ...(previous === null
+            ? {}
+            : (JSON.parse(previous["attributes_json"] as string) as object)),
+          area: value("area") ?? "",
+          detail: value("detail") ?? "",
+        },
+        quantity,
+        unit_price: unitPrice,
+        discount,
+        stage_chain_json: (
+          (value("stages") ?? []) as readonly { title: string }[]
+        ).map(({ title }) => title),
+        // What was agreed to was another price or another work: it is asked again.
+        status: "planned",
+        reason: "",
+        remind_on: null,
+        ...(previous === null
+          ? { sort_order: plans.itemsOf(planId).length }
+          : {}),
+      };
+    },
+    canRemove: ({ id: itemId }) => {
+      const item = plans.item(itemId);
+      needDraft(item.plan_id);
+      needUnstarted(item);
+      for (const table of ["appointment", "charge", "lab_order"] as const)
+        if (
+          data.db
+            .prepare(
+              table === "charge"
+                ? "SELECT 1 FROM practice_charge WHERE source_type = 'practice.plan_item' AND source_id = ? AND deleted_at IS NULL"
+                : `SELECT 1 FROM practice_${table} WHERE plan_item_id = ? AND deleted_at IS NULL`
+            )
+            .get(itemId) !== undefined
+        )
+          throw practiceError(
+            "BLOCKED",
+            "Bu kalemin randevusu, ücreti ya da laboratuvar işi var."
+          );
+    },
+  });
+};
+
+/** How deep a goal's tree goes: long, short, target. */
+const MAX_DEPTH = 3;
+
+const goalRecord = (
+  { data }: PracticeWorld,
+  plans: PracticePlans
+): RecordService => {
+  const goals = createStore(data, PRACTICE_TABLE.goal);
+  const childrenOf = (goalId: string) =>
+    goals.list({ where: "parent_id = ?", params: [goalId] });
+  /** The levels at and under a goal. */
+  const heightOf = (goalId: string): number =>
+    1 +
+    Math.max(
+      0,
+      ...childrenOf(goalId).map((child) => heightOf(child["id"] as string))
+    );
+  /** The goals above one, itself first. */
+  const pathOf = (goalId: string | null): string[] => {
+    if (goalId === null) return [];
+    const { parent_id: parent } = goals.require(goalId);
+    return [goalId, ...pathOf(parent as string | null)];
+  };
+  return tableRecord(data, {
+    table: PRACTICE_TABLE.goal,
+    select: `t.plan_id AS plan, t.text AS text, t.level AS level, t.parent_id AS parent,
+      t.criterion AS criterion, t.status AS goal_status, t.progress_pct AS progress`,
+    search: "practice_fold(t.text || ' ' || t.criterion)",
+    name: "t.created_at",
+    sorts: { text: "practice_fold(t.text)" },
+    filters: { plan: "t.plan_id" },
+    write: ({ value, previous }) => {
+      const planId = (previous?.["plan"] ?? value("plan")) as string;
+      plans.needCurrent(planId);
+      const parent = value("parent") as string | null;
+      const path = pathOf(parent);
+      if (parent !== null && goals.require(parent)["plan_id"] !== planId)
+        throw practiceError("INVALID", "Üst hedef bu planın değil.", "parent");
+      if (previous !== null && path.includes(previous.id))
+        throw practiceError(
+          "INVALID",
+          "Hedef kendi altına taşınamaz.",
+          "parent"
+        );
+      if (
+        path.length + (previous === null ? 1 : heightOf(previous.id)) >
+        MAX_DEPTH
+      )
+        throw practiceError(
+          "INVALID",
+          "Hedefler en çok üç düzey olur.",
+          "parent"
+        );
+      const status = value(
+        "goal_status"
+      ) as (typeof GOAL_STATUSES)[number]["value"];
+      return {
+        plan_id: planId,
+        parent_id: parent,
+        text: value("text"),
+        level: value("level"),
+        criterion: value("criterion") ?? "",
+        status,
+        progress_pct: status === "achieved" ? 100 : value("progress"),
+      };
+    },
+    canRemove: ({ id: goalId }) => {
+      plans.needCurrent(goals.require(goalId)["plan_id"] as string);
+      if (childrenOf(goalId).length > 0)
+        throw practiceError("BLOCKED", "Önce altındaki hedefleri silin.");
+    },
+  });
+};
+
+/** The months between two days, each cut to them. */
+const monthsBetween = (
+  from: string,
+  to: string
+): { month: string; startsOn: string; expiresOn: string }[] => {
+  const months = [];
+  for (let start = from; start <= to; start = addDays(endOfMonth(start), 1)) {
+    const end = endOfMonth(start);
+    months.push({
+      month: start.slice(0, 7),
+      startsOn: start,
+      expiresOn: end < to ? end : to,
+    });
+  }
+  return months;
+};
+
+const labelOf = (
+  options: readonly { readonly value: string; readonly label: string }[],
+  value: string
+): string =>
+  (options.find((option) => option.value === value) as { label: string }).label;
+
+/** `plans`: what is going to be done for a file, and the sessions it has a right to. */
+const plansModule = (world: PracticeWorld): OperationTable => {
+  const { bridge, clock, data, hooks, operations, program, services } = world;
+  const { entitlement } = services;
+  const plans = createPlans(world);
+  const prices = createPrices(world);
+  const packages = createStore(data, PRACTICE_TABLE.package);
+  const ownerOf = (clientId: string) => ({
+    type: PRACTICE_RECORD_TYPES.client,
+    id: clientId,
+  });
+  const nameOf = (productId: string): string =>
+    (
+      data.db
+        .prepare("SELECT name FROM product_product WHERE id = ?")
+        .get(productId) as { name: string }
+    ).name;
+  /** Every right of a file, newest first, in the words of the services. */
+  const rightsOf = (clientId: string) =>
+    entitlement.packages
+      .list({ owner: ownerOf(clientId) })
+      .map((right) => ({
+        id: right.id,
+        service: serviceOf(right.kind),
+        serviceName: nameOf(serviceOf(right.kind)),
+        source:
+          Object.entries(ENTITLEMENT_SOURCES).find(
+            ([, type]) => type === right.sourceType
+          )?.[0] ?? "package",
+        saleId:
+          right.sourceType === ENTITLEMENT_SOURCES.package
+            ? right.sourceId
+            : null,
+        note: right.note ?? "",
+        startsOn: right.startsOn,
+        expiresOn: right.effectiveExpiresOn,
+        granted: right.granted,
+        used: right.used,
+        remaining: right.remaining,
+        state: right.state,
+      }))
+      .sort((a, b) => b.startsOn.localeCompare(a.startsOn));
+
+  const plansOf = (clientId: string) =>
+    data.db
+      .prepare(
+        `SELECT id, title, status, revision, created_at AS at FROM practice_plan
+         WHERE client_id = ? AND deleted_at IS NULL AND status <> 'superseded'
+         ORDER BY created_at DESC, id DESC`
+      )
+      .all(clientId) as {
+      id: string;
+      title: string;
+      status: string;
+      revision: number;
+      at: string;
+    }[];
+  const OPEN = "('presented','partially_accepted','accepted','in_progress')";
+
+  hooks.timeline.push({
+    kind: "plan",
+    label: program.term("plan"),
+    find: (clientId, { before, limit }) =>
+      plansOf(clientId)
+        .filter(({ at }) => at < before)
+        .slice(0, limit)
+        .map(({ id: planId, title, status, at }) => ({
+          kind: "plan",
+          id: planId,
+          at,
+          title,
+          detail: labelOf(PLAN_STATUSES, status),
+        })),
+  });
+  hooks.clientSummary.push((clientId) => ({
+    plans: plansOf(clientId).filter(
+      ({ status }) => status !== "completed" && status !== "declined"
+    ),
+    rights: rightsOf(clientId).filter(({ state }) => state === "active"),
+  }));
+  hooks.fileUses.push(
+    (clientId) =>
+      entitlement.packages.list({ owner: ownerOf(clientId) }).length > 0
+  );
+  hooks.disposalHolds.push((clientId) =>
+    data.db
+      .prepare(
+        `SELECT 1 FROM practice_plan WHERE client_id = ? AND deleted_at IS NULL
+          AND status IN ('partially_accepted','accepted','in_progress') LIMIT 1`
+      )
+      .get(clientId) === undefined
+      ? null
+      : `Bitmemiş ${program.term("plan").toLocaleLowerCase("tr")} var.`
+  );
+  hooks.staffWork.push({
+    preview: (staffId) => [
+      {
+        key: "plans",
+        label: program.term("plan.plural"),
+        count: openPlansOf(staffId).length,
+      },
+    ],
+    handover: (staffId, targets, targetOf) => {
+      const store = createStore(data, PRACTICE_TABLE.plan);
+      openPlansOf(staffId).forEach((plan, index) => {
+        store.update(plan.id, plan.version, {
+          staff_id:
+            targetOf.get(plan.client_id) ?? targets[index % targets.length],
+        });
+      });
+    },
+  });
+  const openPlansOf = (staffId: string) =>
+    data.db
+      .prepare(
+        `SELECT id, version, client_id FROM practice_plan
+         WHERE staff_id = ? AND deleted_at IS NULL AND status IN ('draft',${OPEN.slice(1)}
+         ORDER BY created_at, id`
+      )
+      .all(staffId) as { id: string; version: number; client_id: string }[];
+  hooks.dossier.push((clientId) => [
+    {
+      name: program.term("plan.plural"),
+      columns: [
+        { header: program.term("plan"), width: 30 },
+        { header: "Durum" },
+        { header: program.term("service"), width: 30 },
+        { header: "Adet", kind: "number" },
+        { header: "Tutar", kind: "money" },
+      ],
+      rows: plansOf(clientId).flatMap((plan) =>
+        plans
+          .itemsOf(plan.id)
+          .map((item) => [
+            plan.title,
+            labelOf(PLAN_STATUSES, plan.status),
+            nameOf(item.service_id),
+            item.quantity,
+            itemTotal(item) / 100,
+          ])
+      ),
+    },
+    {
+      name: program.term("goal.plural"),
+      columns: [
+        { header: program.term("plan"), width: 30 },
+        { header: program.term("goal"), width: 50 },
+        { header: "Durum" },
+        { header: "İlerleme (%)", kind: "number" },
+      ],
+      rows: (
+        data.db
+          .prepare(
+            `SELECT p.title AS title, g.text AS text, g.status AS status,
+               g.progress_pct AS progress
+             FROM practice_goal g JOIN practice_plan p ON p.id = g.plan_id
+             WHERE p.client_id = ? AND p.status <> 'superseded' AND p.deleted_at IS NULL
+               AND g.deleted_at IS NULL ORDER BY p.created_at, g.created_at`
+          )
+          .all(clientId) as {
+          title: string;
+          text: string;
+          status: string;
+          progress: number;
+        }[]
+      ).map(({ title, text, status, progress }) => [
+        title,
+        text,
+        labelOf(GOAL_STATUSES, status),
+        progress,
+      ]),
+    },
+    {
+      name: program.term("entitlement.plural"),
+      columns: [
+        { header: program.term("service"), width: 30 },
+        { header: "Başlangıç", kind: "date" },
+        { header: "Bitiş", kind: "date" },
+        { header: "Hak", kind: "number" },
+        { header: "Kullanılan", kind: "number" },
+      ],
+      rows: rightsOf(clientId).map((right) => [
+        right.serviceName,
+        new Date(`${right.startsOn}T00:00:00Z`),
+        right.expiresOn === null
+          ? null
+          : new Date(`${right.expiresOn}T00:00:00Z`),
+        right.granted,
+        right.used,
+      ]),
+    },
+  ]);
+
+  return {
+    ...bridge(PLAN, planRecord(world, plans)),
+    ...bridge(PLAN_ITEM, itemRecord(world, plans)),
+    ...bridge(GOAL, goalRecord(world, plans)),
+    ...operationTable(operations, "plans", {
+      "plans.present": operation({
+        input: z.object({ plan: id }),
+        undo: "Plan sunuldu",
+        run: ({ plan }) => {
+          plans.present(plan);
+          return { status: plans.plan(plan).status };
+        },
+      }),
+      "plans.decide": operation({
+        input: z.object({
+          plan: id,
+          items: z
+            .array(
+              z.object({
+                item: id,
+                decision: z.enum(["accepted", "declined", "postponed"]),
+                reason: z.string().max(300).optional(),
+                remindOn: day.optional(),
+              })
+            )
+            .min(1, "Karar verilen kalemi seçin."),
+        }),
+        undo: "Karar yazıldı",
+        run: ({ plan, items }) => {
+          plans.decide(plan, items);
+          return { status: plans.plan(plan).status };
+        },
+      }),
+      "plans.revise": operation({
+        input: z.object({ plan: id, reason }),
+        undo: "Yeni sürüm açıldı",
+        run: ({ plan, reason: why }) => ({ id: plans.revise(plan, why) }),
+      }),
+      "plans.item.advance": operation({
+        input: z.object({ item: id, staff: id.nullable().optional() }),
+        undo: "Kalem ilerledi",
+        run: ({ item, staff }) => {
+          const { status, stage_index } = plans.advance(item, staff);
+          return { status, stage: stage_index };
+        },
+      }),
+      /** The revisions of a plan, newest first. */
+      "plans.revisions": operation({
+        input: z.object({ plan: id }),
+        run: ({ plan }) => {
+          plans.plan(plan);
+          return {
+            rows: data.db
+              .prepare(
+                `WITH RECURSIVE
+                  up (id) AS (SELECT ?1 UNION SELECT p.id FROM practice_plan p JOIN up
+                    ON p.previous_id = up.id WHERE p.deleted_at IS NULL),
+                  down (id) AS (SELECT ?1 UNION SELECT p.previous_id FROM practice_plan p
+                    JOIN down ON p.id = down.id WHERE p.previous_id IS NOT NULL)
+                 SELECT id, revision, status, revision_reason AS reason, created_at AS at
+                 FROM practice_plan WHERE id IN (SELECT id FROM up UNION SELECT id FROM down)
+                 ORDER BY revision DESC`
+              )
+              .all(plan),
+          };
+        },
+      }),
+      "plans.entitlement.grant": operation({
+        input: z
+          .object({
+            client: id,
+            service: id,
+            source: z.enum(["report", "approval"]),
+            amount: z.number().int().min(1, "Adet yazın.").max(999),
+            from: day,
+            to: day.nullable().default(null),
+            /** The amount is each month's own, and what a month leaves is not carried on. */
+            monthly: z.boolean().default(false),
+            note: z.string().trim().max(200).default(""),
+          })
+          .refine(({ from, to }) => to === null || to >= from, {
+            message: "Bitiş başlangıçtan önce olamaz.",
+            path: ["to"],
+          })
+          .refine(({ monthly, to }) => !monthly || to !== null, {
+            message: "Aylık hakkın bitiş günü yazılır.",
+            path: ["to"],
+          })
+          .refine(
+            ({ from, monthly, to }) =>
+              !monthly || (to as string) <= addMonths(from, 36),
+            { message: "Aylık hak en çok üç yıl için yazılır.", path: ["to"] }
+          ),
+        undo: "Hak yazıldı",
+        run: ({ client, service, source, amount, from, to, monthly, note }) => {
+          needFile(world, client);
+          prices.resolve({ service, date: from });
+          const sourceId = newId();
+          const parts = monthly
+            ? monthsBetween(from, to as string).map((part) => ({
+                ...part,
+                sourceId: `${sourceId}|${part.month}`,
+              }))
+            : [{ startsOn: from, expiresOn: to, sourceId }];
+          for (const part of parts)
+            entitlement.packages.grant({
+              ownerType: PRACTICE_RECORD_TYPES.client,
+              ownerId: client,
+              kind: kindOf(service),
+              unit: "session",
+              amount,
+              startsOn: part.startsOn,
+              ...(part.expiresOn === null ? {} : { expiresOn: part.expiresOn }),
+              sourceType: ENTITLEMENT_SOURCES[source],
+              sourceId: part.sourceId,
+              note,
+            });
+          return { id: sourceId, count: parts.length };
+        },
+      }),
+      "plans.entitlement.balance": operation({
+        input: z.object({ client: id }),
+        run: ({ client }) => {
+          needFile(world, client);
+          return {
+            services: entitlement
+              .balance(ownerOf(client))
+              .lines.map((line) => ({
+                ...line,
+                service: serviceOf(line.kind),
+                serviceName: nameOf(serviceOf(line.kind)),
+              })),
+            rights: rightsOf(client),
+          };
+        },
+      }),
+      "plans.package.sell": operation({
+        input: z.object({
+          client: id,
+          package: id,
+          /** What it is sold for, in kuruş; the card's price when it is not said. */
+          price: z.number().int().min(0).max(100_000_000_000).optional(),
+          on: day.optional(),
+          dueOn: day.nullable().default(null),
+        }),
+        write: true,
+        run: ({
+          client,
+          package: packageId,
+          price,
+          on = clock.today(),
+          dueOn,
+        }) => {
+          needFile(world, client);
+          const row = packages.get(packageId);
+          if (row === undefined)
+            throw practiceError("NOT_FOUND", "Paket bulunamadı.", "package");
+          if (on > clock.today())
+            throw practiceError(
+              "INVALID",
+              "Satış ileri bir güne yazılmaz.",
+              "on"
+            );
+          const saleId = newId();
+          const days = row["valid_days"] as number | null;
+          entitlement.packages.grant({
+            ownerType: PRACTICE_RECORD_TYPES.client,
+            ownerId: client,
+            kind: kindOf(row["service_id"] as string),
+            unit: "session",
+            amount: row["sessions"] as number,
+            startsOn: on,
+            ...(days === null ? {} : { expiresOn: addDays(on, days - 1) }),
+            sourceType: ENTITLEMENT_SOURCES.package,
+            sourceId: saleId,
+            note: nameOf(packageId),
+          });
+          hooks.events.emit({
+            type: "practice.package.sold",
+            saleId,
+            clientId: client,
+            packageId,
+            price:
+              price ?? prices.resolve({ service: packageId, date: on }).price,
+            on,
+            dueOn,
+          });
+          return { id: saleId };
+        },
+      }),
+      /** Takes a sold package back: what was used stays charged, what was not is given up. */
+      "plans.package.cancel": operation({
+        input: z.object({ sale: id, reason }),
+        write: true,
+        run: ({ sale, reason: why }) => {
+          const found = data.db
+            .prepare(
+              `SELECT id FROM entitlement_package
+               WHERE source_type = ? AND source_id = ? AND deleted_at IS NULL`
+            )
+            .get(ENTITLEMENT_SOURCES.package, sale) as
+            { id: PackageId } | undefined;
+          if (found === undefined)
+            throw practiceError("NOT_FOUND", "Paket satışı bulunamadı.");
+          const right = entitlement.packages.get(
+            found.id
+          ) as EntitlementPackage;
+          if (right.closedOn !== null)
+            throw practiceError("WRONG_STATUS", "Bu paket zaten iade edilmiş.");
+          if (right.used === 0 && right.expired === 0)
+            entitlement.packages.cancel(right.id, {
+              version: right.version,
+              reason: why,
+            });
+          else entitlement.packages.close(right.id, { reason: why });
+          hooks.events.emit({
+            type: "practice.package.cancelled",
+            saleId: sale,
+            clientId: right.owner.id,
+            used: right.used + right.expired,
+            granted: right.granted,
+            reason: why,
+          });
+          return { used: right.used + right.expired, granted: right.granted };
+        },
+      }),
+    }),
+  };
+};
+
+export { monthsBetween, plansModule };

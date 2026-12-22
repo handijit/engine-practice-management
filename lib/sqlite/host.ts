@@ -19,6 +19,7 @@ import { coreModule } from "./modules/core";
 import { dashboardModule } from "./modules/dashboard";
 import { formsModule } from "./modules/forms";
 import { partyModule } from "./modules/party";
+import { plansModule } from "./modules/plans";
 import { retentionModule } from "./modules/retention";
 import { sampleModule } from "./modules/sample";
 import { servicesModule } from "./modules/services";
@@ -86,6 +87,7 @@ const createPracticeDataHost = ({
         ...formsModule(world),
         ...staffModule(world),
         ...servicesModule(world),
+        ...plansModule(world),
         ...retentionModule(world),
         ...shellModule(world),
         ...dashboardModule(world),

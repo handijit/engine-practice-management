@@ -1,0 +1,573 @@
+import { describe, expect, it } from "vitest";
+
+import { createPlans } from "../../lib/sqlite/plans";
+import { createRights } from "../../lib/sqlite/rights";
+import { DAY, openPractice, tl, versionOf } from "../support/practice";
+import type { Practice, Row, Values } from "../support/practice";
+
+const price4 = (lira: number): number => lira * 10_000;
+
+/** A clinic with two services and one file; its plan and its items one line away. */
+const clinic = () => {
+  const practice = openPractice();
+  const { add, call, client, list } = practice;
+  const service = (name: string, lira: number): Row =>
+    add("services.service", {
+      name,
+      sale_price: price4(lira),
+      vat_rate: 1000,
+      duration: 30,
+    });
+  const filling = service("Dolgu", 1500);
+  const crown = service("Kron", 6000);
+  const ayse = client("Ayşe Yılmaz");
+  const plan = (more: Values = {}): Row =>
+    add("plans.plan", {
+      client: ayse.id,
+      title: "Tedavi planı",
+      plan_kind: "treatment",
+      ...more,
+    });
+  const item = (of: Row, more: Values = {}): Row =>
+    add("plans.item", {
+      plan: of.id,
+      service: filling.id,
+      quantity: 1,
+      ...more,
+    });
+  const events: { readonly type: string }[] = [];
+  const { events: bus } = practice.engine().hooks;
+  for (const type of [
+    "practice.plan.decided",
+    "practice.plan_item.done",
+    "practice.plan_item.undone",
+    "practice.package.sold",
+    "practice.package.cancelled",
+  ] as const)
+    bus.on(type, (event) => {
+      events.push(event);
+    });
+  /** What the program says to a write it does not do. */
+  const refusal = (channel: string, input: unknown) => {
+    const given = practice.answer<{
+      ok: boolean;
+      code: string;
+      message: string;
+      fields: { message: string }[];
+    }>(channel, input);
+    expect(given.ok).toBe(false);
+    return {
+      code: given.code,
+      message: given.fields[0]?.message ?? given.message,
+    };
+  };
+  return {
+    ...practice,
+    refusal,
+    undo: () => practice.engine().undo.undo(),
+    ayse,
+    crown,
+    events,
+    filling,
+    item,
+    plan,
+    planOf: (id: string) => practice.get("plans.plan", id),
+    itemsOf: (id: string) =>
+      list("plans.item", { filters: { plan: [id] } }).rows,
+    accept: (of: Row, ...items: readonly Row[]) =>
+      call("plans.decide", {
+        plan: of.id,
+        items: items.map(({ id }) => ({ item: id, decision: "accepted" })),
+      }),
+  };
+};
+type Clinic = ReturnType<typeof clinic>;
+
+const balanceOf = (practice: Pick<Practice, "call">, client: Row) =>
+  practice.call<{
+    services: { service: string; remaining: number }[];
+    rights: {
+      granted: number;
+      used: number;
+      state: string;
+      startsOn: string;
+      expiresOn: string | null;
+      saleId: string | null;
+      source: string;
+    }[];
+  }>("plans.entitlement.balance", { client: client.id });
+
+describe("a plan from its first item to its end", () => {
+  it("takes the service's price, adds up, and is presented once it has an item", () => {
+    const { call, crown, item, plan, planOf, refusal } = clinic();
+    const made = plan();
+    expect(refusal("plans.present", { plan: made.id }).message).toBe(
+      "Önce plana kalem ekleyin."
+    );
+    item(made, { quantity: 2 });
+    item(made, { service: crown.id, discount: tl(500), unit_price: tl(5500) });
+    expect(planOf(made.id)).toMatchObject({
+      plan_status: "draft",
+      total: tl(3000) + tl(5000),
+      accepted_total: 0,
+    });
+    expect(call("plans.present", { plan: made.id })).toEqual({
+      status: "presented",
+    });
+    expect(refusal("plans.present", { plan: made.id }).code).toBe(
+      "WRONG_STATUS"
+    );
+  });
+
+  it("keeps what each item was told: accepted, put off and declined with their reasons", () => {
+    const { call, events, item, plan, planOf, refusal } = clinic();
+    const made = plan();
+    const [one, two, three] = [item(made), item(made), item(made)];
+    const decide = (items: readonly Values[]) => ({ plan: made.id, items });
+    expect(
+      refusal(
+        "plans.decide",
+        decide([{ item: one.id, decision: "declined", remindOn: "2027-01-10" }])
+      ).message
+    ).toBe("Nedenini yazın.");
+    expect(
+      refusal(
+        "plans.decide",
+        decide([
+          {
+            item: one.id,
+            decision: "declined",
+            reason: "Pahalı",
+            remindOn: DAY,
+          },
+        ])
+      ).message
+    ).toBe("Hatırlatma için ileri bir gün seçin.");
+    expect(
+      call(
+        "plans.decide",
+        decide([
+          { item: one.id, decision: "accepted" },
+          {
+            item: two.id,
+            decision: "postponed",
+            reason: "Bayramdan sonra",
+            remindOn: "2027-01-10",
+          },
+          {
+            item: three.id,
+            decision: "declined",
+            reason: "Pahalı",
+            remindOn: "2027-03-01",
+          },
+        ])
+      )
+    ).toEqual({ status: "partially_accepted" });
+    expect(planOf(made.id)).toMatchObject({
+      accepted_total: tl(1500),
+      open_total: tl(1500),
+    });
+    expect(events).toMatchObject([
+      { type: "practice.plan.decided", planId: made.id },
+    ]);
+  });
+
+  it("says why when all of it is declined, and refuses another plan's item", () => {
+    const { call, item, plan, planOf, refusal } = clinic();
+    const made = plan();
+    const other = item(plan({ title: "Öteki plan" }));
+    const items = [item(made), item(made)].map(({ id }) => ({
+      item: id,
+      decision: "declined",
+      reason: "Pahalı",
+      remindOn: "2027-03-01",
+    }));
+    expect(call("plans.decide", { plan: made.id, items })).toEqual({
+      status: "declined",
+    });
+    expect(planOf(made.id)["decline_reason"]).toBe("Pahalı");
+    expect(
+      refusal("plans.decide", {
+        plan: made.id,
+        items: [{ item: other.id, decision: "accepted" }],
+      }).message
+    ).toBe("Kalem bu planın değil.");
+  });
+
+  it("goes on stage by stage and ends with its last item", () => {
+    const { accept, call, events, item, plan, planOf, refusal } = clinic();
+    const made = plan();
+    const crown = item(made, {
+      stages: [{ title: "Ölçü" }, { title: "Prova" }, { title: "Teslim" }],
+    });
+    expect(refusal("plans.item.advance", { item: crown.id }).code).toBe(
+      "WRONG_STATUS"
+    );
+    accept(made, crown);
+    expect(planOf(made.id)["plan_status"]).toBe("accepted");
+    const advance = () => call("plans.item.advance", { item: crown.id });
+    expect(advance()).toEqual({ status: "in_progress", stage: 1 });
+    expect(planOf(made.id)["plan_status"]).toBe("in_progress");
+    expect(
+      refusal("plans.decide", {
+        plan: made.id,
+        items: [{ item: crown.id, decision: "accepted" }],
+      }).code
+    ).toBe("WRONG_STATUS");
+    advance();
+    expect(advance()).toEqual({ status: "done", stage: 3 });
+    expect(planOf(made.id)).toMatchObject({
+      plan_status: "completed",
+      open_total: 0,
+    });
+    expect(events.at(-1)).toMatchObject({
+      type: "practice.plan_item.done",
+      itemId: crown.id,
+      on: DAY,
+    });
+  });
+
+  it("steps back when what did it is opened again", () => {
+    const { accept, engine, events, item, plan, planOf } = clinic();
+    const made = plan();
+    const one = item(made);
+    accept(made, one);
+    const plans = createPlans(engine());
+    const within = (work: () => unknown) =>
+      engine().operations.transaction(work as never);
+    within(() => plans.advance(one.id));
+    within(() => plans.retreat(one.id));
+    expect(planOf(made.id)["plan_status"]).toBe("accepted");
+    expect(events.at(-1)).toMatchObject({ type: "practice.plan_item.undone" });
+    expect(() => plans.retreat(one.id)).toThrow("Kalem henüz başlamadı.");
+  });
+
+  it("is taken back step by step with Geri al", () => {
+    const { accept, item, plan, planOf, undo } = clinic();
+    const made = plan();
+    accept(made, item(made));
+    undo();
+    expect(planOf(made.id)["plan_status"]).toBe("draft");
+  });
+});
+
+describe("a plan's card, its items and its goals", () => {
+  it("keeps a shown plan as it was shown", () => {
+    const { ayse, call, change, client, item, plan, refusal } = clinic();
+    const made = plan();
+    const one = item(made);
+    const values = {
+      plan: made.id,
+      service: one["service"],
+      quantity: 3,
+    };
+    expect(change("plans.item", one, values)["quantity"]).toBe(3);
+    call("plans.present", { plan: made.id });
+    expect(
+      refusal("plans.item:save", { ...versionOf(one), version: 2, ...values })
+        .message
+    ).toBe("Sunulan planın kalemi değişmez; yeni sürüm açın.");
+    const card = { title: "Yeni ad", plan_kind: "treatment" };
+    const now = call<Row>("plans.plan:get", made.id);
+    expect(
+      refusal("plans.plan:save", {
+        ...versionOf(now),
+        ...card,
+        client: client("Mehmet Kaya").id,
+      }).message
+    ).toBe("Planın dosyası değiştirilmez; yeni plan açın.");
+    expect(
+      refusal("plans.plan:save", {
+        ...versionOf(now),
+        ...card,
+        client: ayse.id,
+        valid_to: "2026-12-01",
+      }).message
+    ).toBe("Geçerlilik bugünden önce olamaz.");
+    expect(refusal("plans.plan:remove", versionOf(now)).code).toBe("BLOCKED");
+  });
+
+  it("removes an empty plan only, and an item nothing hangs on", () => {
+    const { call, item, plan, refusal } = clinic();
+    const made = plan();
+    const one = item(made);
+    expect(refusal("plans.plan:remove", versionOf(made)).message).toBe(
+      "Önce kalemlerini ve hedeflerini silin."
+    );
+    call("plans.item:remove", versionOf(one));
+    call("plans.plan:remove", versionOf(made));
+    expect(refusal("plans.item:save", { plan: made.id }).code).not.toBe("");
+  });
+
+  it("refuses a discount over the amount", () => {
+    const { filling, plan, refusal } = clinic();
+    expect(
+      refusal("plans.item:save", {
+        plan: plan().id,
+        service: filling.id,
+        quantity: 1,
+        discount: tl(1501),
+      }).message
+    ).toBe("İskonto tutardan büyük olamaz.");
+  });
+
+  it("holds goals three levels deep, each under its own plan", () => {
+    const { add, call, change, plan, refusal } = clinic();
+    const made = plan();
+    const goal = (text: string, parent: Row | null, of = made): Values => ({
+      plan: of.id,
+      text,
+      level: "long",
+      parent: parent?.id ?? null,
+      goal_status: "open",
+      progress: 0,
+    });
+    const long = add("plans.goal", goal("Yürüme", null));
+    const short = add("plans.goal", goal("Adım atma", long));
+    const target = add("plans.goal", goal("Beş adım", short));
+    expect(
+      refusal("plans.goal:save", goal("Altıncı adım", target)).message
+    ).toBe("Hedefler en çok üç düzey olur.");
+    expect(
+      refusal("plans.goal:save", {
+        ...versionOf(long),
+        ...goal("Yürüme", short),
+      }).message
+    ).toBe("Hedef kendi altına taşınamaz.");
+    expect(
+      refusal("plans.goal:save", goal("Başka", long, plan())).message
+    ).toBe("Üst hedef bu planın değil.");
+    expect(refusal("plans.goal:remove", versionOf(short)).message).toBe(
+      "Önce altındaki hedefleri silin."
+    );
+    expect(
+      change("plans.goal", target, {
+        ...goal("Beş adım", short),
+        goal_status: "achieved",
+      })["progress"]
+    ).toBe(100);
+    call("plans.goal:remove", { id: target.id, version: 2 });
+  });
+});
+
+/** S03 of the engine document: a revision keeps what hangs on the plan. */
+describe("a plan's revision", () => {
+  it("moves the items that go on and the goals, and keeps the old words", () => {
+    const { accept, add, call, item, itemsOf, plan, planOf, refusal } =
+      clinic();
+    const made = plan();
+    const [going, dropped, waiting] = [item(made), item(made), item(made)];
+    const long = add("plans.goal", {
+      plan: made.id,
+      text: "Yürüme",
+      level: "long",
+      goal_status: "open",
+      progress: 10,
+    });
+    add("plans.goal", {
+      plan: made.id,
+      text: "Adım",
+      level: "short",
+      parent: long.id,
+      goal_status: "open",
+      progress: 0,
+    });
+    expect(
+      refusal("plans.revise", { plan: made.id, reason: "Yeni bulgu" }).code
+    ).toBe("WRONG_STATUS");
+    accept(made, going);
+    call("plans.decide", {
+      plan: made.id,
+      items: [
+        {
+          item: dropped.id,
+          decision: "declined",
+          reason: "Pahalı",
+          remindOn: "2027-02-01",
+        },
+        {
+          item: waiting.id,
+          decision: "postponed",
+          reason: "Bayram",
+          remindOn: "2027-02-01",
+        },
+      ],
+    });
+    const { id: next } = call<{ id: string }>("plans.revise", {
+      plan: made.id,
+      reason: "Yeni bulgu",
+    });
+    expect(planOf(next)).toMatchObject({
+      plan_status: "draft",
+      revision: 2,
+      revision_reason: "Yeni bulgu",
+    });
+    expect(planOf(made.id)["plan_status"]).toBe("superseded");
+    expect(
+      itemsOf(next)
+        .map(({ id }) => id)
+        .sort()
+    ).toEqual([going.id, waiting.id].sort());
+    expect(itemsOf(made.id)).toHaveLength(3);
+    for (const { id } of [made, { id: next }])
+      expect(
+        call<{ total: number }>("plans.goal:list", { filters: { plan: [id] } })
+          .total
+      ).toBe(2);
+    // The accepted work goes on while the new revision is prepared.
+    call("plans.item.advance", { item: going.id });
+    expect(planOf(next)["plan_status"]).toBe("draft");
+    expect(refusal("plans.present", { plan: made.id }).code).toBe("LOCKED");
+    for (const id of [made.id, next])
+      expect(
+        call<{ rows: { revision: number }[] }>("plans.revisions", {
+          plan: id,
+        }).rows.map(({ revision }) => revision)
+      ).toEqual([2, 1]);
+  });
+});
+
+describe("the rights of a file", () => {
+  const pack = ({ add, filling }: Clinic, more: Values = {}): Row =>
+    add("services.package", {
+      name: "10 seans",
+      service: filling.id,
+      sessions: 10,
+      valid_days: 90,
+      sale_price: price4(12_000),
+      vat_rate: 1000,
+      ...more,
+    });
+
+  it("grants what a package has, for as long as it lasts, and tells who bills it", () => {
+    const practice = clinic();
+    const { ayse, call, events, refusal } = practice;
+    const { id } = pack(practice);
+    const sale = call<{ id: string }>("plans.package.sell", {
+      client: ayse.id,
+      package: id,
+    });
+    expect(balanceOf(practice, ayse)).toMatchObject({
+      services: [{ service: practice.filling.id, remaining: 10 }],
+      rights: [
+        {
+          source: "package",
+          saleId: sale.id,
+          granted: 10,
+          startsOn: DAY,
+          expiresOn: "2027-03-21",
+        },
+      ],
+    });
+    expect(events.at(-1)).toMatchObject({
+      type: "practice.package.sold",
+      price: tl(12_000),
+    });
+    expect(
+      refusal("plans.package.sell", {
+        client: ayse.id,
+        package: id,
+        on: "2026-12-23",
+      }).message
+    ).toBe("Satış ileri bir güne yazılmaz.");
+  });
+
+  it("takes a package back whole, or what is left of it", () => {
+    const practice = clinic();
+    const { ayse, call, engine, events, refusal } = practice;
+    const { id } = pack(practice, { valid_days: null });
+    const sell = (): { id: string } =>
+      call("plans.package.sell", { client: ayse.id, package: id });
+    const cancel = (sale: string) =>
+      call("plans.package.cancel", { sale, reason: "Taşındı" });
+    expect(cancel(sell().id)).toEqual({ used: 0, granted: 10 });
+    const second = sell();
+    createRights(engine().services).use({
+      client: ayse.id,
+      service: practice.filling.id,
+      quantity: 1,
+      on: DAY,
+      source: { type: "practice.encounter", id: "e1" },
+    });
+    expect(cancel(second.id)).toEqual({ used: 1, granted: 10 });
+    expect(events.at(-1)).toMatchObject({
+      type: "practice.package.cancelled",
+      used: 1,
+    });
+    expect(
+      refusal("plans.package.cancel", { sale: second.id, reason: "Yine" }).code
+    ).toBe("WRONG_STATUS");
+    expect(
+      refusal("plans.package.cancel", { sale: ayse.id, reason: "Yok" }).code
+    ).toBe("NOT_FOUND");
+    expect(balanceOf(practice, ayse).services).toMatchObject([
+      { remaining: 0 },
+    ]);
+  });
+
+  it("gives a monthly right each month of its own", () => {
+    const practice = clinic();
+    const { ayse, call, filling, refusal } = practice;
+    const grant = {
+      client: ayse.id,
+      service: filling.id,
+      source: "report",
+      amount: 8,
+      from: "2026-12-10",
+      to: "2027-02-15",
+      monthly: true,
+    };
+    expect(call("plans.entitlement.grant", grant)).toMatchObject({ count: 3 });
+    expect(
+      balanceOf(practice, ayse).rights.map(({ startsOn, expiresOn }) => [
+        startsOn,
+        expiresOn,
+      ])
+    ).toEqual([
+      ["2027-02-01", "2027-02-15"],
+      ["2027-01-01", "2027-01-31"],
+      ["2026-12-10", "2026-12-31"],
+    ]);
+    for (const [wrong, message] of [
+      [{ to: null }, "Aylık hakkın bitiş günü yazılır."],
+      [{ to: "2026-12-01" }, "Bitiş başlangıçtan önce olamaz."],
+      [{ to: "2030-12-10" }, "Aylık hak en çok üç yıl için yazılır."],
+    ] as const)
+      expect(
+        refusal("plans.entitlement.grant", { ...grant, ...wrong }).message
+      ).toBe(message);
+    expect(
+      call("plans.entitlement.grant", { ...grant, monthly: false, to: null })
+    ).toMatchObject({ count: 1 });
+  });
+});
+
+describe("what a plan adds to the file it is of", () => {
+  it("stands in its history, its summary and its sheets, and keeps it from destruction", () => {
+    const { accept, ayse, call, item, plan } = clinic();
+    const made = plan();
+    accept(made, item(made));
+    expect(
+      call<{ rows: { kind: string }[] }>("party.timeline", {
+        client: ayse.id,
+      }).rows.map(({ kind }) => kind)
+    ).toContain("plan");
+    expect(call("party.open", { client: ayse.id })).toMatchObject({
+      plans: [{ id: made.id, status: "accepted" }],
+      rights: [],
+    });
+  });
+
+  it("goes to the ones who stay when its doctor leaves", () => {
+    const { call, employee, plan, planOf } = clinic();
+    const elif = employee("Elif Demir");
+    const can = employee("Can Ak");
+    const made = plan({ staff: elif.id });
+    call("staff.handover.run", {
+      staff: elif.id,
+      targets: [can.id],
+      leftOn: DAY,
+    });
+    expect(planOf(made.id)["staff"]).toBe(can.id);
+  });
+});
