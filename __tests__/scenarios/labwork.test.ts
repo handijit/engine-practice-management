@@ -207,7 +207,10 @@ describe("a laboratory's work", () => {
       ["labwork.change", { shade: "A1" }],
     ] as const)
       expect(clinic.refusal(channel, { order, ...more })).toContain("iptal");
-    const spare = clinic.send({ planItem: null });
+    const spare = clinic.send({
+      planItem: null,
+      expectedOn: "2027-01-10",
+    });
     call("labwork.cancel", { order: spare, reason: "Yanlış yazıldı" });
     expect(
       clinic.answer<{ ok: boolean }>("labwork.order:remove", {

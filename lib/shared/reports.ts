@@ -1,176 +1,69 @@
+import { debtorsReport } from "@handijitcom/domain-party";
+import { cashDayReport } from "@handijitcom/domain-treasury";
 import type { ReportDefinition, ReportGroup } from "@handijitcom/report";
 
-type Term = (key: string) => string;
+import { daily, missed, occupancy } from "./reports/calendar";
+import {
+  diagnoses,
+  entitlements,
+  followups,
+  planDecisions,
+} from "./reports/care";
+import type { Term } from "./reports/common";
+import { consents, measurements, newClients } from "./reports/files";
+import {
+  commissions,
+  institutions,
+  labwork,
+  lots,
+  revenue,
+  stock,
+} from "./reports/money";
 
 /** Raporlar's headings: the modules that have reports, in order. */
 const REPORT_GROUPS: readonly ReportGroup[] = Object.freeze([
+  { id: "dashboard", label: "Özet" },
+  { id: "billing", label: "Para" },
+  { id: "commission", label: "Hakediş" },
+  { id: "calendar", label: "Takvim" },
   { id: "party", label: "Dosyalar" },
-  { id: "consent", label: "Aydınlatma ve rıza" },
+  { id: "plans", label: "Planlar ve haklar" },
+  { id: "encounters", label: "Görüşmeler" },
   { id: "forms", label: "Ölçümler" },
+  { id: "followups", label: "Takip" },
+  { id: "stock", label: "Stok" },
+  { id: "labwork", label: "Laboratuvar" },
+  { id: "consent", label: "Aydınlatma ve rıza" },
 ]);
-
-/**
- * The files with the day each was opened. The day is worked out in script, so the limit is there
- * to have it worked out once a row: without it SQLite asks again to filter, to sort and to show.
- */
-const OPENED_FILES = `SELECT id, file_no, display_name, display_name_sort, source, status,
-  report_day(COALESCE(first_contact_at, created_at)) AS day
-  FROM practice_client WHERE deleted_at IS NULL LIMIT -1`;
-
-/** The files opened in a period, where they came from, and who of them became a client (R04). */
-const newClients = (term: Term): ReportDefinition => ({
-  id: "new-clients",
-  group: "party",
-  title: `Yeni ${term("client.plural").toLocaleLowerCase("tr")}`,
-  description:
-    "Açılan dosyalar, nereden geldikleri ve ön kayıttan aktife geçenler.",
-  keywords: "yeni kaynak kanal ön kayıt aday dönüşüm",
-  source: `SELECT f.id AS id, f.day AS date,
-      f.file_no AS file_no, f.display_name AS name, f.display_name_sort AS name_sort,
-      CASE f.source WHEN '' THEN 'Yazılmamış' ELSE f.source END AS source_channel,
-      CASE f.status WHEN 'active' THEN 'Aktif' WHEN 'prospect' THEN 'Ön kayıt'
-        WHEN 'passive' THEN 'Pasif' ELSE 'Vefat etti' END AS status,
-      1 AS opened, f.status <> 'prospect' AS became
-    FROM (${OPENED_FILES}) f`,
-  rowKey: "id",
-  columns: [
-    { key: "date", label: "Açılış", kind: "date", sort: true },
-    { key: "file_no", label: "Dosya no", kind: "code" },
-    { key: "name", label: "Ad", kind: "text", sort: "name_sort" },
-    { key: "source_channel", label: "Nereden geldi", kind: "text" },
-    { key: "status", label: "Durum", kind: "text" },
-    { key: "opened", label: "Dosya", kind: "integer", total: "sum" },
-    { key: "became", label: "Kayıtlı", kind: "integer", total: "sum" },
-  ],
-  filters: [
-    {
-      key: "date",
-      label: "Açılış",
-      type: "dateRange",
-      column: "date",
-      default: "month",
-    },
-  ],
-  groupings: [
-    {
-      key: "source_channel",
-      label: "Geliş kanalı başına",
-      columns: ["source_channel"],
-    },
-  ],
-  sort: { key: "date", direction: "desc" },
-});
-
-/** Who was not told yet, whose answer is on an older text, who took a consent back (R17). */
-const consents = (term: Term): ReportDefinition => ({
-  id: "consents",
-  group: "consent",
-  title: "Rıza durumu",
-  description:
-    "Aydınlatması eksik olanlar, eski metinle bilgilendirilenler ve geri çekilen rızalar.",
-  keywords: "kvkk aydınlatma rıza eksik geri çekme",
-  source: `SELECT c.id || ':' || n.id AS id, c.name AS name, c.name_sort AS name_sort,
-      n.title AS topic, n.kind AS kind,
-      CASE WHEN last.decision IS NULL THEN 'missing' WHEN last.decision = 'lapsed' THEN 'missing'
-        WHEN last.decision IN ('withdrawn', 'refused') THEN last.decision
-        WHEN last.revision < (SELECT MAX(revision) FROM privacy_notice_revision WHERE notice_id = n.id)
-          THEN 'older' ELSE 'given' END AS state,
-      CASE WHEN last.decision IS NULL OR last.decision = 'lapsed' THEN 'Eksik'
-        WHEN last.decision = 'withdrawn' THEN 'Geri çekti'
-        WHEN last.decision = 'refused' THEN 'Rıza vermedi'
-        WHEN last.revision < (SELECT MAX(revision) FROM privacy_notice_revision WHERE notice_id = n.id)
-          THEN 'Eski metin' ELSE 'Tamam' END AS state_label,
-      report_day(last.decided_at) AS decided_on
-    FROM party_contact c CROSS JOIN privacy_notice n
-    LEFT JOIN (SELECT p.contact_id, p.notice_id, p.decision, p.decided_at, r.revision AS revision,
-        ROW_NUMBER() OVER (PARTITION BY p.contact_id, p.notice_id ORDER BY p.decided_at DESC, p.id DESC) AS place
-      FROM privacy_consent p JOIN privacy_notice_revision r ON r.id = p.revision_id) last
-      ON last.contact_id = c.id AND last.notice_id = n.id AND last.place = 1
-    WHERE c.deleted_at IS NULL AND n.deleted_at IS NULL
-      AND EXISTS (SELECT 1 FROM practice_client f WHERE f.contact_id = c.id
-        AND f.deleted_at IS NULL AND f.status IN ('active', 'prospect'))
-      AND (last.decision IS NOT NULL OR n.kind = 'notice')`,
-  rowKey: "id",
-  columns: [
-    { key: "name", label: term("client"), kind: "text", sort: "name_sort" },
-    { key: "topic", label: "Konu", kind: "text" },
-    { key: "state_label", label: "Durum", kind: "text" },
-    { key: "decided_on", label: "Gün", kind: "date", sort: true },
-  ],
-  filters: [
-    {
-      key: "state",
-      label: "Durum",
-      type: "choice",
-      column: "state",
-      options: [
-        { value: "missing", label: "Eksik" },
-        { value: "older", label: "Eski metin" },
-        { value: "withdrawn", label: "Geri çekti" },
-        { value: "refused", label: "Rıza vermedi" },
-        { value: "given", label: "Tamam" },
-      ],
-      default: "missing",
-    },
-  ],
-  sort: { key: "name", direction: "asc" },
-});
-
-/** What was measured and how it went, the values out of their range marked (R12). */
-const measurements = (term: Term): ReportDefinition => ({
-  id: "measurements",
-  group: "forms",
-  title: "Ölçüm gelişimi",
-  description: "Ölçülen değerler ve referans aralığının dışında kalanlar.",
-  keywords: "ölçüm tahlil referans sınır gelişim",
-  source: `SELECT m.id AS id, m.measured_on AS date, f.display_name AS name,
-      f.display_name_sort AS name_sort, f.search AS search, t.name AS measure,
-      t.name_sort AS measure_sort, m.qualifier AS qualifier, m.value AS value, t.unit AS unit,
-      m.out_of_range AS is_outside
-    FROM practice_measurement m JOIN practice_measure_type t ON t.id = m.measure_type_id
-    JOIN practice_client f ON f.id = m.client_id AND f.deleted_at IS NULL
-    WHERE m.deleted_at IS NULL`,
-  rowKey: "id",
-  columns: [
-    { key: "date", label: "Gün", kind: "date", sort: true },
-    { key: "name", label: term("client"), kind: "text", sort: "name_sort" },
-    { key: "measure", label: "Ölçüm", kind: "text", sort: "measure_sort" },
-    { key: "qualifier", label: "Yer ya da yön", kind: "text" },
-    {
-      key: "value",
-      label: "Değer",
-      kind: "quantity",
-      unit: { field: "unit" },
-    },
-    { key: "is_outside", label: "Sınır dışı", kind: "boolean" },
-  ],
-  filters: [
-    {
-      key: "date",
-      label: "Gün",
-      type: "dateRange",
-      column: "date",
-      default: "last90",
-    },
-    { key: "search", label: term("client"), type: "search", column: "search" },
-    {
-      key: "is_outside",
-      label: "Sınır dışı",
-      type: "boolean",
-      column: "is_outside",
-    },
-  ],
-  sort: { key: "date", direction: "desc" },
-});
 
 /**
  * The engine's reports (Raporlar) in the program's words: the screen, printout and Excel of each
  * come from its definition.
  */
 const practiceReports = (term: Term): readonly ReportDefinition[] => [
+  daily(term),
+  cashDayReport({
+    id: "cash-day",
+    group: "billing",
+    partyLabel: "Kimden",
+    kinds: [{ id: "refund" }],
+  }),
+  revenue(term),
+  debtorsReport({ id: "debtors", group: "billing", partyLabel: "Kim" }),
+  institutions(term),
+  commissions(term),
+  occupancy(term),
+  missed(term),
   newClients(term),
-  consents(term),
+  planDecisions(term),
+  entitlements(term),
+  diagnoses(term),
   measurements(term),
+  followups(term),
+  stock(term),
+  lots(term),
+  labwork(term),
+  consents(term),
 ];
 
 export { practiceReports, REPORT_GROUPS };

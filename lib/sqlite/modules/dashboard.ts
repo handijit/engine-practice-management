@@ -19,6 +19,7 @@ const dashboardModule = ({
   operations,
   outputs,
   program,
+  services,
 }: PracticeWorld): OperationTable => {
   registerReportFunctions(db.raw);
   const definitions = practiceReports(program.term);
@@ -27,6 +28,12 @@ const dashboardModule = ({
     definitions: () => definitions,
     groups: REPORT_GROUPS,
     isModuleOn: program.isModuleOn,
+    choices: {
+      staff: () =>
+        services.employee.staff
+          .list({ status: "all", limit: 500 })
+          .rows.map(({ id, name }) => ({ value: id, label: name })),
+    },
     today: clock.today,
     now: clock.now,
   });

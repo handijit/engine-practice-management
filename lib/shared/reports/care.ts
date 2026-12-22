@@ -1,0 +1,275 @@
+import type { ReportDefinition } from "@handijitcom/report";
+
+import {
+  FOLLOWUP_KINDS,
+  FOLLOWUP_STATUSES,
+  MANUAL_FOLLOWUP,
+  STEP_KINDS,
+} from "../followups";
+import { PLAN_ITEM_STATUSES } from "../records/plans";
+import { MONTH_FILTER, staffFilter, TODAY_FILTER, wordOf } from "./common";
+import type { Term } from "./common";
+
+/** What was offered in the plans and what the clients said to it (R05). */
+const planDecisions = (term: Term): ReportDefinition => ({
+  id: "plan-decisions",
+  group: "plans",
+  title: `${term("plan")} kabulü`,
+  description:
+    "Sunulan kalemlerden kabul edilenler, bekletilenler ve vazgeçilenler, nedeniyle.",
+  keywords: "plan teklif kabul red vazgeçme neden oran huni",
+  source: `SELECT i.id AS id, p.presented_on AS date, c.display_name AS client_name,
+      c.display_name_sort AS client_sort, p.title AS plan, q.name AS service,
+      COALESCE(e.name, '') AS staff, p.staff_id AS staff_id,
+      ${wordOf("i.status", PLAN_ITEM_STATUSES)} AS decision, i.reason AS reason, 1 AS offered,
+      i.status IN ('accepted', 'in_progress', 'done') AS accepted, i.status = 'postponed' AS postponed,
+      i.status IN ('declined', 'cancelled') AS declined,
+      i.unit_price * i.quantity - i.discount AS amount,
+      CASE WHEN i.status IN ('accepted', 'in_progress', 'done')
+        THEN i.unit_price * i.quantity - i.discount ELSE 0 END AS accepted_amount
+    FROM practice_plan_item i JOIN practice_plan p ON p.id = i.plan_id AND p.deleted_at IS NULL
+      AND p.presented_on IS NOT NULL AND p.status <> 'superseded'
+    JOIN practice_client c ON c.id = p.client_id JOIN product_product q ON q.id = i.service_id
+    LEFT JOIN employee_staff e ON e.id = p.staff_id
+    WHERE i.deleted_at IS NULL`,
+  rowKey: "id",
+  fields: ["client_sort", "staff_id"],
+  columns: [
+    { key: "date", label: "Sunuluş", kind: "date", sort: true },
+    {
+      key: "client_name",
+      label: term("client"),
+      kind: "text",
+      sort: "client_sort",
+    },
+    { key: "plan", label: term("plan"), kind: "text" },
+    { key: "service", label: term("service"), kind: "text" },
+    { key: "staff", label: term("staff"), kind: "text" },
+    { key: "decision", label: "Karar", kind: "text" },
+    { key: "reason", label: "Neden", kind: "text" },
+    { key: "offered", label: "Sunulan", kind: "integer", total: "sum" },
+    {
+      key: "accepted",
+      label: "Kabul",
+      kind: "integer",
+      total: "sum",
+      sort: true,
+    },
+    { key: "postponed", label: "Bekletilen", kind: "integer", total: "sum" },
+    { key: "declined", label: "Vazgeçilen", kind: "integer", total: "sum" },
+    { key: "amount", label: "Tutar", kind: "money", total: "sum", sort: true },
+    {
+      key: "accepted_amount",
+      label: "Kabul edilen tutar",
+      kind: "money",
+      total: "sum",
+      sort: true,
+    },
+  ],
+  filters: [MONTH_FILTER, staffFilter(term, "staff_id")],
+  groupings: [
+    {
+      key: "reason",
+      label: "Karar ve nedene göre",
+      columns: ["decision", "reason"],
+    },
+    { key: "staff", label: `${term("staff")} başına`, columns: ["staff"] },
+    {
+      key: "service",
+      label: `${term("service")} başına`,
+      columns: ["service"],
+    },
+  ],
+  sort: { key: "date", direction: "desc" },
+});
+
+/** The rights that were bought or given, how much of each is used, and until when (R11). */
+const entitlements = (term: Term): ReportDefinition => ({
+  id: "entitlements",
+  group: "plans",
+  title: "Kalan haklar",
+  description:
+    "Satılan ve verilen seans hakları; kullanılan, kalan ve süresi dolanlar.",
+  keywords: "seans hak paket kalan biten süresi",
+  source: ({ today }) => ({
+    sql: `WITH held AS (
+        SELECT k.id AS id, k.starts_on AS date, k.owner_id AS owner, k.kind AS kind,
+          CASE WHEN k.expires_on IS NULL THEN NULL
+            ELSE date(k.expires_on, '+' || COALESCE(SUM(m.extend_days), 0) || ' days') END AS expires_on,
+          COALESCE(SUM(CASE WHEN m.kind = 'grant' THEN m.units END), 0) AS granted,
+          COALESCE(SUM(CASE WHEN m.kind IN ('consume', 'refund') THEN -m.units END), 0) AS used,
+          COALESCE(SUM(m.units), 0) AS remaining,
+          MAX(m.kind = 'close') AS is_closed
+        FROM entitlement_package k LEFT JOIN entitlement_movement m ON m.package_id = k.id
+          AND m.reversed_by IS NULL AND m.reverses_id IS NULL
+        WHERE k.deleted_at IS NULL AND k.owner_type = 'practice.client' GROUP BY k.id)
+      SELECT h.id AS id, h.date AS date, c.display_name AS client_name,
+        c.display_name_sort AS client_sort, COALESCE(n.name, '') AS service, h.granted AS granted,
+        h.used AS used, h.remaining AS remaining, h.expires_on AS expires_on,
+        CASE WHEN h.is_closed THEN 'İptal' WHEN h.expires_on < ?1 THEN 'Süresi doldu'
+          WHEN h.remaining <= 0 THEN 'Bitti' ELSE 'Kullanılıyor' END AS state
+      FROM held h JOIN practice_client c ON c.id = h.owner AND c.deleted_at IS NULL
+      LEFT JOIN practice_service s ON s.id = substr(h.kind, 2, 8) || '-' || substr(h.kind, 10, 4)
+        || '-' || substr(h.kind, 14, 4) || '-' || substr(h.kind, 18, 4) || '-' || substr(h.kind, 22)
+      LEFT JOIN product_product n ON n.id = s.product_id`,
+    params: [today as string],
+  }),
+  rowKey: "id",
+  fields: ["client_sort"],
+  columns: [
+    { key: "date", label: "Başlangıç", kind: "date", sort: true },
+    {
+      key: "client_name",
+      label: term("client"),
+      kind: "text",
+      sort: "client_sort",
+    },
+    { key: "service", label: term("service"), kind: "text" },
+    { key: "granted", label: "Hak", kind: "integer", total: "sum" },
+    { key: "used", label: "Kullanılan", kind: "integer", total: "sum" },
+    {
+      key: "remaining",
+      label: "Kalan",
+      kind: "integer",
+      total: "sum",
+      sort: true,
+    },
+    { key: "expires_on", label: "Son gün", kind: "date", sort: true },
+    { key: "state", label: "Durum", kind: "text" },
+  ],
+  filters: [
+    {
+      key: "state",
+      label: "Durum",
+      type: "choice",
+      column: "state",
+      options: ["Kullanılıyor", "Bitti", "Süresi doldu", "İptal"].map(
+        (value) => ({ value, label: value })
+      ),
+      default: "Kullanılıyor",
+    },
+    TODAY_FILTER,
+  ],
+  groupings: [
+    {
+      key: "service",
+      label: `${term("service")} başına`,
+      columns: ["service"],
+    },
+  ],
+  sort: { key: "remaining", direction: "asc" },
+});
+
+/** What came of the calls (R06). */
+const followups = (term: Term): ReportDefinition => ({
+  id: "followups",
+  group: "followups",
+  title: "Takip sonuçları",
+  description:
+    "Takibe düşenlerden kaçı arandı, kaçına randevu verildi, kaçı geldi.",
+  keywords: "takip arama dönüşüm randevu geri gelen",
+  source: `SELECT f.id AS id, f.due_on AS date, c.display_name AS client_name,
+      c.display_name_sort AS client_sort, f.detail AS detail,
+      ${wordOf(
+        "f.trigger_code",
+        [...FOLLOWUP_KINDS, ...STEP_KINDS, MANUAL_FOLLOWUP].map(
+          ({ id, label }) => ({ value: id, label })
+        )
+      )} AS kind,
+      ${wordOf("f.status", FOLLOWUP_STATUSES)} AS state, 1 AS listed,
+      f.attempts > 0 OR f.last_outcome IS NOT NULL AS called, f.status = 'booked' AS booked,
+      COALESCE((SELECT s.status IN ('arrived', 'done') FROM practice_appointment a
+        JOIN scheduling_appointment s ON a.source_type = 'scheduling.appointment' AND s.id = a.source_id
+        WHERE a.id = f.booking_id), 0) AS came
+    FROM reminder_followup f JOIN practice_client c ON c.id = f.subject_id
+    WHERE f.deleted_at IS NULL`,
+  rowKey: "id",
+  fields: ["client_sort"],
+  columns: [
+    { key: "kind", label: "Liste", kind: "text" },
+    { key: "date", label: "Gün", kind: "date", sort: true },
+    {
+      key: "client_name",
+      label: term("client"),
+      kind: "text",
+      sort: "client_sort",
+    },
+    { key: "detail", label: "Neden", kind: "text" },
+    { key: "state", label: "Durum", kind: "text" },
+    {
+      key: "listed",
+      label: "Takibe düşen",
+      kind: "integer",
+      total: "sum",
+      sort: true,
+    },
+    { key: "called", label: "Aranan", kind: "integer", total: "sum" },
+    {
+      key: "booked",
+      label: "Randevu verilen",
+      kind: "integer",
+      total: "sum",
+      sort: true,
+    },
+    { key: "came", label: "Gelen", kind: "integer", total: "sum", sort: true },
+  ],
+  filters: [MONTH_FILTER],
+  groupings: [{ key: "kind", label: "Listeye göre", columns: ["kind"] }],
+  defaultGrouping: "kind",
+  sort: { key: "listed", direction: "desc" },
+});
+
+/** What was found, and how often (R13). */
+const diagnoses = (term: Term): ReportDefinition => ({
+  id: "diagnoses",
+  group: "encounters",
+  title: "Tanı dağılımı",
+  description: "Yazılan tanılar ve kaç kez yazıldıkları.",
+  keywords: "tanı dağılım kronik icd",
+  source: `SELECT d.id AS id, e.seen_on AS date, c.display_name AS client_name,
+      c.display_name_sort AS client_sort, d.code AS code, d.text AS diagnosis,
+      d.chronic_group AS chronic_group, s.name AS staff, e.staff_id AS staff_id, 1 AS times
+    FROM practice_diagnosis d JOIN practice_encounter e ON e.id = d.encounter_id
+      AND e.deleted_at IS NULL AND e.status <> 'cancelled'
+    JOIN practice_client c ON c.id = e.client_id JOIN employee_staff s ON s.id = e.staff_id
+    WHERE d.deleted_at IS NULL`,
+  rowKey: "id",
+  fields: ["client_sort", "staff_id"],
+  columns: [
+    { key: "date", label: "Gün", kind: "date", sort: true },
+    {
+      key: "client_name",
+      label: term("client"),
+      kind: "text",
+      sort: "client_sort",
+    },
+    { key: "code", label: "Kod", kind: "code" },
+    { key: "diagnosis", label: "Tanı", kind: "text" },
+    { key: "chronic_group", label: "Kronik grup", kind: "text" },
+    { key: "staff", label: term("staff"), kind: "text" },
+    {
+      key: "times",
+      label: "Sayı",
+      kind: "integer",
+      total: "sum",
+      sort: true,
+    },
+  ],
+  filters: [MONTH_FILTER, staffFilter(term, "staff_id")],
+  groupings: [
+    {
+      key: "diagnosis",
+      label: "Tanıya göre",
+      columns: ["code", "diagnosis"],
+    },
+    {
+      key: "chronic_group",
+      label: "Kronik gruba göre",
+      columns: ["chronic_group"],
+    },
+  ],
+  defaultGrouping: "diagnosis",
+  sort: { key: "times", direction: "desc" },
+});
+
+export { diagnoses, entitlements, followups, planDecisions };
