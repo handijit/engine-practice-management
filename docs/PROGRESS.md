@@ -25,8 +25,13 @@ table of section 3.1 and every domain package's is in the first migration.
 
 ## Open
 
-- Data side written, screens to come: `plans`, `calendar`, `encounters`, `messaging`, `followups`.
-- To write: `quotes`, `billing` (next), `commission`, `stock`, `labwork`, `reception`, and the whole menu.
+- The data side of every module is written; the screens of slice 2 and the whole menu are to come.
+- Guided tours (TASARIM section 11), before the last qa run: `lib/react/tours.ts` with the general tour and one for
+  each task of ux section 3 (G1 to G9), given to `ProgramFrame tours`; the pattern is engine-workforce-and-hr's.
+  `qa.e2e.ts` runs them with `tours: { open }`.
+- `@handijitcom/qa`, once 3.12.1 is on npm and its tree is clean: a program that gives no tour is a finding, and a
+  step's target must be pressable, not only visible (`tour.step-missing` checks presence already). Tried on an engine
+  with tours (service, workforce) and on one without.
 - `account-statement` is `party`'s output; `billing` adds how its documents are named (`statementSources`).
 - A module that locks a day or a period (`billing`, `encounters`) gives the lock to `beforeWrite` of
   `createEngineDataHost` too, or "Geri al" changes a locked record; a test proves the refusal.
