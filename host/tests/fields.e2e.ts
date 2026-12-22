@@ -5,6 +5,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import { click, menu, more, openRow, tab } from "./drive";
 import { launchHost, passFirstStart } from "./launch";
+import { expectWhole } from "./lines";
 
 const dialog = (page: Page): Locator => page.getByRole("dialog").last();
 const field = (page: Page, label: string | RegExp): Locator =>
@@ -48,6 +49,7 @@ test("what is typed in a record's dialog is there when it is opened again", asyn
     await open();
     await expect(cells(page, "combobox").last()).toContainText("Kontrol");
     await expect(cells(page, "textbox").last()).toHaveValue("650,50");
+    await expectWhole(page, "a price list");
     await close(page);
   });
 
@@ -67,7 +69,51 @@ test("what is typed in a record's dialog is there when it is opened again", asyn
     await more(page, "Kullanılan malzeme");
     await expect(cells(page, "combobox").last()).toContainText(name);
     await expect(cells(page, "textbox").last()).toHaveValue("2,5");
+    await expectWhole(page, "what a service uses");
     await close(page);
+  });
+
+  await test.step("the papers a service asks for", async () => {
+    await menu(page, "Hizmetler ve paketler");
+    await tab(page, /^Hizmetler/);
+    await openRow(page, /Muayene/);
+    await more(page, "Gereken belgeler ve durum");
+    await dialog(page).getByRole("button", { name: "Satır ekle" }).click();
+    await cells(page, "textbox")
+      .last()
+      .fill("Sevk kâğıdı ve son altı ayın tahlilleri");
+    await expectWhole(page, "the papers");
+    await save(page);
+    await expect(page.getByText("Sevk kâğıdı").first()).toBeVisible();
+  });
+
+  await test.step("a working week", async () => {
+    await menu(page, "Personel");
+    await openRow(page, /Elif Demir/);
+    await more(page, "Çalışma saatlerini düzenle");
+    await expectWhole(page, "a working week");
+    await close(page);
+  });
+
+  await test.step("the stages of a plan's item", async () => {
+    await menu(page, "Planlar");
+    await click(page, "Yeni plan");
+    await choose(
+      page,
+      dialog(page).getByRole("combobox").first(),
+      "Ayşe Yılmaz"
+    );
+    await field(page, /^Başlık/).fill("Kron planı");
+    await save(page);
+    await click(page, "Kalem ekle");
+    await dialog(page).getByRole("button", { name: "Satır ekle" }).click();
+    await cells(page, "textbox").last().fill("Ölçü ve prova randevusu");
+    await expectWhole(page, "a plan's item");
+    await choose(page, field(page, /^Hizmet/), "Kontrol");
+    await save(page);
+    await expect(
+      page.getByText("Ölçü ve prova randevusu").first()
+    ).toBeVisible();
   });
 
   await test.step("the days that suit who waits", async () => {
@@ -87,6 +133,7 @@ test("what is typed in a record's dialog is there when it is opened again", asyn
     await open();
     await expect(cells(page, "combobox").last()).toContainText("Çarşamba");
     await expect(field(page, "Saatten sonra")).toHaveValue("14:00");
+    await expectWhole(page, "who waits");
     await close(page);
   });
 
@@ -145,6 +192,7 @@ test("what is typed in a record's dialog is there when it is opened again", asyn
     await expect(field(page, "En az")).toHaveValue("30");
     await expect(field(page, "En çok")).toHaveValue("250");
     await expect(cells(page, "textbox").last()).toHaveValue("Ayakta");
+    await expectWhole(page, "a measurement");
     await close(page);
   });
 
