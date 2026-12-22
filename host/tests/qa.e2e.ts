@@ -1,6 +1,6 @@
 // The design standard's acceptance gates (TASARIM section 12) on the built host, with
-// @handijitcom/qa: every screen, tab and dialog in both themes and the size set. The report goes
-// to host/qa-report. The engine adds its screens, dialogs and tasks (program-docs ux/) here.
+// @handijitcom/qa: every screen, tab and dialog in both themes and the size set, of people's files
+// and of animals'. The report goes to host/qa-report.
 import { join } from "node:path";
 
 import {
@@ -14,49 +14,234 @@ import { test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { PROGRAM } from "../program";
-import { settings } from "./drive";
+import { click, menu, more, openRow, settings, tab } from "./drive";
 import { launchHost, launchReadOnlyHost, passFirstStart } from "./launch";
 
 /** qa hands its structural page; the program's page is Playwright's. */
 const asPage = (page: QaPage): Page => page as unknown as Page;
+type Dialog = { name: string; open: (page: QaPage) => Promise<void> };
 
-const section = (name: string) => ({
+const section = (name: string, dialogs: readonly string[] = []) => ({
   name: `Ayarlar: ${name}`,
   open: (page: QaPage) => settings(asPage(page), name),
+  dialogs: dialogs.map(pressed),
 });
+const pressed = (name: string): Dialog => ({
+  name,
+  open: (page) => click(asPage(page), name),
+});
+const act = (name: string): Dialog => ({
+  name,
+  open: (page) => more(asPage(page), name),
+});
+const row = (name: string, text: RegExp): Dialog => ({
+  name,
+  open: (page) => openRow(asPage(page), text),
+});
+/** Opens the page of a row in a list of the menu, on its tab. */
+const listed =
+  (item: string, listTab: RegExp, text: RegExp) =>
+  async (page: QaPage): Promise<void> => {
+    await menu(asPage(page), item);
+    await tab(asPage(page), listTab);
+    await openRow(asPage(page), text);
+  };
+/** Opens the page of a row in a settings list. */
+const kept =
+  (name: string, text: RegExp) =>
+  async (page: QaPage): Promise<void> => {
+    await settings(asPage(page), name);
+    await openRow(asPage(page), text);
+  };
+const FILE_TABS = ["Özet", "Formlar ve ölçümler", "Belgeler", "Hesap", "Rıza"];
 
-test("QA gates", async () => {
-  test.setTimeout(60 * 60_000);
-  const { app, page } = await launchHost();
-  await passFirstStart(page, { company: "Demir Ticaret", isSample: true });
-  const qa = defineQa({
-    app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
-    routes: [
-      { name: "Bugün", open: { menu: "Bugün" } },
-      { name: "Raporlar", open: { menu: "Raporlar" } },
-      ...["Firma", "Örnek veri", "Yedekleme", "Lisans"].map(section),
-    ],
-  });
-  const report = await runQa(page, qa, {
-    out: join(import.meta.dirname, "../qa-report"),
-  });
+/** Every screen of the engine; the read-only turn opens no dialog, its ways in are greyed. */
+const peopleRoutes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
+  [
+    { name: "Bugün", open: { menu: "Bugün" } },
+    {
+      name: "Danışanlar",
+      open: { menu: "Danışanlar" },
+      tabs: ["Aktif", "Ön kayıt", "Pasif", "Borçlular", "Gruplar", "Tümü"],
+    },
+    {
+      name: "Danışan",
+      open: listed("Danışanlar", /^Tümü/, /Ayşe Yılmaz/),
+      tabs: FILE_TABS,
+      dialogs: [
+        act("Bilgileri düzenle"),
+        act("İletişimi düzenle"),
+        act("Form doldur"),
+        act("Ölçüm gir"),
+        act("Aynı kaydı birleştir"),
+        act("Kişisel veriyi imha et"),
+        act("Boş dosyayı sil"),
+      ],
+    },
+    {
+      name: "Çocuk danışan",
+      open: listed("Danışanlar", /^Tümü/, /Deniz Arslan/),
+    },
+    ...(hasDialogs
+      ? [
+          {
+            name: "Yeni danışan",
+            open: async (page: QaPage) => {
+              await menu(asPage(page), "Danışanlar");
+              await click(asPage(page), "Yeni danışan");
+            },
+          },
+          {
+            name: "Rıza kararı",
+            open: async (page: QaPage) => {
+              await listed("Danışanlar", /^Tümü/, /Ayşe Yılmaz/)(page);
+              await tab(asPage(page), /^Rıza/);
+            },
+            dialogs: [pressed("Kararı yaz")],
+          },
+          {
+            name: "İşlem rıza formu",
+            open: async (page: QaPage) => {
+              await listed("Danışanlar", /^Tümü/, /Ayşe Yılmaz/)(page);
+              await tab(asPage(page), /^Rıza/);
+              await click(asPage(page), "İşlem rıza formu");
+            },
+          },
+        ]
+      : []),
+    {
+      name: "Yarım form",
+      open: async (page: QaPage) => {
+        await listed("Danışanlar", /^Tümü/, /Ayşe Yılmaz/)(page);
+        await tab(asPage(page), /^Formlar/);
+        await openRow(asPage(page), /Yarım/);
+      },
+      tabs: ["Yanıtlar", "Öncekilerle karşılaştır"],
+    },
+    {
+      name: "Uzman",
+      open: kept("Personel", /Elif Demir/),
+      tabs: ["Bilgiler", "Danışanlar"],
+      dialogs: [
+        act("Bilgileri düzenle"),
+        act("Çalışma saatlerini düzenle"),
+        act("İşten ayrıldı"),
+      ],
+    },
+    {
+      name: "Hizmet",
+      open: kept("Hizmet ve paketler", /Küçük girişim/),
+      tabs: ["Bilgiler", "Onam metinleri"],
+      dialogs: [act("Bilgileri düzenle"), act("Gereken belgeler ve durum")],
+    },
+    {
+      name: "Kurum",
+      open: kept("Kurumlar", /Güven Sigorta .*Sigorta 1$/),
+      tabs: ["Bilgiler", "Hesap"],
+      dialogs: [act("Bilgileri düzenle")],
+    },
+    {
+      name: "Form şablonu",
+      open: kept("Formlar ve ölçümler", /Başvuru formu/),
+      tabs: ["Sorular", "Puanlar"],
+      dialogs: [
+        pressed("Soru ekle"),
+        row("Seçenekli soru", /Uyku/),
+        row("Ölçek sorusu", /Ağrı/),
+        pressed("Yayınla"),
+        act("Adını ve türünü düzenle"),
+      ],
+    },
+    { name: "Raporlar", open: { menu: "Raporlar" } },
+    section("Kurum bilgisi"),
+    section("Personel", ["Uzman ekle", "Branş ekle"]),
+    section("Hizmet ve paketler", [
+      "Hizmet ekle",
+      "Paket ekle",
+      "Fiyat listesi ekle",
+      "Katkı payı kuralı ekle",
+    ]),
+    section("Kurumlar", ["Kurum ekle"]),
+    section("Formlar ve ölçümler", [
+      "Form şablonu ekle",
+      "Ölçüm tipi ekle",
+      "Tanı ekle",
+    ]),
+    section("Aydınlatma ve rıza metinleri", [
+      "Tamamla ve yayınla",
+      "Metin ekle",
+    ]),
+    section("Saklama ve imha", ["Saklama kuralı ekle"]),
+    section("İçe ve dışa aktarma"),
+    section("Örnek veri"),
+    section("Yedekleme"),
+    section("Lisans"),
+  ].map((route) => (hasDialogs ? route : { ...route, dialogs: undefined }));
+
+const animalRoutes = [
+  { name: "Bugün", open: { menu: "Bugün" } },
+  {
+    name: "Hayvanlar",
+    open: { menu: "Hayvanlar" },
+    tabs: ["Aktif", "Borçlular", "Sahipler", "Tümü"],
+  },
+  {
+    name: "Yeni hayvan",
+    open: async (page: QaPage) => {
+      await menu(asPage(page), "Hayvanlar");
+      await click(asPage(page), "Yeni hayvan");
+    },
+  },
+  {
+    name: "Hayvan",
+    open: listed("Hayvanlar", /^Tümü/, /Pamuk/),
+    tabs: FILE_TABS,
+    dialogs: [act("Bilgileri düzenle"), act("Kişisel veriyi imha et")],
+  },
+  {
+    name: "Sahip",
+    open: listed("Hayvanlar", /^Sahipler/, /Ayşe Yılmaz/),
+    tabs: ["Bilgiler", "Hesap"],
+    dialogs: [act("Bilgileri düzenle"), act("İletişimi düzenle")],
+  },
+];
+
+const gate = async (
+  { app, page }: Awaited<ReturnType<typeof launchReadOnlyHost>>,
+  routes: readonly object[],
+  folder: string
+): Promise<void> => {
+  const report = await runQa(
+    page,
+    defineQa({
+      app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
+      routes: routes as never,
+    }),
+    { out: join(import.meta.dirname, "../qa-report", folder) }
+  );
   await app.close();
   assertQaPassed(report);
+};
+
+test("QA gates of people's files", async () => {
+  test.setTimeout(90 * 60_000);
+  const host = await launchHost();
+  await passFirstStart(host.page, { company: "Demir Klinik", isSample: true });
+  await gate(host, peopleRoutes({ hasDialogs: true }), "people");
+});
+
+test("QA gates of animals' files", async () => {
+  test.setTimeout(60 * 60_000);
+  const host = await launchHost({ isAnimals: true });
+  await passFirstStart(host.page, {
+    company: "Demir Veteriner",
+    isSample: true,
+  });
+  await gate(host, animalRoutes, "animals");
 });
 
 test("QA gates of the read-only program", async () => {
-  test.setTimeout(30 * 60_000);
-  const { app, page } = await launchReadOnlyHost("Demir Ticaret");
-  const qa = defineQa({
-    app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
-    routes: [
-      { name: "Bugün", open: { menu: "Bugün" } },
-      ...["Firma", "Yedekleme", "Lisans"].map(section),
-    ],
-  });
-  const report = await runQa(page, qa, {
-    out: join(import.meta.dirname, "../qa-report/read-only"),
-  });
-  await app.close();
-  assertQaPassed(report);
+  test.setTimeout(60 * 60_000);
+  const host = await launchReadOnlyHost("Demir Klinik");
+  await gate(host, peopleRoutes({ hasDialogs: false }), "read-only");
 });

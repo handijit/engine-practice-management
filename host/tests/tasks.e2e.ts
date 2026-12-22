@@ -1,0 +1,320 @@
+// The first slice's work, done as a user does it: by clicks, in the built host. The words a
+// patient brings are looked for in every file of the user folder afterwards, and not found.
+import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { expect, test } from "@playwright/test";
+import type { ElectronApplication, Page } from "@playwright/test";
+
+import { filesUnder, filesWithPlain } from "./disk";
+import {
+  answerDialogs,
+  bridge,
+  click,
+  menu,
+  more,
+  op,
+  openRow,
+  settings,
+  tab,
+} from "./drive";
+import { launchHost, passFirstStart, unlock } from "./launch";
+
+/** One red pixel: a photo with a thumbnail. */
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
+  "base64"
+);
+const PLAIN = [
+  "Karadağ",
+  "karadag",
+  "Penisilin",
+  "penisilin",
+  "Migren",
+  "migren",
+  "kan-tahlili",
+  "Topçuoğlu",
+  "topcuoglu",
+];
+
+const field = (page: Page, name: string | RegExp) =>
+  page.getByRole("textbox", { name }).first();
+/** The same in the open dialog: the page behind it has fields of like names. */
+const asked = (page: Page, name: string | RegExp) =>
+  dialogOf(page).getByRole("textbox", { name }).first();
+const next = (page: Page) => click(page, "İleri");
+const dialogOf = (page: Page) => page.getByRole("dialog").last();
+/** Picks an option of a select or a searched choice. */
+const choose = async (page: Page, name: string, option: string | RegExp) => {
+  await dialogOf(page).getByRole("combobox", { name }).first().click();
+  await page.getByRole("option", { name: option }).first().click();
+};
+const chip = (page: Page, name: string) =>
+  page
+    .getByRole("radio", { name, exact: true })
+    .or(page.getByRole("button", { name, exact: true }))
+    .first();
+const told = (page: Page, text: string | RegExp) =>
+  expect(page.getByText(text).first()).toBeVisible();
+
+const openFile = async (page: Page, name: RegExp) => {
+  await menu(page, "Danışanlar");
+  await tab(page, /^Tümü/);
+  await openRow(page, name);
+};
+const outside = mkdtempSync(join(tmpdir(), "qa-files-"));
+const outsideFile = (name: string, content: Buffer | string): string => {
+  const path = join(outside, name);
+  writeFileSync(path, content);
+  return path;
+};
+const total = async (page: Page, channel: string): Promise<number> =>
+  (await op<{ total: number }>(page, `${channel}:list`, {})).total;
+
+test("a clinic's first day, a destruction, a backup and another computer", async () => {
+  test.setTimeout(8 * 60_000);
+  let app: ElectronApplication;
+  let page: Page;
+  const first = await launchHost();
+  ({ app, page } = first);
+  const { folder } = first;
+  const code = await passFirstStart(page, {
+    company: "Demir Klinik",
+    isSample: false,
+  });
+
+  await test.step("the ready notice is completed and published", async () => {
+    await settings(page, "Aydınlatma ve rıza metinleri");
+    await click(page, "Tamamla ve yayınla");
+    await dialogOf(page).getByRole("button", { name: "Yayınla" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(await total(page, "consent.notice")).toBe(1);
+    await click(page, "Metin ekle");
+    await asked(page, "Konu").fill("Mesajla hatırlatma");
+    await dialogOf(page)
+      .getByRole("textbox", { name: "Metin" })
+      .fill("{kurum} randevumu mesajla hatırlatabilir.");
+    await dialogOf(page).getByRole("button", { name: "Yayınla" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  await test.step("a new patient in four steps, with the notice", async () => {
+    await menu(page, "Bugün");
+    await click(page, "Yeni danışan");
+    await field(page, /^Ad/).fill("Zeynep Karadağ");
+    await field(page, "Uyarı notu").fill("Penisilin alerjisi");
+    await next(page);
+    await field(page, "Telefon").fill("0532 100 00 01");
+    await next(page);
+    await next(page);
+    await click(page, "Dosyayı aç");
+    await told(page, "Penisilin alerjisi");
+  });
+
+  await test.step("a document is added from the tab", async () => {
+    await answerDialogs(app, {
+      open: outsideFile("kan-tahlili.png", PNG),
+      save: "",
+    });
+    await tab(page, /^Belgeler/);
+    await click(page, "Dosya ekle");
+    await told(page, /kan-tahlili/);
+  });
+
+  await test.step("a consent is given, then withdrawn; both decisions stay", async () => {
+    await tab(page, /^Rıza/);
+    const topic = page.getByRole("row", { name: /Mesajla hatırlatma/ }).first();
+    await topic.getByRole("button", { name: "Kararı yaz" }).click();
+    await dialogOf(page).getByRole("button", { name: "Kararı kaydet" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await topic.getByRole("button", { name: "Geri çek" }).click();
+    await dialogOf(page).getByRole("button", { name: "Geri çek" }).click();
+    await told(page, "Rıza geri çekildi.");
+    const { rows } = await op<{ rows: { state: string }[] }>(
+      page,
+      "consent.record:list",
+      {}
+    );
+    expect(rows.map(({ state }) => state)).toEqual(
+      expect.arrayContaining(["withdrawn", "given"])
+    );
+  });
+
+  await test.step("a form is made, published, filled and completed", async () => {
+    await settings(page, "Formlar ve ölçümler");
+    await click(page, "Form şablonu ekle");
+    await asked(page, "Formun adı").fill("Başvuru formu");
+    await asked(page, "İlk soru").fill("Yakınma");
+    await click(page, "Şablonu aç");
+    await click(page, "Soru ekle");
+    await asked(page, "Soru").fill("Ağrı");
+    await choose(page, "Yanıt türü", "Puan ölçeği");
+    await dialogOf(page).getByRole("button", { name: "Kaydet" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await click(page, "Yayınla");
+    await dialogOf(page).getByRole("button", { name: "Yayınla" }).click();
+    await told(page, "Form yayınlandı.");
+
+    await openFile(page, /Karadağ/);
+    await more(page, "Form doldur");
+    await choose(page, "Form", "Başvuru formu");
+    await click(page, "Formu aç");
+    await field(page, "Yakınma").fill("Migren");
+    await click(page, "Tamamla");
+    await told(page, "Form tamamlandı.");
+    await told(page, "Migren");
+  });
+
+  await test.step("a measurement out of its range is marked", async () => {
+    await settings(page, "Formlar ve ölçümler");
+    await click(page, "Ölçüm tipi ekle");
+    await asked(page, "Ad").fill("Nabız");
+    await asked(page, "Kod").fill("nabiz");
+    await asked(page, "Referans üst sınırı").fill("100");
+    await dialogOf(page).getByRole("button", { name: "Kaydet" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await openFile(page, /Karadağ/);
+    await more(page, "Ölçüm gir");
+    await asked(page, "Nabız").fill("130");
+    await dialogOf(page).getByRole("button", { name: "Kaydet" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await tab(page, /^Formlar/);
+    await told(page, /130/);
+  });
+
+  await test.step("a list is imported and taken back", async () => {
+    const before = await total(page, "party.client");
+    await answerDialogs(app, {
+      open: outsideFile(
+        "hastalar.csv",
+        "Ad Soyad;Telefon\nHasan Topçuoğlu;05321000011\nMerve Topçuoğlu;05321000012\n"
+      ),
+      save: "",
+    });
+    await settings(page, "İçe ve dışa aktarma");
+    await click(page, "İçe aktarmayı başlat");
+    await chip(page, "Danışanlar").click();
+    await click(page, "Dosya seç");
+    for (let step = 0; step < 4; step += 1) {
+      const commit = page.getByRole("button", { name: /^İçe aktar$/ });
+      const go = page.getByRole("button", { name: /^(İleri|Denetle)$/ });
+      await expect(commit.or(go).first()).toBeEnabled();
+      if (await commit.isVisible()) {
+        await commit.click();
+        break;
+      }
+      await go.first().click();
+    }
+    await expect.poll(() => total(page, "party.client")).toBe(before + 2);
+    await click(page, "Geri al");
+    await expect.poll(() => total(page, "party.client")).toBe(before);
+  });
+
+  await test.step("nothing of it is plain on the disk", () => {
+    expect(filesWithPlain(folder, PLAIN)).toEqual([]);
+  });
+
+  await bridge(page, "backup:create");
+  const backup = filesUnder(folder).find((path) =>
+    path.endsWith("_elle.zip")
+  ) as string;
+  const carried = join(outside, "yedek.zip");
+  copyFileSync(backup, carried);
+  // Written after the backup: it is gone once the backup is back.
+  await op(page, "staff.skill:save", { name: "Sonradan" });
+
+  await test.step("the patient is destroyed on their request", async () => {
+    const files = filesUnder(folder).filter((path) =>
+      path.includes("/attachments/")
+    );
+    expect(files.length).toBeGreaterThan(0);
+    await openFile(page, /Karadağ/);
+    await more(page, "Kişisel veriyi imha et");
+    await chip(page, "Sil").click();
+    await dialogOf(page)
+      .getByRole("checkbox", { name: "Geri alınamayacağını biliyorum" })
+      .check();
+    await dialogOf(page).getByRole("button", { name: "İmha et" }).click();
+    await told(page, "Tamamlandı");
+    expect(await total(page, "party.client")).toBe(0);
+    // The page asks for the purge once the run is over: the files go with their rows.
+    await expect
+      .poll(() => files.filter((path) => filesUnder(folder).includes(path)))
+      .toEqual([]);
+  });
+
+  await test.step("the older backup restored here: the destruction is done again", async () => {
+    await answerDialogs(app, { open: backup, save: "" });
+    await settings(page, "Yedekleme");
+    await click(page, "Dosyadan geri yükle");
+    await dialogOf(page).getByRole("button", { name: "Yedeği seç" }).click();
+    await expect
+      .poll(() => total(page, "staff.skill").catch(() => -1), {
+        timeout: 30_000,
+      })
+      .toBe(0);
+    await expect
+      .poll(() => total(page, "party.client"), { timeout: 30_000 })
+      .toBe(0);
+  });
+  await app.close();
+  expect(filesWithPlain(folder, PLAIN)).toEqual([]);
+
+  await test.step("the backup opens on another computer with the printed code", async () => {
+    const second = await launchHost();
+    ({ app, page } = second);
+    const own = await passFirstStart(page, {
+      company: "Yeni Bilgisayar",
+      isSample: false,
+    });
+    expect(own).not.toBe(code);
+    await answerDialogs(app, { open: carried, save: "" });
+    await settings(page, "Yedekleme");
+    await click(page, "Dosyadan geri yükle");
+    await dialogOf(page).getByRole("button", { name: "Yedeği seç" }).click();
+    await asked(page, "Kurtarma kodu").fill(code);
+    await dialogOf(page)
+      .getByRole("button")
+      .filter({ hasText: /geri yükle|aç/i })
+      .last()
+      .click();
+    await expect
+      .poll(() => total(page, "party.client").catch(() => -1), {
+        timeout: 30_000,
+      })
+      .toBe(1);
+    await openFile(page, /Karadağ/);
+    await told(page, "Penisilin alerjisi");
+    await tab(page, /^Belgeler/);
+    await told(page, /kan-tahlili/);
+    await app.close();
+    expect(filesWithPlain(second.folder, PLAIN)).toEqual([]);
+
+    // Started again there: its own code opens it now.
+    ({ app, page } = await launchHost({ folder: second.folder }));
+    await unlock(page, own);
+    await openFile(page, /Karadağ/);
+    await app.close();
+  });
+});
+
+test("a vet's file: a new animal with its owner, and its card", async () => {
+  const { app, page, folder } = await launchHost({ isAnimals: true });
+  await passFirstStart(page, { company: "Demir Veteriner", isSample: false });
+  await click(page, "Yeni hayvan");
+  await field(page, /^Ad/).fill("Oya Topçuoğlu");
+  await field(page, "Telefon").fill("0532 100 00 21");
+  await next(page);
+  await field(page, /^Ad/).fill("Zeytin");
+  await next(page);
+  await click(page, "Dosyayı aç");
+  await told(page, /Oya Topçuoğlu/);
+  await menu(page, "Hayvanlar");
+  await tab(page, /^Sahipler/);
+  await openRow(page, /Topçuoğlu/);
+  await openRow(page, /Zeytin/);
+  await expect(page.getByRole("heading", { name: "Zeytin" })).toBeVisible();
+  await app.close();
+  expect(filesWithPlain(folder, ["Topçuoğlu", "topcuoglu"])).toEqual([]);
+});
