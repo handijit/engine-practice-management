@@ -29,6 +29,7 @@ const movementView = (row: MovementListRow) => ({
   kind: row.kind,
   method: row.method,
   amount: row.amount,
+  currency: row.currency,
   date: row.date,
   accountName: row.accountName,
   party: row.partyName,
@@ -90,6 +91,11 @@ const treasuryModule = (world: PracticeWorld): OperationTable => {
     services: { party, treasury },
   } = world;
 
+  const untilToday = (on: string = clock.today()): string => {
+    if (on > clock.today())
+      throw practiceError("INVALID", "İleri bir gün seçilmez.", "date");
+    return on;
+  };
   /** What the day's work left unpaid. */
   const unpaidOn = (date: string): number =>
     (
@@ -225,19 +231,20 @@ const treasuryModule = (world: PracticeWorld): OperationTable => {
           amount: kurus,
           method: z.enum(["cash", "wire_transfer"]),
           kind: id,
-          description: reason,
+          description: optionalText,
+          on: day.optional(),
           paidTo: z.string().trim().max(120).default(""),
         }),
         write: true,
-        run: ({ amount, method, kind, description, paidTo }) => ({
+        run: ({ amount, method, kind, description, on, paidTo }) => ({
           id: treasury.recordMovement({
             kind: "expense",
             accountId: treasury.accountFor({ method }).id,
             amount: amount as Kurus,
-            date: clock.today(),
+            date: untilToday(on),
             method,
             categoryId: kind as never,
-            description,
+            description: description === "" ? null : description,
             ...(paidTo === "" ? {} : { partyName: paidTo }),
           }).id,
         }),
@@ -289,9 +296,11 @@ const treasuryModule = (world: PracticeWorld): OperationTable => {
         input: z.object({
           from: z.enum(["cash", "wire_transfer"]),
           amount: kurus,
+          on: day.optional(),
+          note: optionalText,
         }),
         write: true,
-        run: ({ from, amount }) => ({
+        run: ({ from, amount, note, on }) => ({
           movements: treasury
             .transfer({
               fromAccountId: treasury.accountFor({ method: from }).id,
@@ -299,7 +308,8 @@ const treasuryModule = (world: PracticeWorld): OperationTable => {
                 method: from === "cash" ? "wire_transfer" : "cash",
               }).id,
               amount: amount as Kurus,
-              date: clock.today(),
+              date: untilToday(on),
+              ...(note === "" ? {} : { description: note }),
             })
             .map((row) => row.id),
         }),

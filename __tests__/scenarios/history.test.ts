@@ -89,15 +89,17 @@ describe("an account", () => {
     const clinic = openPractice();
     const client = clinic.client("Zeynep Karadağ");
     const { accountId } = clinic.file(client.id);
-    clinic.engine().services.party.ledger.setSourceDebt({
-      accountId,
-      sourceType: "practice.charge",
-      sourceId: client.id,
-      date: DAY,
+    const service = clinic.add("services.service", {
+      name: "Muayene",
+      sale_price: tl(400) * 100,
+      vat_rate: 1000,
+      duration: 30,
+    });
+    clinic.call("billing.charge.add", {
+      client: client.id,
+      product: service.id,
       dueOn: "2026-12-24",
-      kind: "charge",
-      amount: tl(400),
-    } as never);
+    });
     const state = (): Values =>
       clinic.call("party.account.state", { account: accountId });
     expect(state()).toMatchObject({ overdue: 0 });
@@ -145,12 +147,6 @@ describe("the packages the later modules stand on", () => {
     const client = clinic.client("Zeynep Karadağ");
     const { accountId } = clinic.file(client.id);
     const { documents, treasury } = clinic.engine().services;
-    documents.series.create({
-      prefix: "SFT",
-      name: "Satış faturası",
-      documentType: "sales_invoice",
-      isDefault: true,
-    } as never);
     const draft = documents.createDraft({
       type: "sales_invoice",
       date: DAY,

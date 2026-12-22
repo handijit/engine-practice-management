@@ -59,7 +59,7 @@ const chargeRecord = ({ data }: PracticeWorld): RecordService => {
       joins: `JOIN practice_client c ON c.id = t.client_id
         JOIN product_product p ON p.id = t.product_id`,
       select: `t.charged_on AS date, t.client_id AS client, p.name AS what,
-        t.source_type AS source_kind, t.staff_id AS staff,
+        t.source_type AS source_kind, t.staff_id AS staff, t.payer_account_id AS payer,
         t.institution_account_id AS institution, t.total AS total,
         t.institution_share AS institution_share, t.client_share AS client_share,
         ${OPEN} AS open, NULLIF(t.external_no, '') AS external_no,
@@ -387,6 +387,14 @@ const billingModule = (
             externalNo: row.external_no,
             plan: row.plan_id,
             debts: debtOf(row),
+            /** The invoices, and the drafts of one, it stands on. */
+            invoices: services.invoices
+              .liveInvoices({ origin: { type: CHARGE_TYPE, id: row.id } })
+              .map((paper) => ({
+                id: paper.id,
+                number: paper.number,
+                account: paper.accountId,
+              })),
           };
         },
       }),

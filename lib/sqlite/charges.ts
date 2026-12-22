@@ -1,5 +1,6 @@
 import type { Row } from "@handijitcom/data";
 import { createStore } from "@handijitcom/data/sqlite";
+import { addDays } from "@handijitcom/date";
 import { rescale } from "@handijitcom/decimal";
 import type { AccountId } from "@handijitcom/domain-party";
 import type { ProductId } from "@handijitcom/domain-product";
@@ -55,6 +56,7 @@ type ChargeInput = {
   readonly staff?: string | null | undefined;
   /** Who pays a part of it; default the policy in force that day. Null: nobody does. */
   readonly institution?: string | null | undefined;
+  /** The practice's own rule (`billing.dueDays`) when it is not said. */
   readonly dueOn?: string | null | undefined;
 };
 
@@ -96,7 +98,7 @@ const createCharges = (
   world: PracticeWorld,
   prices: PracticePrices
 ): PracticeCharges => {
-  const { clock, data, services } = world;
+  const { clock, data, services, settings } = world;
   const { ledger } = services.party;
   const table = createStore(data, PRACTICE_TABLE.charge);
   const isService = data.db.prepare(
@@ -183,7 +185,7 @@ const createCharges = (
   };
 
   /** The debts of a charge, each on its payer's account; none for one taken back. */
-  const settle = (row: ChargeRow, dueOn?: string | null): void => {
+  const settle = (row: ChargeRow, dueOn?: string): void => {
     const debts = new Map<AccountId, never>();
     const owe = (account: string, amount: number): void => {
       debts.set(
@@ -202,13 +204,15 @@ const createCharges = (
       date: row.charged_on,
       debts,
     });
-    if (dueOn != null && row.client_share > 0) {
+    if (dueOn !== undefined && row.client_share > 0) {
       const debt = ledger.findSourceDebt({
         accountId: row.payer_account_id as AccountId,
         sourceType: CHARGE_TYPE,
         sourceId: row.id,
       });
-      if (debt !== null) ledger.setDue({ movementId: debt.id, dueOn } as never);
+      // What an advance has paid already waits for no day.
+      if (debt !== null && debt.openAmount > 0)
+        ledger.setDue({ movementId: debt.id, dueOn } as never);
     }
   };
 
@@ -247,7 +251,10 @@ const createCharges = (
           prices.resolve({ service: product, institution, date: on }).price,
       }),
     });
-    settle(rowOf(row), dueOn);
+    settle(
+      rowOf(row),
+      dueOn ?? addDays(on, settings.read("billing.dueDays") as number)
+    );
     return row["id"] as string;
   };
 

@@ -15,13 +15,21 @@ const messageText = z
   .min(1, "Mesaj metni boş kalmaz.")
   .max(4000);
 
+const whole = (max: number): z.ZodType => z.number().int().min(0).max(max);
+/** At most 100.000 TL. */
+const fee = whole(10_000_000);
+const RULES: Readonly<Record<string, z.ZodType>> = {
+  "consent.healthProfession": z.boolean(),
+  "calendar.cancelHours": whole(720),
+  "calendar.lateCancelFee": fee,
+  "calendar.noShowFee": fee,
+  "billing.dueDays": whole(365),
+  "billing.paper": z.enum(["invoice", "esmm"]),
+};
+
 /** The rule of a setting's value, by its key; a setting without one keeps any JSON value. */
 const schemaOf = (key: string): z.ZodType | undefined =>
-  key.startsWith("messaging.text.")
-    ? messageText
-    : key === "consent.healthProfession"
-      ? z.boolean()
-      : undefined;
+  key.startsWith("messaging.text.") ? messageText : RULES[key];
 
 const outputItem = z.object({
   output: z.string(),

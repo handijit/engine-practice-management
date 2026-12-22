@@ -46,7 +46,7 @@ const paymentRecord = ({ data }: PracticeWorld): RecordService => {
   return readOnly(
     tableView(data, {
       table: TREASURY_TABLES.movement,
-      select: `t.date AS date, t.number AS number, t.party_name AS payer, t.kind AS kind,
+      select: `t.date AS date, t.number AS number, t.party_name AS payer, t.party_account_id AS account, t.kind AS kind,
         t.method AS method, ABS(t.amount) AS amount, t.description AS note,
         ${status} AS payment_status`,
       where: `t.party_account_id IS NOT NULL AND t.reversal_of IS NULL
@@ -75,7 +75,7 @@ const instalmentRecord = ({ clock, data }: PracticeWorld): RecordService => {
         JOIN billingschedule_accrual a ON a.id = t.accrual_id
         JOIN party_account c ON c.id = p.account_id`,
       select:
-        () => `t.due_date AS due_on, c.name AS payer, t.seq AS seq, p.count AS count,
+        () => `t.due_date AS due_on, c.name AS payer, c.id AS account, t.seq AS seq, p.count AS count,
         p.id AS plan, t.amount AS amount, ${open} AS open, ${status()} AS instalment_status`,
       where: "p.status = 'active' AND t.status = 'accrued'",
       read: (row) => ({

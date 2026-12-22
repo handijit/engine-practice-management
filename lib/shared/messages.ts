@@ -58,6 +58,10 @@ const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
   // In kuruş; a late cancellation or an absence is charged only once the practice says how much.
   "calendar.lateCancelFee": 0,
   "calendar.noShowFee": 0,
+  // How many days after the work it is to be paid; 0 is the same day.
+  "billing.dueDays": 0,
+  // The paper given for what is paid: the program's own invoice, or an e-SMM written elsewhere.
+  "billing.paper": "invoice",
   "messaging.text.appointment":
     "Merhaba {müşteri}, {tarih} günü saat {saat} için randevunuz oluşturuldu. Uzmanınız: {uzman}. {firma} {telefon}",
   "messaging.text.appointmentReminder":
