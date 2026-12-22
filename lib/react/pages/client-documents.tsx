@@ -61,6 +61,7 @@ const DocumentsTab = ({
         <AttachmentPanel
           api={api}
           entity={entityOf(client)}
+          hasOpenButton
           categories={titles.map((title) => ({ value: title, label: title }))}
           onChange={() => setRound((value) => value + 1)}
         />

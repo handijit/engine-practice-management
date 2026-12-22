@@ -1,5 +1,4 @@
 import type { DataHost } from "@handijitcom/data/node";
-import { attachmentFileNames } from "@handijitcom/domain-attachment/sqlite";
 import type { PracticeProgramDefinition } from "@handijitcom/engine-practice-management";
 import {
   DATABASE_FILE,
@@ -61,7 +60,6 @@ const createPracticeDataHost = ({
     engine: ENGINE,
     databaseFile: DATABASE_FILE,
     encrypted: true,
-    attachments: (db) => attachmentFileNames(db.raw),
     onRestored: (engine, { destroyed }) => {
       const answer = engine.ops["retention.repeat"]?.({ destroyed }) as {
         readonly ok: boolean;

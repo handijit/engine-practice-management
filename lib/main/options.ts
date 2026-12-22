@@ -1,6 +1,5 @@
 import { engineProgramOptions } from "@handijitcom/app-kit/program";
 import type { ProgramOptions } from "@handijitcom/app-kit/program";
-import { backupAttachments } from "@handijitcom/domain-attachment/node";
 import type { PracticeProgramDefinition } from "@handijitcom/engine-practice-management";
 import {
   DATABASE_FILE,
@@ -12,12 +11,7 @@ import {
 import { createAttachmentExtension } from "./attachments";
 
 type PracticeProgramOptions = ReturnType<typeof engineProgramOptions> &
-  Required<
-    Pick<
-      ProgramOptions,
-      "outputs" | "encryption" | "extension" | "backupAttachments"
-    >
-  >;
+  Required<Pick<ProgramOptions, "outputs" | "encryption" | "extension">>;
 
 /**
  * The engine's part of app-kit's `startProgram`: the page's channels, those the licence guard
@@ -39,7 +33,6 @@ const practiceProgramOptions = (
     outputs: () => ({ titleOf: (output: string) => OUTPUT_NAMES[output] }),
     encryption: { databaseFile: DATABASE_FILE },
     extension: createAttachmentExtension(),
-    backupAttachments: (folder) => backupAttachments({ directory: folder }),
   };
 };
 

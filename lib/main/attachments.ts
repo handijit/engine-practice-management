@@ -68,15 +68,21 @@ const openService = async ({
  */
 const createAttachmentExtension = (): Extension => {
   let service: Promise<AttachmentService> | undefined;
+  let ready: AttachmentService | undefined;
   return {
     contract: CONTRACT,
     handlers: ((context: ExtensionContext) => {
+      /** Opened once; after a failure (the data did not open) the next call tries again. */
       const opened = (): Promise<AttachmentService> =>
-        (service ??= openService(context));
+        (service ??= openService(context).then(
+          (open) => (ready = open),
+          (cause: unknown) => {
+            service = undefined;
+            throw cause;
+          }
+        ));
       // The start's cleaning waits for the key by itself; a failure is said by the first call.
-      opened().catch(() => {
-        service = undefined;
-      });
+      opened().catch(() => undefined);
       return {
         [PRACTICE_BRIDGE_CHANNELS.attachments]: async ({
           method,
@@ -106,8 +112,9 @@ const createAttachmentExtension = (): Extension => {
         },
       };
     }) as never,
+    // Records that never opened (their code was not typed) are not waited for: the quit would hang.
     atQuit: async () => {
-      if (service !== undefined) await (await service).clearOpenCopies();
+      await ready?.clearOpenCopies();
     },
   } as Extension;
 };
