@@ -18,6 +18,7 @@ import { day, id, reason } from "../input";
 import { AWAY, LAB_TYPE } from "../labwork";
 import type { LabWork } from "../labwork";
 import { PRACTICE_TABLE } from "../schema";
+import { namesOf } from "../names";
 import type { PracticeWorld } from "../world";
 import { readOnly } from "./payments";
 
@@ -40,7 +41,7 @@ const orderRecord = ({ clock, data }: PracticeWorld): RecordService => {
         t.expected_on AS expected_on, t.returned_on AS returned_on, t.cost AS cost,
         CASE WHEN ${isLate()} THEN CAST(julianday('${clock.today()}') - julianday(t.expected_on) AS INTEGER)
           END AS late_days,
-        ${isLate()} AS is_late, t.status AS lab_status`,
+        ${isLate()} AS is_late, t.status AS lab_status${namesOf({ client: "t.client_id", laboratory: "t.lab_account_id" })}`,
       booleans: ["is_late"],
       search:
         "c.search || ' ' || a.search || ' ' || practice_fold(t.work_type)",

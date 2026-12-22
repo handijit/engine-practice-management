@@ -30,6 +30,7 @@ import type { PlanItemRow, PlanRow, PracticePlans } from "../plans";
 import { kindOf, serviceOf } from "../rights";
 import { PRACTICE_TABLE } from "../schema";
 import { undoable } from "../undoable";
+import { namesOf } from "../names";
 import type { PracticeWorld } from "../world";
 import { createPrices } from "./services";
 
@@ -57,7 +58,7 @@ const planRecord = (
       t.presented_on AS presented_on, t.decided_on AS decided_on,
       ${sumOf("<> 'cancelled'")} AS total,
       ${sumOf("IN ('accepted','in_progress','done')")} AS accepted_total,
-      ${sumOf("IN ('accepted','in_progress')")} AS open_total`,
+      ${sumOf("IN ('accepted','in_progress')")} AS open_total${namesOf({ client: "t.client_id", staff: "t.staff_id" })}`,
     search: "(t.search || ' ' || c.search)",
     name: "t.title",
     sorts: { title: "t.title" },
@@ -166,7 +167,7 @@ const itemRecord = (
       t.stage_chain_json AS stage_chain_json, t.stage_index AS stage_index,
       t.quantity * t.unit_price - t.discount AS total,
       t.status AS item_status, t.reason AS reason, t.remind_on AS remind_on,
-      t.sort_order AS sort_order`,
+      t.sort_order AS sort_order${namesOf({ service: "t.service_id" })}`,
     read: (row) => ({
       stages: stagesOf(row).map((title) => ({ title })),
       stage: stagesOf(row)[row["stage_index"] as number] ?? null,

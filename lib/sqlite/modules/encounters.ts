@@ -19,6 +19,7 @@ import { ENCOUNTER_TYPE } from "../encounters";
 import type { PracticeEncounters } from "../encounters";
 import { day, id, reason } from "../input";
 import { PRACTICE_TABLE } from "../schema";
+import { namesOf } from "../names";
 import type { PracticeWorld } from "../world";
 
 const wallTime = z
@@ -43,7 +44,7 @@ const encounterRecord = ({ data }: PracticeWorld): RecordService => {
       select: `t.seen_on AS date, t.client_id AS client,
         t.staff_id AS staff, t.kind AS encounter_kind, ${DIAGNOSES} AS diagnoses,
         NULLIF(t.shareable_summary, '') AS summary, t.next_control_on AS next_control_on,
-        t.status AS encounter_status`,
+        t.status AS encounter_status${namesOf({ client: "t.client_id", staff: "t.staff_id" })}`,
       search: "c.search",
       name: "t.started_at",
       sorts: { date: "t.started_at" },

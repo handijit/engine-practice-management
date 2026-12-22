@@ -28,6 +28,7 @@ import { needFile } from "../client";
 import { day, id, optionalText, reason } from "../input";
 import { PRACTICE_TABLE } from "../schema";
 import type { PracticeStock } from "../stock";
+import { namesOf } from "../names";
 import type { PracticeWorld } from "../world";
 import { readOnly } from "./payments";
 
@@ -124,7 +125,7 @@ const lotRecord = ({ clock, data }: PracticeWorld): RecordService => {
       joins: "JOIN product_product p ON p.id = t.product_id",
       select:
         () => `t.product_id AS product, t.lot_no AS lot_no, t.expires_on AS expires_on,
-        ${HELD} AS on_hand, ${status()} AS lot_status`,
+        ${HELD} AS on_hand, ${status()} AS lot_status${namesOf({ product: "t.product_id" })}`,
       where: `${HELD} <> 0`,
       search: "p.search || ' ' || practice_fold(t.lot_no)",
       sorts: { expires_on: "t.expires_on" },
@@ -165,7 +166,7 @@ const usageRecord = ({ data }: PracticeWorld): RecordService =>
         t.quantity AS quantity, t.staff_id AS staff, t.status AS usage_status,
         (SELECT GROUP_CONCAT(DISTINCT l.lot_no) FROM stock_movement m
           JOIN stock_lot l ON l.id = m.lot_id
-          WHERE m.source_type = 'practice.usage' AND m.source_id = t.id) AS lots`,
+          WHERE m.source_type = 'practice.usage' AND m.source_id = t.id) AS lots${namesOf({ client: "t.client_id", product: "t.product_id", staff: "t.staff_id" })}`,
       search: `p.search || ' ' || c.search || ' ' || COALESCE((SELECT GROUP_CONCAT(practice_fold(l.lot_no), ' ')
         FROM stock_movement m JOIN stock_lot l ON l.id = m.lot_id
         WHERE m.source_type = 'practice.usage' AND m.source_id = t.id), '')`,

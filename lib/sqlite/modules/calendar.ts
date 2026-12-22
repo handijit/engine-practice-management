@@ -46,6 +46,7 @@ import { needFile } from "../client";
 import { day, id, nothing, reason } from "../input";
 import { PRACTICE_TABLE } from "../schema";
 import { undoable } from "../undoable";
+import { namesOf } from "../names";
 import type { PracticeWorld } from "../world";
 
 const wallTime = z
@@ -112,7 +113,7 @@ const appointmentRecord = ({ data }: PracticeWorld): RecordService => {
       select: `substr(${STARTS_AT}, 1, 10) AS date, substr(${STARTS_AT}, 12) AS time,
         ${WHO} AS who, t.client_id AS client, t.group_id AS "group",
         ${STAFF_OF} AS staff, t.service_id AS service, t.kind AS appointment_kind,
-        t.cancel_class AS cancel_class, ${STATUS_SQL} AS appointment_status`,
+        t.cancel_class AS cancel_class, ${STATUS_SQL} AS appointment_status${namesOf({ staff: STAFF_OF, service: "t.service_id" })}`,
       search: "COALESCE(c.search, '')",
       name: STARTS_AT,
       sorts: { date: STARTS_AT },
@@ -232,7 +233,7 @@ const waitlistRecord = (world: PracticeWorld): RecordService =>
       json_extract(t.preference_json, '$.after') AS after,
       json_extract(t.preference_json, '$.before') AS before,
       t.preference_json AS preference_json, t.status AS waitlist_status,
-      t.appointment_id AS appointment`,
+      t.appointment_id AS appointment${namesOf({ client: "t.client_id", staff: "t.staff_id", service: "t.service_id" })}`,
     read: (row) => ({
       weekdays: preferenceOf(row).weekdays.map((weekday) => ({ day: weekday })),
     }),

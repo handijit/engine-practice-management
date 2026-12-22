@@ -21,6 +21,7 @@ import { RECEPTION_TYPE } from "../reception";
 import type { PracticeReception } from "../reception";
 import { PRACTICE_TABLE } from "../schema";
 import { undoable } from "../undoable";
+import { namesOf } from "../names";
 import type { PracticeWorld } from "../world";
 import { readOnly } from "./payments";
 
@@ -38,7 +39,7 @@ const visitRecord = ({ data }: PracticeWorld): RecordService => {
       (SELECT GROUP_CONCAT(p.name, ', ') ${CHARGED}) AS services,
       v.institution_account_id AS institution,
       (SELECT SUM(x.client_share) ${CHARGED}) AS client_share,
-      t.status AS reception_status`,
+      t.status AS reception_status${namesOf({ client: "t.client_id", staff: "t.staff_id", institution: "v.institution_account_id" })}`,
     // The hour as the wall clock says it.
     read: ({ arrived_time: at }) => ({
       arrived_time: instantToZonedTime(new Date(at as string)).time.slice(0, 5),

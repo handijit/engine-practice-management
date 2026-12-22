@@ -26,6 +26,7 @@ import { needFile } from "../client";
 import { day, id, reason } from "../input";
 import type { PracticePlans } from "../plans";
 import { PRACTICE_TABLE } from "../schema";
+import { namesOf } from "../names";
 import type { PracticeWorld } from "../world";
 
 const PACKAGE_SALE = "practice.package_sale";
@@ -63,7 +64,7 @@ const chargeRecord = ({ data }: PracticeWorld): RecordService => {
         t.institution_account_id AS institution, t.total AS total,
         t.institution_share AS institution_share, t.client_share AS client_share,
         ${OPEN} AS open, NULLIF(t.external_no, '') AS external_no,
-        ${STATUS} AS charge_status`,
+        ${STATUS} AS charge_status${namesOf({ client: "t.client_id", staff: "t.staff_id", institution: "t.institution_account_id" })}`,
       search: "c.search",
       name: "t.charged_on",
       sorts: { date: "t.charged_on" },
