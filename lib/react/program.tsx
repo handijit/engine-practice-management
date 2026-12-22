@@ -1,6 +1,7 @@
 import type { ProgramBridge } from "@handijitcom/app-kit";
 import {
   createHelpScreenOf,
+  DayStart,
   EngineProvider,
   FirstStart,
   ImportPage,
@@ -347,7 +348,9 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
           records={records}
         >
           <DocumentsContext value={documents}>
-            <SlotsContext value={slots}>{screenOf(route)}</SlotsContext>
+            <SlotsContext value={slots}>
+              <DayStart channel="shell.day.start">{screenOf(route)}</DayStart>
+            </SlotsContext>
           </DocumentsContext>
         </EngineProvider>
       )}

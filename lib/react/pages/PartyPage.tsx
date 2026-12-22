@@ -56,13 +56,26 @@ const KINDS: Readonly<Record<PartyKind["record"], PartyKind>> = {
   owner: {
     record: "owner",
     back: { view: "clients", tab: "owners" },
-    fields: ["name", "tax_number", "tax_office"],
+    fields: [
+      "name",
+      "tax_number",
+      "tax_office",
+      "e_invoice",
+      "opening_balance",
+    ],
     accountOf: (row) => row["account"] as string | null,
   },
   institution: {
     record: "institution",
     back: { view: "institutions" },
-    fields: ["name", "kind", "tax_number", "tax_office", "e_invoice"],
+    fields: [
+      "name",
+      "kind",
+      "tax_number",
+      "tax_office",
+      "e_invoice",
+      "opening_balance",
+    ],
     accountOf: (row) => row.id,
   },
 };

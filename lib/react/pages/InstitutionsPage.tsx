@@ -94,7 +94,14 @@ const InstitutionsPage = ({
       dialog={(onClose) => (
         <ProgramRecordDialog
           record="institution"
-          fields={["name", "kind", "tax_number", "tax_office", "phone"]}
+          fields={[
+            "name",
+            "kind",
+            "tax_number",
+            "tax_office",
+            "phone",
+            "opening_balance",
+          ]}
           title={`Yeni ${lower("institution")}`}
           onClose={onClose}
           onSaved={(row) => open(row.id)}

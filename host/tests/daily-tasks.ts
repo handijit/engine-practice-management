@@ -40,6 +40,11 @@ const screen = (name: string, item: string, listTab?: RegExp) => ({
   name,
   open: async (page: QaPage): Promise<void> => {
     await menu(asPage(page), item);
+    // The task before may have left something half written (the day-end count): it is dropped.
+    const leave = asPage(page).getByRole("button", {
+      name: "Kaydetmeden devam et",
+    });
+    if (await leave.isVisible()) await leave.click();
     if (listTab !== undefined) await tab(asPage(page), listTab);
   },
 });
@@ -119,6 +124,12 @@ const DAILY_TASKS = [
     3,
     async (page) => {
       await page.getByRole("radio", { name: "Hafta" }).click();
+      // The week is drawn when its Sunday is: a box measured before is the day view's.
+      await page
+        .getByRole("main")
+        .getByText(/^Paz \d/u)
+        .first()
+        .waitFor();
       const event = page
         .getByRole("main")
         .getByRole("button", { name: /Ayşe Yılmaz/u })
@@ -131,6 +142,11 @@ const DAILY_TASKS = [
       // The column of the day after, a little at a time as a hand does it.
       await page.mouse.move(x + box.width, y, { steps: 8 });
       await page.mouse.up();
+      // The board hands a move on once the appointment rests in its place.
+      await page
+        .getByText(/Randevu taşındı/u)
+        .first()
+        .waitFor();
     },
     "taşındı"
   ),

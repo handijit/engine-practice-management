@@ -448,12 +448,7 @@ const followupsModule = (world: PracticeWorld): OperationTable => {
       "followups.scan": operation({
         input: z.object({}).optional(),
         write: true,
-        run: () => {
-          const { added, reopened, closed, failed } = service.scan();
-          const [first] = failed;
-          if (first !== undefined) throw first.error;
-          return { added, reopened, closed };
-        },
+        run: () => service.lookAll(),
       }),
       "followups.list": operation({
         input: z.object({

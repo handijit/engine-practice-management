@@ -316,6 +316,12 @@ const createFinds = ({
 type PracticeFollowups = FollowupService & {
   /** Opens what the rules find of one file now, without waiting for the night. */
   readonly look: (clientId: string) => void;
+  /** The same for every file: what a new day brings. */
+  readonly lookAll: () => {
+    readonly added: number;
+    readonly reopened: number;
+    readonly closed: number;
+  };
 };
 
 const createFollowups = (data: DataContext): PracticeFollowups => {
@@ -360,7 +366,13 @@ const createFollowups = (data: DataContext): PracticeFollowups => {
         service.open(rule.id, candidate);
     }
   };
-  return { ...service, look };
+  const lookAll: PracticeFollowups["lookAll"] = () => {
+    const { added, reopened, closed, failed } = service.scan();
+    const [first] = failed;
+    if (first !== undefined) throw first.error;
+    return { added, reopened, closed };
+  };
+  return { ...service, look, lookAll };
 };
 
 export type { PracticeFollowups };

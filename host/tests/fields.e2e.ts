@@ -1,0 +1,157 @@
+// What a record keeps is written in its window and read back in it: a field no dialog drew was
+// found only by looking. Every value is typed, saved, and read again from a dialog opened anew.
+import { expect, test } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+
+import { click, menu, more, openRow, tab } from "./drive";
+import { launchHost, passFirstStart } from "./launch";
+
+const dialog = (page: Page): Locator => page.getByRole("dialog").last();
+const field = (page: Page, label: string | RegExp): Locator =>
+  dialog(page).getByLabel(label).first();
+
+/** Picks a row's choice by typing a part of its name. */
+const choose = async (
+  page: Page,
+  box: Locator,
+  text: string
+): Promise<void> => {
+  await box.click();
+  await page.getByRole("option", { name: text }).first().click();
+};
+const save = async (page: Page): Promise<void> => {
+  await dialog(page).getByRole("button", { name: "Kaydet" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+};
+const close = async (page: Page): Promise<void> => {
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+};
+const cells = (page: Page, role: "combobox" | "textbox"): Locator =>
+  dialog(page).getByRole("table").getByRole(role);
+
+test("what is typed in a record's dialog is there when it is opened again", async () => {
+  const { app, page } = await launchHost();
+  await passFirstStart(page, { company: "Demir Klinik", isSample: true });
+
+  await test.step("a price list's prices", async () => {
+    const open = async (): Promise<void> => {
+      await menu(page, "Hizmetler ve paketler");
+      await tab(page, /^Fiyat/);
+      await openRow(page, /Güven/);
+    };
+    await open();
+    await dialog(page).getByRole("button", { name: "Satır ekle" }).click();
+    await choose(page, cells(page, "combobox").last(), "Kontrol");
+    await cells(page, "textbox").last().fill("650,50");
+    await save(page);
+    await open();
+    await expect(cells(page, "combobox").last()).toContainText("Kontrol");
+    await expect(cells(page, "textbox").last()).toHaveValue("650,50");
+    await close(page);
+  });
+
+  await test.step("what a service uses", async () => {
+    await menu(page, "Hizmetler ve paketler");
+    await tab(page, /^Hizmetler/);
+    await openRow(page, /Muayene/);
+    await more(page, "Kullanılan malzeme");
+    await dialog(page).getByRole("button", { name: "Satır ekle" }).click();
+    await cells(page, "combobox").last().click();
+    const product = page.getByRole("option").first();
+    const name = (await product.innerText()).trim();
+    await product.click();
+    await cells(page, "textbox").last().fill("2,5");
+    await save(page);
+    await expect(page.getByText(`${name} × 2,5`)).toBeVisible();
+    await more(page, "Kullanılan malzeme");
+    await expect(cells(page, "combobox").last()).toContainText(name);
+    await expect(cells(page, "textbox").last()).toHaveValue("2,5");
+    await close(page);
+  });
+
+  await test.step("the days that suit who waits", async () => {
+    const open = async (): Promise<void> => {
+      await menu(page, "Takvim");
+      await tab(page, /^Bekleme/);
+      await page
+        .getByRole("row", { name: /Deniz/ })
+        .getByRole("button", { name: "Düzenle" })
+        .click();
+    };
+    await open();
+    await dialog(page).getByRole("button", { name: "Satır ekle" }).click();
+    await choose(page, cells(page, "combobox").last(), "Çarşamba");
+    await field(page, "Saatten sonra").fill("14:00");
+    await save(page);
+    await open();
+    await expect(cells(page, "combobox").last()).toContainText("Çarşamba");
+    await expect(field(page, "Saatten sonra")).toHaveValue("14:00");
+    await close(page);
+  });
+
+  await test.step("a client's earlier debt and invoice details", async () => {
+    await menu(page, "Danışanlar");
+    await openRow(page, /Zeynep Koç/);
+    await more(page, "Fatura bilgileri ve önceki borç");
+    await field(page, "Vergi dairesi").fill("Körfez");
+    await field(page, /Önceki borcu/).fill("400");
+    await save(page);
+    // With the 750,00 of today's visit.
+    await expect(page.getByText("1.150,00 TL borçlu").first()).toBeVisible();
+    await more(page, "Fatura bilgileri ve önceki borç");
+    await expect(field(page, "Vergi dairesi")).toHaveValue("Körfez");
+    await expect(field(page, /Önceki borcu/)).toHaveValue("400,00");
+    await close(page);
+  });
+
+  await test.step("a new client's earlier debt", async () => {
+    await menu(page, "Danışanlar");
+    await click(page, /Yeni danışan/);
+    await page
+      .getByRole("textbox", { name: /^Ad\b/ })
+      .first()
+      .fill("Mert Demir");
+    await page.getByLabel(/Önceki borcu/).fill("300");
+    for (let step = 0; step < 3; step += 1) await click(page, /^İleri|^Geç/);
+    await click(page, "Dosyayı aç");
+    await expect(page.getByText("300,00 TL borçlu").first()).toBeVisible();
+  });
+
+  await test.step("an institution's earlier debt", async () => {
+    await menu(page, "Kurumlar");
+    await openRow(page, /Güven/);
+    await more(page, "Bilgileri düzenle");
+    await field(page, /Önceki borcu/).fill("1250,75");
+    await save(page);
+    await more(page, "Bilgileri düzenle");
+    await expect(field(page, /Önceki borcu/)).toHaveValue("1.250,75");
+    await close(page);
+  });
+
+  await test.step("what a measurement may be, and where it is taken", async () => {
+    const open = async (): Promise<void> => {
+      await menu(page, "Formlar ve ölçümler");
+      await tab(page, /^Ölçüm/);
+      await openRow(page, /Boy/);
+    };
+    await open();
+    await field(page, "En az").fill("30");
+    await field(page, "En çok").fill("250");
+    await dialog(page).getByRole("button", { name: "Satır ekle" }).click();
+    await cells(page, "textbox").last().fill("Ayakta");
+    await save(page);
+    await open();
+    await expect(field(page, "En az")).toHaveValue("30");
+    await expect(field(page, "En çok")).toHaveValue("250");
+    await expect(cells(page, "textbox").last()).toHaveValue("Ayakta");
+    await close(page);
+  });
+
+  await test.step("the month is drawn", async () => {
+    await menu(page, "Takvim");
+    await page.getByRole("radio", { name: "Ay", exact: true }).click();
+    await expect(page.getByText("10:00 Ayşe Yılmaz").first()).toBeVisible();
+  });
+  await app.close();
+});

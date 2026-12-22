@@ -125,6 +125,9 @@ const createPracticeDataHost = ({
         ensureQuoteSeries(world);
       });
       const stock = createPracticeStock(world);
+      const startDay = (): void => {
+        if (program.isModuleOn("followups")) world.services.followups.lookAll();
+      };
       const operations = {
         ...coreModule(world),
         ...attachmentsModule(world),
@@ -151,10 +154,10 @@ const createPracticeDataHost = ({
         ...labworkModule(world, createLabWork(world, calendar)),
         ...receptionModule(world, createReception(world, { calendar, rights })),
         ...retentionModule(world),
-        ...shellModule(world),
+        ...shellModule(world, startDay),
         ...dashboardModule(world),
         ...transferModule(world),
-        ...sampleModule(world, sector.sample ?? NO_SAMPLE),
+        ...sampleModule(world, sector.sample ?? NO_SAMPLE, startDay),
         ...sector.operations?.(world),
       };
       registerOutputs(world, accounts);

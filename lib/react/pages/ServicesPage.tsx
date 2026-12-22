@@ -81,6 +81,13 @@ const ServicesPage = ({
           panel: (
             <RecordListSettings<NamedRow>
               record="price_list"
+              fields={[
+                "name",
+                "institution",
+                "valid_from",
+                "valid_to",
+                "lines",
+              ]}
               label={term("priceList.plural")}
               addLabel={`Yeni ${lower("priceList")}`}
               emptyMessage={`Henüz ${lower("priceList")} yok.`}

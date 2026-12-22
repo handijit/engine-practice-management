@@ -87,6 +87,26 @@ const workRoutes = [
     dialogs: [pressed("Randevu ver")],
   },
   menuPage("Takvim", ["Bekleme listesi"], "Bekleyen ekle"),
+  {
+    name: "Bekleyen",
+    open: at("Takvim", /^Bekleme/),
+    dialogs: [
+      {
+        name: "Düzenle",
+        open: (page: QaPage) =>
+          asPage(page)
+            .getByRole("row", { name: /Deniz/ })
+            .getByRole("button", { name: "Düzenle" })
+            .click(),
+      },
+    ],
+  },
+  {
+    name: "Takvim: Ay",
+    open: then(at("Takvim"), (page) =>
+      page.getByRole("radio", { name: "Ay" }).click()
+    ),
+  },
   menuPage("Takvim", ["Odalar ve cihazlar"], "Yeni oda ya da cihaz"),
   {
     name: "Görüşme",
@@ -204,6 +224,7 @@ const peopleRoutes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
       dialogs: [
         act("Bilgileri düzenle"),
         act("İletişimi düzenle"),
+        act("Fatura bilgileri ve önceki borç"),
         act("Form doldur"),
         act("Ölçüm gir"),
         act("Aynı kaydı birleştir"),
@@ -265,7 +286,11 @@ const peopleRoutes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
       name: "Hizmet",
       open: listed("Hizmetler ve paketler", /^Hizmetler/, /Küçük girişim/),
       tabs: ["Bilgiler", "Onam metinleri"],
-      dialogs: [act("Bilgileri düzenle"), act("Gereken belgeler ve durum")],
+      dialogs: [
+        act("Bilgileri düzenle"),
+        act("Gereken belgeler ve durum"),
+        act("Kullanılan malzeme"),
+      ],
     },
     {
       name: "Kurum",

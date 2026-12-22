@@ -100,6 +100,19 @@ const TABS: readonly { readonly id: CalendarTab; readonly label: string }[] = [
 
 const blockId = ({ id, resource }: Block): string => `${id}|${resource}`;
 
+/** What a waiting request says; the days that suit are a list of their own. */
+const WAIT_FIELDS = [
+  "client",
+  "service",
+  "staff",
+  "wanted_from",
+  "wanted_to",
+  "after",
+  "before",
+  "weekdays",
+  "note",
+] as const;
+
 /** The day by staff or by place, the week and the month of one or all. */
 const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
   const { call, print, term } = useEngine();
@@ -144,6 +157,8 @@ const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
       start: block.startsAt,
       end: block.endsAt,
       ...(isDay ? { resourceId: block.resource } : {}),
+      // The box writes it beside the name: a short appointment has room for its service.
+      isTimeInBody: true,
       tone: eventTone(block.status),
       isLocked: isReadOnly || !isWaiting(block.status),
     })),
@@ -321,12 +336,12 @@ const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
             return block === undefined ? (
               event.title
             ) : (
-              <span className="hd-practice-event">
-                <strong>
-                  {view === "month"
-                    ? `${timeOf(block.startsAt)} ${block.who}`
-                    : block.who}
-                </strong>
+              // A short appointment draws the lines that fit; its hint has all of them.
+              <span
+                className="hd-practice-event"
+                title={`${timeOf(block.startsAt)}–${timeOf(block.endsAt)} ${block.who}\n${block.serviceName}`}
+              >
+                <strong>{`${timeOf(block.startsAt)} ${block.who}`}</strong>
                 <span>{block.serviceName}</span>
               </span>
             );
@@ -524,6 +539,11 @@ const CalendarLists = ({
                               })
                             }
                           />
+                          {/* The names in the row open their own pages. */}
+                          <RowButton
+                            label="Düzenle"
+                            onClick={() => setEditing(row)}
+                          />
                           <RowButton
                             label="Vazgeçti"
                             onClick={() =>
@@ -588,6 +608,7 @@ const CalendarLists = ({
       {editing !== null && (
         <ProgramRecordDialog
           record="waitlist"
+          fields={WAIT_FIELDS}
           title={editing === "new" ? "Bekleyen ekle" : "Bekleme isteği"}
           {...(editing === "new" ? {} : { row: editing })}
           onClose={() => setEditing(null)}

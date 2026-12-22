@@ -110,6 +110,7 @@ const person = omit(
   }),
   "kind",
   "source",
+  "preferred_channel",
   "person_no",
   "card_no",
   "qr_code"
@@ -272,7 +273,9 @@ const OWNER = defineRecord({
   fields: {
     ...omit(
       contactFields({ kinds: [{ value: "owner", label: { term: "owner" } }] }),
-      "kind"
+      "kind",
+      "source",
+      "preferred_channel"
     ),
     animals: {
       kind: "integer",
@@ -425,7 +428,11 @@ const INSTITUTION = defineRecord({
   channel: "party.institution",
   terms: { one: "institution", many: "institution.plural" },
   fields: {
-    ...contactFields({ kinds: [...INSTITUTION_KINDS] }),
+    ...omit(
+      contactFields({ kinds: [...INSTITUTION_KINDS] }),
+      "source",
+      "preferred_channel"
+    ),
     clients: {
       kind: "integer",
       label: { term: "client.plural" },

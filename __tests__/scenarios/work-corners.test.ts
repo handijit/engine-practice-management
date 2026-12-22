@@ -669,6 +669,10 @@ describe("what is left of the corners", () => {
     expect(
       call("calendar.closedDays.save", { date: TOMORROW, name: "Eğitim" })
     ).toMatchObject({ appointments: 1 });
+    // A month is drawn with the days around it: six weeks at the most.
+    expect(
+      call("calendar.board", { from: "2026-11-30", to: "2027-01-10" })
+    ).toMatchObject({ closed: expect.arrayContaining([TOMORROW]) as string[] });
     // The whole of what is asked for is closed: the grid keeps its own hours.
     expect(
       call("calendar.board", { from: TOMORROW, to: TOMORROW })

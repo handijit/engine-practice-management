@@ -23,7 +23,26 @@ describe.each(["people", "animals"] as const)(
       expect(
         practice.call<{ rows: object[] }>("forms.response.open", { limit: 5 })
       ).toMatchObject({ total: 1, rows: [{ name: "Başvuru formu" }] });
+      // The day is as the coming night would find it, and a night later still goes whole.
+      const calls = (): number =>
+        practice.call<{ total: number }>("followups.list", { view: "due" })
+          .total;
+      const called = calls();
+      expect(called).toBeGreaterThan(0);
+      expect(practice.call("followups.scan")).toMatchObject({ added: 0 });
+      practice.call("shell.day.start");
+      expect(calls()).toBe(called);
+      practice.later(40);
+      practice.call("shell.day.start");
+      expect(calls()).toBeGreaterThan(called);
       practice.call("sample.clear");
+      expect(calls()).toBe(0);
+      expect(
+        practice
+          .engine()
+          .data.db.prepare("SELECT COUNT(*) AS n FROM reminder_followup")
+          .get()
+      ).toEqual({ n: 0 });
       for (const channel of [
         files,
         "services.service",

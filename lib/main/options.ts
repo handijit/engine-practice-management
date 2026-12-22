@@ -21,7 +21,7 @@ type PracticeProgramOptions = ReturnType<typeof engineProgramOptions> &
 /**
  * The engine's part of app-kit's `startProgram`: the page's channels, those the licence guard
  * refuses in read-only mode, the outputs' names, the encrypted file and its
- * documents, and the night's search for whom to call.
+ * documents, and the start of each day.
  */
 const practiceProgramOptions = (
   program: PracticeProgramDefinition
@@ -44,10 +44,9 @@ const practiceProgramOptions = (
         data,
         [
           {
-            channel: "followups.scan",
-            label: "Takip listesi",
+            channel: "shell.day.start",
+            label: "Günün hazırlığı",
             schedule: { kind: "daily", at: "02:00" },
-            module: "followups",
           },
         ],
         program.modules

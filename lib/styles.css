@@ -61,7 +61,8 @@ td .hd-practice-actions {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  line-height: 1.3;
+  /* Two lines in an appointment of 25 minutes. */
+  line-height: 1.2;
 }
 
 .hd-practice-event > * {
@@ -70,18 +71,6 @@ td .hd-practice-actions {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* The shortest box has one line, the time's: the name stands beside it. */
-@container (height < 2.1rem) {
-  .hd-practice-event,
-  .hd-practice-event > :first-child {
-    display: inline;
-  }
-
-  .hd-practice-event > :not(:first-child) {
-    display: none;
-  }
 }
 
 /* A few choices under each other. */

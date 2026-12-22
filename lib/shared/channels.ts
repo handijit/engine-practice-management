@@ -186,6 +186,7 @@ const PRACTICE_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "staff.handover.preview": "read",
     "staff.handover.run": "write",
     "staff.return": "write",
+    "shell.day.start": "write",
     "dashboard.report.list": "read",
     "dashboard.report.get": "read",
     "dashboard.report.page": "read",

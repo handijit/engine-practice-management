@@ -33,6 +33,7 @@ const PERSON = [
   "sex",
   "file_no",
   "client_status",
+  "opening_balance",
   "alert_note",
 ] as const;
 const CONTACT = [
@@ -69,6 +70,7 @@ const OWNER = [
   "address",
   "district",
   "city",
+  "opening_balance",
 ] as const;
 
 type Candidate = {

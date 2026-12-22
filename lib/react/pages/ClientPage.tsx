@@ -48,6 +48,8 @@ const CONTACT_FIELDS = [
   "source_channel",
   "primary_staff",
 ] as const;
+/** An animal's are its owner's. */
+const BILLING_FIELDS = ["tax_office", "e_invoice", "opening_balance"] as const;
 const ANIMAL_FIELDS = [
   "name",
   "owner",
@@ -59,6 +61,7 @@ const ANIMAL_FIELDS = [
 ] as const;
 
 type Dialog =
+  | "billing"
   | "book"
   | "contact"
   | "custom"
@@ -196,7 +199,12 @@ const ClientPage = ({
             onSelect: () => void print(card),
           },
           opens("edit", "Bilgileri düzenle"),
-          ...(isAnimal ? [] : [opens("contact", "İletişimi düzenle")]),
+          ...(isAnimal
+            ? []
+            : [
+                opens("contact", "İletişimi düzenle"),
+                opens("billing", "Fatura bilgileri ve önceki borç"),
+              ]),
           opens("book", "Randevu ver"),
           {
             id: "see",
@@ -311,7 +319,9 @@ const ClientPage = ({
         ]}
       />
       {client === null || opened === null || dialog === null ? null : dialog ===
-          "edit" || dialog === "contact" ? (
+          "edit" ||
+        dialog === "contact" ||
+        dialog === "billing" ? (
         <ProgramRecordDialog
           record={subject}
           row={client}
@@ -320,7 +330,9 @@ const ClientPage = ({
               ? ANIMAL_FIELDS
               : dialog === "edit"
                 ? CARD_FIELDS
-                : CONTACT_FIELDS
+                : dialog === "contact"
+                  ? CONTACT_FIELDS
+                  : BILLING_FIELDS
           }
           title={client.name}
           onClose={close}

@@ -29,14 +29,27 @@ import { useFields } from "../fields";
 import { act, useEngine, useSave } from "../kit";
 import type { Named, Row } from "../kit";
 import type { Route } from "../routes";
+import { quantityText } from "../stock";
 import { priceText } from "./records-page";
 import { SERVICE_CARD } from "./ServicesPage";
 
 type ServiceRow = Row &
   Named & {
     readonly checklist: readonly { readonly title: string }[];
+    readonly supplies: readonly {
+      readonly product: string;
+      readonly quantity: number;
+    }[];
     readonly active: boolean;
   };
+
+/** What each of the page's dialogs writes. */
+const EDITED = {
+  card: SERVICE_CARD,
+  papers: ["checklist", "active"],
+  supplies: ["supplies"],
+} as const;
+type Edited = keyof typeof EDITED;
 
 const TOPICS = PROCEDURE_TOPICS.map(({ field }) => field);
 
@@ -93,23 +106,30 @@ const ConsentTexts = ({
 
 /** Hizmet: its price and length, the papers it needs and the words of its consent form. */
 const ServicePage = ({ id }: { readonly id: string }): ReactElement => {
-  const { call, term } = useEngine();
+  const { call, has, term } = useEngine();
   const navigation = useNavigation<Route>();
   const [tab, setTab] = useState("card");
-  const [dialog, setDialog] = useState<"card" | "papers" | "remove" | null>(
-    null
-  );
+  const [dialog, setDialog] = useState<Edited | "remove" | null>(null);
   const load = useLoad(async () => {
     const row = await call<ServiceRow>("services.service:get", id);
     const branch =
       typeof row["discipline"] === "string"
         ? await call<Named>("staff.skill:get", row["discipline"])
         : null;
-    return { row, branch: branch?.name ?? null };
+    const supplies = await Promise.all(
+      row.supplies.map(async ({ product, quantity }) => {
+        // A product removed since is passed over when the service is done, too.
+        const known = await call<Named>("catalog.product:get", product).catch(
+          () => null
+        );
+        return `${known?.name ?? "Silinmiş ürün"} × ${quantityText(quantity)}`;
+      })
+    );
+    return { row, branch: branch?.name ?? null, supplies };
   }, [id]);
   const row = load.data?.row ?? null;
   const close = (): void => setDialog(null);
-  const edit = (kind: "card" | "papers", label: string) => ({
+  const edit = (kind: Edited, label: string) => ({
     id: kind,
     label,
     isWrite: true,
@@ -133,11 +153,12 @@ const ServicePage = ({ id }: { readonly id: string }): ReactElement => {
               meta: `${String(row["duration"])} dk · ${priceText(row["sale_price"])}`,
             })}
         back={{
-          label: "Hizmet ve paketler",
+          label: "Hizmetler ve paketler",
           onClick: () => navigation.navigate({ view: "services" }),
         }}
         actions={[
           edit("card", "Bilgileri düzenle"),
+          ...(has("stock") ? [edit("supplies", "Kullanılan malzeme")] : []),
           edit("papers", "Gereken belgeler ve durum"),
           {
             id: "remove",
@@ -178,6 +199,12 @@ const ServicePage = ({ id }: { readonly id: string }): ReactElement => {
                         null,
                       12
                     )}
+                    {has("stock") &&
+                      shown(
+                        "Kullanılan malzeme",
+                        load.data?.supplies.join(", ") || null,
+                        12
+                      )}
                   </FormGrid>
                 </ContentCard>
               ),
@@ -221,7 +248,7 @@ const ServicePage = ({ id }: { readonly id: string }): ReactElement => {
         <ProgramRecordDialog
           record="service"
           row={row}
-          fields={dialog === "card" ? SERVICE_CARD : ["checklist", "active"]}
+          fields={EDITED[dialog]}
           title={row.name}
           onClose={close}
           onSaved={() => {

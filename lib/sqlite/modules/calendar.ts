@@ -89,7 +89,8 @@ const ALL_DAY_CALENDAR = "Gece gündüz";
 /** How far ahead a make-up hour is looked for. */
 const MAKEUP_DAYS = 14;
 /** A question about a stretch of days asks for no more than this. */
-const MAX_BOARD_DAYS = 31;
+/** Six weeks: a month is drawn with the days around it. */
+const MAX_BOARD_DAYS = 42;
 
 const kindList = RESOURCE_KINDS.map(({ value }) => `'${value}'`).join(",");
 const STAFF_OF = `(SELECT r.subject_id FROM scheduling_allocation h
@@ -677,7 +678,7 @@ const calendarModule = (
           })
           .refine(
             ({ from, to }) => from <= to && addDays(from, MAX_BOARD_DAYS) > to,
-            { message: "En çok bir ay gösterilir.", path: ["to"] }
+            { message: "En çok altı hafta gösterilir.", path: ["to"] }
           ),
         run: ({ from, to, axis }) => {
           const board = scheduling.plan.board({ from, to });

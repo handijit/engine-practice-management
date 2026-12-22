@@ -95,6 +95,8 @@ const FormsPage = ({
                 "name",
                 "code",
                 "unit",
+                "min_value",
+                "max_value",
                 "ref_low",
                 "ref_high",
                 "formula",
