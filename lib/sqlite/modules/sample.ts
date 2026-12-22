@@ -11,7 +11,6 @@ import type { PracticeWorld } from "../world";
 const FOLLOWUPS = "reminder_followup";
 /** What a record of this engine is whole with: a file with its card, a visit with its notes and debt. */
 const PARTS: readonly SamplePart[] = [
-  ["party_movement", "source_id"],
   ["practice_appointment", "source_id"],
   ["practice_charge", "source_id"],
   ["practice_client", "contact_id"],
