@@ -594,5 +594,46 @@ it("keeps the money's promises in random worlds", { timeout: 240_000 }, () => {
     })
   ).toEqual([]);
   // Every kind of write went through at least once.
-  expect([...done].sort()).toMatchInlineSnapshot();
+  expect([...done].sort()).toMatchInlineSnapshot(`
+    [
+      "billing.charge.add",
+      "billing.charge.cancel",
+      "billing.collect",
+      "billing.collect.reverse",
+      "billing.deposit.take",
+      "billing.invoice.draft",
+      "billing.invoice.issue",
+      "billing.invoice.waiting",
+      "billing.plan.create",
+      "billing.refund",
+      "encounters.close",
+      "encounters.open",
+      "encounters.reopen",
+      "labwork.cancel",
+      "labwork.return",
+      "labwork.rework",
+      "labwork.send",
+      "plans.decide",
+      "plans.item.advance",
+      "plans.item.retreat",
+      "plans.item:save",
+      "plans.package.sell",
+      "plans.plan:save",
+      "plans.present",
+      "reception.admit",
+      "reception.call",
+      "reception.finish",
+      "reception.left",
+      "stock.consume",
+      "stock.consume.reverse",
+      "stock.count",
+      "stock.receive",
+      "stock.receive.reverse",
+      "treasury.expense",
+      "treasury.pay",
+      "treasury.session.close",
+      "treasury.session.read",
+      "treasury.transfer",
+    ]
+  `);
 });

@@ -14,7 +14,7 @@ import { SALES_INVOICE } from "./invoices";
 import type { PracticeInvoices } from "./invoices";
 import type { PracticeWorld } from "./world";
 
-/** The last lines of a quote (metinler, section 4). */
+/** The last lines of a quote. */
 const QUOTE_SENTENCE =
   "Fiyatlara KDV dahildir. Muayenede yeni bir bulgu çıkarsa plan ve bedel size anlatılır, onayınız olmadan değiştirilmez. Bu teklif sizi hizmeti almakla yükümlü kılmaz.";
 

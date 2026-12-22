@@ -280,6 +280,12 @@ const createServices = (
   const billingSchedule = createBillingScheduleService(data, {
     ledger: party.ledger,
     onEvent,
+    texts: {
+      errors: {
+        planPaid:
+          "Planın ödenmiş taksiti var; önce o tahsilatı geri alın, sonra planı iptal edin.",
+      },
+    },
   });
   const documents = createCommercialDocumentService(data, {
     ledger: () => party.ledger,

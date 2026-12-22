@@ -398,7 +398,7 @@ describe("a payment plan", () => {
     ).toContain("ödeme planına bağlandı");
     expect(
       till.refusal("billing.plan.cancel", { plan: id, reason: "Vazgeçti" })
-    ).not.toBe("");
+    ).toMatch(/önce o tahsilatı geri alın/u);
   });
 
   it("charges the accepted items it is agreed for, once (S04)", () => {
