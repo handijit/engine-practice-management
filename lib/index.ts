@@ -48,6 +48,7 @@ export type {
   PracticeLists,
   PracticeProgramDefinition,
   PracticeProgramSpec,
+  PracticeSetup,
 } from "./shared/program";
 export {
   ANONYMOUS_NAMES,

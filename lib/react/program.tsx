@@ -8,10 +8,17 @@ import {
   ProgramFrame,
   ProgramSearch,
 } from "@handijitcom/app-kit/program-react";
-import type { ProgramFrameProps } from "@handijitcom/app-kit/program-react";
+import type {
+  FirstStartSetup,
+  ProgramFrameProps,
+} from "@handijitcom/app-kit/program-react";
 import type { SearchHit } from "@handijitcom/app-kit/react";
 import { ALL_RECORDS } from "@handijitcom/engine-practice-management";
-import type { PracticeProgramDefinition } from "@handijitcom/engine-practice-management";
+import { SETUP_CHANNELS } from "@handijitcom/engine-kit";
+import type {
+  PracticeProgramDefinition,
+  PracticeSetup,
+} from "@handijitcom/engine-practice-management";
 import { useMemo, useState } from "react";
 import type { FC, ReactNode } from "react";
 
@@ -74,6 +81,16 @@ const routeOf = ({ kind, id }: SearchHit): Route | null =>
     : kind === "owner" || kind === "institution"
       ? { view: kind, id: String(id) }
       : null;
+
+/** The first start's question, its answer kept with the lists it brings. */
+const setupOf = ({
+  isMultiple = false,
+  ...setup
+}: PracticeSetup): FirstStartSetup => ({
+  ...setup,
+  multiple: isMultiple,
+  save: (chosen, call) => call(SETUP_CHANNELS.setup, { chosen }),
+});
 
 /** A whole program on the engine: app-kit's frame with the program's menu and screens. */
 const PracticeProgram: FC<PracticeProgramProps> = ({
@@ -340,6 +357,7 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
               "Yazdırdığınız belgelerin başında kurumunuzun adı yazar. Sonra Ayarlar > Kurum bilgisi'nden değiştirebilirsiniz.",
             companyName: "Kurum adı",
           }}
+          {...(program.setup === null ? {} : { setup: setupOf(program.setup) })}
           done={done}
         />
       )}

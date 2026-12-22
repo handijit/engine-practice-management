@@ -55,6 +55,22 @@ const NO_LISTS: PracticeLists = {
   productGroups: PRODUCT_GROUPS,
 };
 
+/** What the first start asks once of a new file (ORTAK section 8): its options pick the ready lists. */
+type PracticeSetup = {
+  /** The step's name ("Branş paketleri"). */
+  readonly label: string;
+  readonly description?: string;
+  /** Several may be chosen. Default one. */
+  readonly isMultiple?: boolean;
+  /** Chosen until the user changes them; without them the step cannot be passed. */
+  readonly initial?: readonly string[];
+  readonly options: readonly {
+    readonly value: string;
+    readonly label: string;
+    readonly description?: string;
+  }[];
+};
+
 /** What a program's sector file says (engine document section 8). */
 type PracticeProgramSpec = {
   /** The program's id at Han Dijit; it names its licence, backups and update feed. */
@@ -84,13 +100,16 @@ type PracticeProgramSpec = {
   readonly channels?: Readonly<Record<string, "read" | "write">>;
   /** The sector's own printouts by their code, as they are called. */
   readonly outputNames?: Readonly<Record<string, string>>;
+  /** The question of the first start; default none. */
+  readonly setup?: PracticeSetup;
 };
 
 /** A program on the engine: the one object its three processes read. */
 type PracticeProgramDefinition = Readonly<
-  Required<Omit<PracticeProgramSpec, "lists">>
+  Required<Omit<PracticeProgramSpec, "lists" | "setup">>
 > & {
   readonly lists: PracticeLists;
+  readonly setup: PracticeSetup | null;
   readonly isModuleOn: (module: string) => boolean;
   /** A word of the program; the key itself when it has none. */
   readonly term: (key: string) => string;
@@ -114,6 +133,7 @@ const definePracticeProgram = ({
   lists = {},
   channels = {},
   outputNames = {},
+  setup,
 }: PracticeProgramSpec): PracticeProgramDefinition => {
   checkProfile(
     { menu, modules },
@@ -137,6 +157,7 @@ const definePracticeProgram = ({
     lists: { ...NO_LISTS, ...lists },
     channels,
     outputNames,
+    setup: setup ?? null,
     terms: ENGINE_TERMS.all(terms),
     isModuleOn: (module: string) => modules.includes(module),
     term,
@@ -150,5 +171,6 @@ export type {
   MenuItemId,
   PracticeProgramDefinition,
   PracticeProgramSpec,
+  PracticeSetup,
 };
 export { definePracticeProgram, MENU_ITEMS };

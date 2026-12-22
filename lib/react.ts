@@ -10,4 +10,8 @@ export type {
 } from "./react/slots";
 /** What a sector's own dialogs choose a record with, as the engine's do. */
 export type { Named } from "./react/kit";
-export { RecordChoice } from "./react/kit";
+export { RecordChoice, WordField } from "./react/kit";
+/** What stands beside a list, and the papers of a file, for a sector's own tabs. */
+export { DetailDrawer, Facts } from "./react/drawer";
+export type { DrawerAct, Fact } from "./react/drawer";
+export { entityOf, useDocuments } from "./react/documents";

@@ -42,7 +42,14 @@ const shellModule = (
   const setupTable =
     setup === undefined
       ? {}
-      : setupOps(operations, { settings, ops, clock, undo, script: setup });
+      : setupOps(operations, {
+          settings,
+          ops,
+          clock,
+          undo,
+          script: setup,
+          options: program.setup?.options.map(({ value }) => value) ?? [],
+        });
   const firstRun = firstRunOps(operations, {
     data,
     settings,
@@ -65,10 +72,16 @@ const shellModule = (
   return {
     ...firstRun,
     ...setupTable,
-    /** The first screen of a new file asks for it: the ready lists are written before the answer. */
+    /**
+     * The first screen of a new file asks for it: the ready lists are written before the answer,
+     * or, in a program that asks which, when they are chosen.
+     */
     [FIRST_RUN_CHANNELS.get]: (input) => {
-      const written = setupTable[SETUP_CHANNELS.setup]?.({}) as
-        { readonly ok: boolean } | undefined;
+      const written =
+        program.setup === null
+          ? (setupTable[SETUP_CHANNELS.setup]?.({}) as
+              { readonly ok: boolean } | undefined)
+          : undefined;
       return written?.ok === false
         ? written
         : firstRun[FIRST_RUN_CHANNELS.get]?.(input);

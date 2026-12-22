@@ -75,6 +75,44 @@ describe("a program's sector", () => {
     expect(practice.call(FIRST_RUN_CHANNELS.get)).toEqual(first);
   });
 
+  it("waits for the question of the first start, and writes the lists of its answer once", () => {
+    const program = definePracticeProgram({
+      id: "deneme",
+      name: "Deneme",
+      glyph: "program-frame",
+      setup: {
+        label: "Branş paketleri",
+        isMultiple: true,
+        options: [
+          { value: "a", label: "Birinci" },
+          { value: "b", label: "İkinci" },
+        ],
+      },
+    });
+    const practice = openPractice({
+      program,
+      sector: {
+        setup: (call, { chosen }) => {
+          for (const name of chosen) call("staff.skill:save", { name });
+        },
+      },
+    });
+    const skills = () =>
+      practice.list("staff.skill").rows.map(({ name }) => name);
+    expect(practice.call(FIRST_RUN_CHANNELS.get)).toMatchObject({ due: true });
+    expect(skills()).toEqual([]);
+    expect(practice.refusal(SETUP_CHANNELS.setup, { chosen: ["c"] })).toBe(
+      "INVALID"
+    );
+    const chosen = ["b", "a"];
+    expect(practice.call(SETUP_CHANNELS.setup, { chosen })).toEqual({
+      done: true,
+      chosen,
+    });
+    practice.call(SETUP_CHANNELS.setup, { chosen: ["a"] });
+    expect(skills()).toEqual(["a", "b"]);
+  });
+
   it("begins with the program's own kinds of goods", () => {
     const groups = (practice: ReturnType<typeof openPractice>) =>
       practice.list("catalog.group").rows.map(({ name }) => name);
