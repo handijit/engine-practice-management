@@ -4,6 +4,7 @@ import type { TermWords, TextRef } from "@handijitcom/engine-kit";
 import { ANIMAL_CONSENT_DRAFTS, CONSENT_DRAFTS } from "./consent-texts";
 import type { ConsentDraft } from "./consent-texts";
 import { MODULE_LIST, MODULE_NEEDS } from "./modules";
+import { PRODUCT_GROUPS } from "./records/stock";
 import { ENGINE_TERMS } from "./terms";
 
 /** The sidebar's items the engine has, Bugün first and Raporlar last. */
@@ -41,6 +42,8 @@ type PracticeLists = {
   readonly declineReasons: readonly string[];
   /** What a document of a file may be, beside the papers the services ask for. */
   readonly documentTypes: readonly string[];
+  /** The kinds of goods a new file begins with. */
+  readonly productGroups: readonly string[];
 };
 const NO_LISTS: PracticeLists = {
   encounterKinds: ["Görüşme", "Kontrol", "Değerlendirme", "Ev ziyareti"],
@@ -49,6 +52,7 @@ const NO_LISTS: PracticeLists = {
   planPhases: [],
   declineReasons: [],
   documentTypes: [],
+  productGroups: PRODUCT_GROUPS,
 };
 
 /** What a program's sector file says (engine document section 8). */

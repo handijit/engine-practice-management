@@ -9,7 +9,10 @@ import {
 } from "@handijitcom/engine-kit/sqlite";
 import type { SampleScript, SetupScript } from "@handijitcom/engine-kit/sqlite";
 import { findText } from "@handijitcom/domain-privacy/testing";
-import { phasesOf } from "@handijitcom/engine-practice-management";
+import {
+  definePracticeProgram,
+  phasesOf,
+} from "@handijitcom/engine-practice-management";
 import type { PracticeWorld } from "@handijitcom/engine-practice-management/sqlite";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -70,6 +73,22 @@ describe("a program's sector", () => {
     });
     practice.client("Ayşe Yılmaz");
     expect(practice.call(FIRST_RUN_CHANNELS.get)).toEqual(first);
+  });
+
+  it("begins with the program's own kinds of goods", () => {
+    const groups = (practice: ReturnType<typeof openPractice>) =>
+      practice.list("catalog.group").rows.map(({ name }) => name);
+    expect(groups(openPractice())).toContain("İlaç");
+    const program = definePracticeProgram({
+      id: "deneme",
+      name: "Deneme",
+      glyph: "program-frame",
+      lists: { productGroups: ["Dolgu malzemesi", "Alet"] },
+    });
+    expect(groups(openPractice({ program })).sort()).toEqual([
+      "Alet",
+      "Dolgu malzemesi",
+    ]);
   });
 
   it("says why when a ready list is refused", () => {

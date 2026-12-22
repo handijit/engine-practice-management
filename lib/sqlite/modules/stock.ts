@@ -20,7 +20,6 @@ import {
   practiceError,
   PRODUCT,
   PRODUCT_GROUP,
-  PRODUCT_GROUPS,
   USAGE,
 } from "@handijitcom/engine-practice-management";
 import { z } from "zod";
@@ -79,12 +78,13 @@ const productsRecord = (
 const groupRecord = ({
   data,
   operations,
+  program,
   services: { products },
 }: PracticeWorld): RecordService => {
   operations.transaction(() => {
     if (data.db.prepare("SELECT 1 FROM product_group").get() !== undefined)
       return;
-    for (const name of PRODUCT_GROUPS)
+    for (const name of program.lists.productGroups)
       products.groups.save({ id: null, parentId: null, name });
   });
   return {
