@@ -1,122 +1,36 @@
-import { defineTable } from "@handijitcom/data";
-import type { ColumnSpec, TableDefinition } from "@handijitcom/data";
-import {
-  COMMON_COLUMNS_SQL,
-  liveUniqueIndexSql,
-  SEARCH_COLUMN_SQL,
-} from "@handijitcom/data/sqlite";
-import { settingTable } from "@handijitcom/engine-kit/sqlite";
+import type { TableDefinition } from "@handijitcom/data";
+import { column, defineSchema } from "@handijitcom/engine-kit/sqlite";
+import type { SchemaTable } from "@handijitcom/engine-kit/sqlite";
 
 /** The engine's catalog short name and its tables' prefix (engine document section 1). */
 const ENGINE = Object.freeze({ name: "practice", prefix: "practice_" });
 
-const SETTING = settingTable(ENGINE.prefix);
-
-/**
- * One column written once: its SQL (`$` stands for its name) and its declaration for the store.
- * The table's SQL and its `defineTable` declaration are both made from it, so they never differ.
- */
-type Column = { readonly sql: string; readonly spec: ColumnSpec };
-
-const text: Column = {
-  sql: "TEXT NOT NULL DEFAULT ''",
-  spec: { type: "text" },
-};
-const required: Column = {
-  sql: "TEXT NOT NULL CHECK ($ <> '')",
-  spec: { type: "text" },
-};
-const instant: Column = { sql: "TEXT NOT NULL", spec: { type: "instant" } };
-const optionalInstant: Column = {
-  sql: "TEXT",
-  spec: { type: "instant", nullable: true },
-};
-const day: Column = {
-  sql: "TEXT NOT NULL CHECK (length($) = 10)",
-  spec: { type: "date" },
-};
-const optionalDay: Column = {
-  sql: "TEXT CHECK (length($) = 10)",
-  spec: { type: "date", nullable: true },
-};
-const list: Column = {
-  sql: "TEXT NOT NULL DEFAULT '[]'",
-  spec: { type: "json" },
-};
-const object: Column = {
-  sql: "TEXT NOT NULL DEFAULT '{}'",
-  spec: { type: "json" },
-};
-const optionalId: Column = {
-  sql: "TEXT",
-  spec: { type: "id", nullable: true },
-};
-const anyId: Column = { sql: "TEXT NOT NULL", spec: { type: "id" } };
-
-/** The folded key of a text column, unique among live rows (its index is in `unique`). */
-const key = (of: string): Column => ({
-  sql: "TEXT NOT NULL",
-  spec: { type: "text", businessKey: of },
-});
-/** The Turkish sort key of a name (`sortKeyTr`). */
-const sortText: Column = { sql: "TEXT NOT NULL", spec: { type: "text" } };
-const flag = (): Column => ({
-  sql: "INTEGER NOT NULL DEFAULT 0 CHECK ($ IN (0,1))",
-  spec: { type: "boolean" },
-});
-const whole = (check = "$ >= 0", initial?: number): Column => ({
-  sql: `INTEGER NOT NULL${initial === undefined ? "" : ` DEFAULT ${initial}`} CHECK (${check})`,
-  spec: { type: "integer" },
-});
-const optionalWhole = (check = "$ >= 0"): Column => ({
-  sql: `INTEGER CHECK (${check})`,
-  spec: { type: "integer", nullable: true },
-});
-const scaled = (scale: NonNullable<ColumnSpec["scale"]>): Column => ({
-  sql: "INTEGER NOT NULL DEFAULT 0 CHECK ($ >= 0)",
-  spec: { type: "integer", scale },
-});
-const optionalScaled = (scale: NonNullable<ColumnSpec["scale"]>): Column => ({
-  sql: "INTEGER CHECK ($ >= 0)",
-  spec: { type: "integer", scale, nullable: true },
-});
-/** A measured value or its limit: a temperature is below zero too. */
-const optionalSigned: Column = {
-  sql: "INTEGER",
-  spec: { type: "integer", scale: "qty4", nullable: true },
-};
-const quantity: Column = {
-  sql: "INTEGER NOT NULL CHECK ($ > 0)",
-  spec: { type: "integer", scale: "qty4" },
-};
-const ref = (table: string): Column => ({
-  sql: `TEXT NOT NULL REFERENCES ${table} (id)`,
-  spec: { type: "id", references: table },
-});
-const optionalRef = (table: string): Column => ({
-  sql: `TEXT REFERENCES ${table} (id)`,
-  spec: { type: "id", references: table, nullable: true },
-});
-const choice = (values: readonly string[], initial?: string): Column => ({
-  sql: `TEXT NOT NULL${initial === undefined ? "" : ` DEFAULT '${initial}'`} CHECK ($ IN (${values.map((value) => `'${value}'`).join(",")}))`,
-  spec: { type: "text" },
-});
-const optionalChoice = (values: readonly string[]): Column => ({
-  sql: `TEXT CHECK ($ IN (${values.map((value) => `'${value}'`).join(",")}))`,
-  spec: { type: "text", nullable: true },
-});
-
-type Table = {
-  readonly class?: "main" | "ledger";
-  readonly columns: Readonly<Record<string, Column>>;
-  readonly search?: readonly string[];
-  /** Unique among live rows. */
-  readonly unique?: readonly (readonly string[])[];
-  readonly index?: readonly (readonly string[])[];
-  readonly checks?: readonly string[];
-  /** An index of its own condition; `$` stands for the table. */
-  readonly raw?: readonly string[];
-};
+const {
+  anyId,
+  choice,
+  day,
+  flag,
+  instant,
+  key,
+  list,
+  object,
+  optionalChoice,
+  optionalDay,
+  optionalId,
+  optionalInstant,
+  optionalRef,
+  optionalScaled,
+  optionalSigned,
+  optionalWhole,
+  quantity,
+  ref,
+  required,
+  scaled,
+  signed,
+  sortText,
+  text,
+  whole,
+} = column;
 
 /** Section 3.1's tables in its order, by the module that writes them. */
 const TABLES = {
@@ -427,6 +341,7 @@ const TABLES = {
     },
     search: ["code", "text"],
     unique: [["code_system", "code_key"]],
+    index: [["code_key"]],
   },
   measure_type: {
     columns: {
@@ -435,10 +350,10 @@ const TABLES = {
       name: required,
       name_sort: sortText,
       unit: text,
-      min_value: optionalSigned,
-      max_value: optionalSigned,
-      ref_low: optionalSigned,
-      ref_high: optionalSigned,
+      min_value: optionalSigned("qty4"),
+      max_value: optionalSigned("qty4"),
+      ref_low: optionalSigned("qty4"),
+      ref_high: optionalSigned("qty4"),
       formula: text,
       qualifier_json: list,
       source: choice(["user", "sector"], "user"),
@@ -452,10 +367,7 @@ const TABLES = {
       encounter_id: optionalRef("practice_encounter"),
       measure_type_id: ref("practice_measure_type"),
       qualifier: text,
-      value: {
-        sql: "INTEGER NOT NULL",
-        spec: { type: "integer", scale: "qty4" },
-      },
+      value: signed("qty4"),
       measured_on: day,
       out_of_range: flag(),
     },
@@ -508,10 +420,7 @@ const TABLES = {
       total: scaled("kurus"),
       institution_share: scaled("kurus"),
       client_share: scaled("kurus"),
-      currency: {
-        sql: "TEXT NOT NULL DEFAULT 'TRY' CHECK (length($) BETWEEN 3 AND 8)",
-        spec: { type: "text" },
-      },
+      currency: column.currency,
       source_type: required,
       source_id: anyId,
       staff_id: optionalRef("employee_staff"),
@@ -526,76 +435,26 @@ const TABLES = {
       "CREATE UNIQUE INDEX $_source_idx ON $ (source_type, source_id, product_id) WHERE status = 'live' AND deleted_at IS NULL",
     ],
   },
-} as const satisfies Readonly<Record<string, Table>>;
+} as const satisfies Readonly<Record<string, SchemaTable>>;
 
 /** A table of the engine by its name without the prefix. */
 type PracticeTableName = "setting" | keyof typeof TABLES;
-
-/** A table's `CREATE TABLE` with its indexes. */
-const sqlOf = (short: string, table: Table): string => {
-  const name = `${ENGINE.prefix}${short}`;
-  const lines = [
-    COMMON_COLUMNS_SQL,
-    ...Object.entries(table.columns).map(
-      ([column, { sql }]) => `${column} ${sql.replaceAll("$", column)}`
-    ),
-    ...(table.search === undefined ? [] : [SEARCH_COLUMN_SQL]),
-    ...(table.checks ?? []).map((check) => `CHECK (${check})`),
-  ];
-  // `_u1`, `_u2` for the unique ones, `_i1` for the rest: a name of its columns gets too long.
-  const index = (kind: "i" | "u", position: number): string =>
-    `${name}_${kind}${position + 1}_idx`;
-  return [
-    `CREATE TABLE ${name} (\n  ${lines.join(",\n  ")}\n)`,
-    ...(table.unique ?? []).map((columns, position) =>
-      liveUniqueIndexSql(index("u", position), name, [...columns])
-    ),
-    ...(table.raw ?? []).map((statement) => statement.replaceAll("$", name)),
-    ...(table.index ?? []).map(
-      (columns, position) =>
-        `CREATE INDEX ${index("i", position)} ON ${name} (${columns.join(", ")})`
-    ),
-  ]
-    .map((statement) => `${statement};`)
-    .join("\n");
-};
-
-const declared = (short: string, table: Table): TableDefinition =>
-  defineTable({
-    name: `${ENGINE.prefix}${short}`,
-    prefix: ENGINE.prefix,
-    class: table.class ?? "main",
-    columns: Object.fromEntries(
-      Object.entries(table.columns).map(([column, { spec }]) => [column, spec])
-    ),
-    ...(table.search === undefined ? {} : { search: table.search }),
-  });
-
-const ENTRIES: readonly (readonly [string, Table])[] = Object.entries(TABLES);
 
 /**
  * The engine's tables (engine document section 3.1) as one migration step. Until the engine is
  * published this step may change; once a program has shipped, every change is a new step.
  */
-const PRACTICE_SCHEMA_V1_SQL = [
-  SETTING.step,
-  ...ENTRIES.map(([short, table]) => sqlOf(short, table)),
-].join("\n\n");
+const SCHEMA = defineSchema(ENGINE.prefix, TABLES);
+const PRACTICE_SCHEMA_V1_SQL = SCHEMA.sql;
 
 /** The declarations of the tables by their short name, for the store. */
-const PRACTICE_TABLE = Object.freeze({
-  setting: SETTING.table,
-  ...Object.fromEntries(
-    ENTRIES.map(([short, table]) => [short, declared(short, table)])
-  ),
-}) as Readonly<Record<PracticeTableName, TableDefinition>>;
+const PRACTICE_TABLE: Readonly<Record<PracticeTableName, TableDefinition>> =
+  SCHEMA.table;
 
 /** The declarations of the tables, for the undo stack, the sample and the backup. */
-const PRACTICE_TABLES: readonly TableDefinition[] = Object.freeze(
-  Object.values(PRACTICE_TABLE)
-);
+const PRACTICE_TABLES = SCHEMA.tables;
 
-const SETTING_TABLE = SETTING.table;
+const SETTING_TABLE = PRACTICE_TABLE.setting;
 
 export type { PracticeTableName };
 export {

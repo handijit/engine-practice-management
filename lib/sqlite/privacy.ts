@@ -25,7 +25,8 @@ import { sortKeyTr } from "@handijitcom/tr";
 import { PRACTICE_MIGRATION_CHAIN } from "./chain";
 import { lastVisitSql } from "./files";
 import type { PracticeHooks } from "./hooks";
-import { PRACTICE_TABLE, PRACTICE_TABLES } from "./schema";
+import { ENGINE, PRACTICE_TABLE, PRACTICE_TABLES } from "./schema";
+import type { PracticeTableName } from "./schema";
 import type { PracticeServices } from "./services";
 
 type PrivacyService = ReturnType<typeof createPrivacyService>;
@@ -41,6 +42,33 @@ const named = (
   name: string
 ): TableDefinition =>
   tables.find((table) => table.name === name) as TableDefinition;
+
+/** What the user calls a table's rows: what stops a destruction is said in these words. */
+const TABLE_WORDS: Readonly<Record<string, string>> = {
+  ...Object.fromEntries(
+    Object.entries({
+      client: "dosya",
+      client_group: "grup",
+      client_group_member: "grup üyeliği",
+      coverage: "poliçe",
+      plan: "plan",
+      plan_item: "plan kalemi",
+      goal: "hedef",
+      appointment: "randevu",
+      waitlist: "bekleme kaydı",
+      encounter: "görüşme",
+      encounter_addendum: "ek not",
+      diagnosis: "tanı",
+      medication: "ilaç",
+      measurement: "ölçüm",
+      lab_order: "laboratuvar işi",
+      reception: "kabul",
+      charge: "ücret",
+    } satisfies Partial<Record<PracticeTableName, string>>).map(
+      ([table, word]) => [`${ENGINE.prefix}${table}`, word]
+    )
+  ),
+};
 
 /** What the tax law keeps stays when a person is made anonymous. */
 const KEPT_BASIS = "VUK md. 253";
@@ -500,6 +528,7 @@ const createPrivacy = (
   const privacy = createPrivacyService(data, {
     subjects: [person, animal],
     tables: PRACTICE_MIGRATION_CHAIN.flatMap(({ tables }) => tables),
+    tableNames: TABLE_WORDS,
     representation: (contactId, on) =>
       representationOf(services, contactId, on),
     afterPurge: writeCopy,

@@ -30,7 +30,11 @@ import {
 } from "@handijitcom/engine-practice-management";
 import { EngineError } from "@handijitcom/engine-kit";
 import type { RecordService, RecordServiceRow } from "@handijitcom/engine-kit";
-import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
+import {
+  operation,
+  operationTable,
+  tableRecord,
+} from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { sortKeyTr } from "@handijitcom/tr";
 import { z } from "zod";
@@ -41,7 +45,6 @@ import type { ScoreRule } from "../form-scores";
 import { day, id } from "../input";
 import { createMeasurements } from "../measurements";
 import { PRACTICE_TABLE } from "../schema";
-import { tableRecord } from "../table-record";
 import type { PracticeWorld } from "../world";
 
 /** A branch's id as the code domain-dynamic-form keeps the owner's kind with, and back. */
@@ -128,7 +131,7 @@ const measureRecord = (world: PracticeWorld): RecordService => {
     );
   };
   const record = tableRecord(data, {
-    table: "measure_type",
+    table: PRACTICE_TABLE.measure_type,
     select: `t.name AS name, t.code AS code, NULLIF(t.unit, '') AS unit,
       t.min_value AS min_value, t.max_value AS max_value, t.ref_low AS ref_low,
       t.ref_high AS ref_high, NULLIF(t.formula, '') AS formula, t.qualifier_json AS qualifiers`,
@@ -193,10 +196,11 @@ const measureRecord = (world: PracticeWorld): RecordService => {
 
 const codeRecord = ({ data }: PracticeWorld): RecordService =>
   tableRecord(data, {
-    table: "diagnosis_code",
+    table: PRACTICE_TABLE.diagnosis_code,
     select: `t.code AS code, t.text AS text, t.code_system AS code_system,
       NULLIF(t.chronic_group, '') AS chronic_group`,
     name: "t.code_key",
+    keys: { code: "code_key" },
     sorts: { text: "t.text COLLATE NOCASE" },
     write: ({ value, previous }) => ({
       code: value("code"),

@@ -228,14 +228,19 @@ describe("a form's template and a field of one's own", () => {
   it("are refused with the words of what is wrong", () => {
     const clinic = openPractice();
     const branch = clinic.add("staff.skill", { name: "Psikoloji" });
-    // A template begins with its first question (`forms.template.fields.save`).
+    // A template is opened before its questions, and is published with at least one.
+    const template = clinic.add("forms.template", {
+      code: "yeni",
+      name: "Yeni",
+      kind: "scale",
+      discipline: branch.id,
+    });
+    const { version } = clinic.call<{ version: number }>(
+      "forms.template.fields.get",
+      { id: template.id }
+    );
     expect(
-      clinic.refusal("forms.template:save", {
-        code: "yeni",
-        name: "Yeni",
-        kind: "scale",
-        discipline: branch.id,
-      })
+      clinic.refusal("forms.template.publish", { id: template.id, version })
     ).toBe("INVALID");
     const { field } = clinic.call<{ field: Row }>("forms.custom-field.save", {
       entity: "client",

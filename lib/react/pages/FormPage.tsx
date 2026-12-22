@@ -99,6 +99,7 @@ const Filling = ({
       {save.error !== null && <Alert tone="danger">{save.error}</Alert>}
       <span className="hd-practice-actions hd-practice-actions--end">
         <WriteButton
+          type="button"
           variant={UIVariant.SECONDARY}
           isLoading={save.isSaving && doing === "draft"}
           onClick={() => void keep(false)}
@@ -106,6 +107,7 @@ const Filling = ({
           Yarım kaydet
         </WriteButton>
         <WriteButton
+          type="button"
           isLoading={save.isSaving && doing === "complete"}
           onClick={() => void keep(true)}
         >

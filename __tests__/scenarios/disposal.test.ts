@@ -206,6 +206,7 @@ describe("a person destroyed", () => {
     });
     expect(plan.outcome).toBe("blocked");
     expect(plan.holds).toHaveLength(1);
+    expect(plan.holds[0]?.message).toContain("1 kayıt");
     expect(plan.holds[0]?.message).not.toContain("practice_later");
   });
 });

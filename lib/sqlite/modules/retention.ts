@@ -99,25 +99,6 @@ const destroyed = z.object({
   ),
 });
 
-const UNCLAIMED = "unclaimed";
-/**
- * What holds a file, as a person reads it. domain-privacy also counts the rows the held reason
- * leaves behind, and names their tables: a reason that can be acted on is said alone, and a gap
- * of the program's own is said without the table.
- */
-const spoken = <H extends { readonly code: string; readonly message: string }>(
-  holds: readonly H[]
-): H[] => {
-  const known = holds.filter(({ code }) => code !== UNCLAIMED);
-  return known.length > 0
-    ? known
-    : holds.slice(0, 1).map((hold) => ({
-        ...hold,
-        message:
-          "Bu dosyaya bağlı bir kayıt türü henüz imha edilemiyor. Han Dijit'i arayın.",
-      }));
-};
-
 /**
  * `retention`: whose period is over, their destruction and its record. A destruction is started
  * at once and goes on behind the answer: what was cut short is finished at the next opening.
@@ -189,7 +170,6 @@ const retentionModule = (world: PracticeWorld): OperationTable => {
           const plan = disposal.plan({ ...item, reason: asked.reason });
           return {
             ...plan,
-            holds: spoken(plan.holds),
             name: named(item)?.name ?? null,
           };
         },

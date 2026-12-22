@@ -128,6 +128,7 @@ const RetentionSettings = (): ReactElement => {
           {unfinished > 0 && (
             <Alert tone="warning" title="Yarım kalan imha var">
               <WriteButton
+                type="button"
                 variant={UIVariant.SECONDARY}
                 onClick={() =>
                   void act(async () => {
@@ -144,6 +145,7 @@ const RetentionSettings = (): ReactElement => {
             title="Süresi dolanlar"
             toolbar={
               <WriteButton
+                type="button"
                 variant={UIVariant.SECONDARY}
                 disabled={picked.length === 0}
                 onClick={() => setAsking(true)}

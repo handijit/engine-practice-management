@@ -21,12 +21,12 @@ import {
   inClause,
   readPage,
   searchClause,
+  tableRecord,
 } from "@handijitcom/engine-kit/sqlite";
 import { sortKeyTr } from "@handijitcom/tr";
 
 import { createFileNumbers, dayOf, fileColumns, lastVisitSql } from "./files";
 import { PRACTICE_TABLE } from "./schema";
-import { tableRecord } from "./table-record";
 import type { PracticeWorld } from "./world";
 
 const clause = (
@@ -161,7 +161,7 @@ const animalRecord = (world: PracticeWorld): RecordService => {
   const { clock, data, services } = world;
   const numbers = createFileNumbers(world);
   return tableRecord(data, {
-    table: "client",
+    table: PRACTICE_TABLE.client,
     joins: "JOIN party_contact c ON c.id = t.contact_id",
     where: "t.kind = 'animal'",
     select: `t.display_name AS name, t.contact_id AS owner, c.name AS owner_name,
@@ -218,7 +218,7 @@ const dossierRecord = ({ data }: PracticeWorld): RecordService => {
   };
   return {
     ...tableRecord(data, {
-      table: "client",
+      table: PRACTICE_TABLE.client,
       joins: "JOIN party_contact c ON c.id = t.contact_id",
       select: `t.display_name AS name, t.file_no AS file_no, t.kind AS client_kind,
         CASE WHEN t.kind = 'animal' THEN c.name END AS owner_name`,
@@ -499,7 +499,7 @@ const institutionRecord = ({
 
 const coverageRecord = ({ data }: PracticeWorld): RecordService =>
   tableRecord(data, {
-    table: "coverage",
+    table: PRACTICE_TABLE.coverage,
     select: `t.client_id AS client, t.institution_account_id AS institution,
       NULLIF(t.policy_no, '') AS policy_no, t.valid_from AS valid_from,
       t.valid_to AS valid_to, NULLIF(t.note, '') AS note`,
@@ -549,7 +549,7 @@ const groupRecord = ({ clock, data }: PracticeWorld): RecordService => {
   const membersOf = (groupId: string) =>
     members.list({ where: "group_id = ?", params: [groupId] });
   return tableRecord(data, {
-    table: "client_group",
+    table: PRACTICE_TABLE.client_group,
     select: `t.name AS name, t.kind AS group_kind,
       (SELECT COUNT(*) FROM practice_client_group_member m
         WHERE m.group_id = t.id AND m.deleted_at IS NULL) AS member_count`,

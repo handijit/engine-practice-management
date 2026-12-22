@@ -114,6 +114,68 @@ describe("a service", () => {
     expect(clinic.list("services.package").total).toBe(0);
   });
 
+  it("is brought back with its price, and a package only while its service is there", () => {
+    const clinic = openPractice();
+    const packed = service(clinic, "Seans", { duration: 45 });
+    const bundle = clinic.add("services.package", {
+      name: "10 seans",
+      service: packed.id,
+      sessions: 10,
+      sale_price: price(8000),
+      vat_rate: 1000,
+    });
+    /** What the list offers after a removal: the row, one version on. */
+    const gone = (channel: string, row: Row) => {
+      clinic.call(`${channel}:remove`, versionOf(row));
+      return { id: row.id, version: row.version + 1 };
+    };
+    const bundleAway = gone("services.package", bundle);
+    const serviceAway = gone("services.service", packed);
+    expect(clinic.refusal("services.package:restore", bundleAway)).toBe(
+      "CONFLICT"
+    );
+    clinic.call("services.service:restore", serviceAway);
+    clinic.call("services.package:restore", bundleAway);
+    expect(clinic.get("services.service", packed.id)).toMatchObject({
+      name: "Seans",
+      duration: 45,
+      sale_price: packed["sale_price"],
+    });
+    expect(clinic.get("services.package", bundle.id)).toMatchObject({
+      service: packed.id,
+      sessions: 10,
+    });
+  });
+
+  it("a price list is brought back without a service removed meanwhile", () => {
+    const clinic = openPractice();
+    const institution = clinic.institution("Güven Sigorta");
+    const [visit, other] = [
+      service(clinic, "Muayene"),
+      service(clinic, "Kontrol"),
+    ];
+    const list = clinic.add("services.price-list", {
+      name: "2026",
+      institution: institution["account_id"],
+      lines: [
+        { service: visit.id, price: price(850) },
+        { service: other.id, price: price(400) },
+      ],
+    });
+    clinic.call("services.price-list:remove", versionOf(list));
+    clinic.call("services.service:remove", versionOf(other));
+    clinic.call("services.price-list:restore", {
+      id: list.id,
+      version: list.version + 1,
+    });
+    expect(clinic.get("services.price-list", list.id)).toMatchObject({
+      name: "2026",
+      line_count: 1,
+      lines: [{ service: visit.id, price: price(850) }],
+    });
+    expect(resolve(clinic, visit, institution).price).toBe(tl(850));
+  });
+
   it("says which of its papers the file has, and which one ran out", () => {
     const clinic = openPractice();
     const made = service(clinic, "Ameliyat", {

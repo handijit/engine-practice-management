@@ -136,6 +136,7 @@ const History = ({ client }: { readonly client: string }): ReactElement => {
         )}
         {hasMore && limit < 200 && (
           <Button
+            type="button"
             variant={UIVariant.SECONDARY}
             onClick={() => setLimit((now) => Math.min(200, now + 40))}
           >
@@ -181,6 +182,7 @@ const SummaryTab = ({
   );
   const addButton = (record: "coverage" | "relation", label: string) => (
     <WriteButton
+      type="button"
       variant={UIVariant.SECONDARY}
       onClick={() => setEditing({ record, row: null })}
     >
@@ -189,6 +191,7 @@ const SummaryTab = ({
   );
   const removeButton = (channel: string, row: Row, name: string) => (
     <WriteButton
+      type="button"
       variant={UIVariant.SECONDARY}
       size={UISize.XSMALL}
       onClick={(event) => {
@@ -212,6 +215,7 @@ const SummaryTab = ({
           title={`Eksik: ${opened.consentMissing.join(", ")}`}
           action={
             <Button
+              type="button"
               variant={UIVariant.SECONDARY}
               size={UISize.XSMALL}
               onClick={onConsents}
@@ -288,7 +292,11 @@ const SummaryTab = ({
         <ContentCard
           title="Ek bilgiler"
           actions={
-            <WriteButton variant={UIVariant.SECONDARY} onClick={onCustom}>
+            <WriteButton
+              type="button"
+              variant={UIVariant.SECONDARY}
+              onClick={onCustom}
+            >
               Düzenle
             </WriteButton>
           }

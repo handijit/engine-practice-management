@@ -97,7 +97,11 @@ const FormsTab = ({
       <TableCard
         title="Formlar"
         toolbar={
-          <WriteButton variant={UIVariant.SECONDARY} onClick={onFill}>
+          <WriteButton
+            type="button"
+            variant={UIVariant.SECONDARY}
+            onClick={onFill}
+          >
             Form doldur
           </WriteButton>
         }
@@ -140,7 +144,11 @@ const FormsTab = ({
       <TableCard
         title="Ölçümler"
         toolbar={
-          <WriteButton variant={UIVariant.SECONDARY} onClick={onMeasure}>
+          <WriteButton
+            type="button"
+            variant={UIVariant.SECONDARY}
+            onClick={onMeasure}
+          >
             Ölçüm gir
           </WriteButton>
         }
@@ -189,6 +197,7 @@ const FormsTab = ({
                     shown
                   ) : (
                     <WriteButton
+                      type="button"
                       variant={UIVariant.GHOST}
                       size={UISize.XSMALL}
                       aria-label={`${row.name} ${text}, ${formatDay(day)}`}

@@ -1,3 +1,4 @@
+import type { Row } from "@handijitcom/data";
 import { createStore } from "@handijitcom/data/sqlite";
 import { percentOf, rescale } from "@handijitcom/decimal";
 import type { ProductId } from "@handijitcom/domain-product";
@@ -11,7 +12,11 @@ import {
   SERVICE,
 } from "@handijitcom/engine-practice-management";
 import type { RecordService } from "@handijitcom/engine-kit";
-import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
+import {
+  operation,
+  operationTable,
+  tableRecord,
+} from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { uniqueKey } from "@handijitcom/data";
 import { z } from "zod";
@@ -19,7 +24,6 @@ import { z } from "zod";
 import { needFile } from "../client";
 import { day, id } from "../input";
 import { PRACTICE_TABLE } from "../schema";
-import { tableRecord } from "../table-record";
 import type { PracticeWorld } from "../world";
 
 /** One of a line: the quantity prices are resolved for. */
@@ -38,6 +42,7 @@ const cardRecord = (
     read,
     write,
     uses,
+    canRestore = () => undefined,
   }: {
     readonly table: "package" | "service";
     readonly codePrefix: string;
@@ -49,6 +54,8 @@ const cardRecord = (
     ) => Readonly<Record<string, unknown>>;
     /** What stops the card's removal: a query over its id that names the user. */
     readonly uses: readonly string[];
+    /** Throws when what the removed row stands on is gone. */
+    readonly canRestore?: (row: Row) => void;
   }
 ): RecordService => {
   const store = createStore(data, PRACTICE_TABLE[table]);
@@ -78,6 +85,11 @@ const cardRecord = (
         if (card === null) store.insert({ id: cardId, ...row });
         else
           store.update(cardId, store.require(cardId)["version"] as number, row);
+      },
+      restore: (cardId) => {
+        const gone = store.get(cardId, { deleted: true }) as Row;
+        canRestore(gone);
+        store.restore(cardId, gone["version"] as number);
       },
     },
   });
@@ -167,6 +179,16 @@ const packageRecord = (world: PracticeWorld): RecordService =>
       valid_days: value("valid_days"),
     }),
     uses: [],
+    canRestore: (row) => {
+      if (
+        world.services.products.products.get(row["service_id"] as ProductId) ===
+        null
+      )
+        throw practiceError(
+          "CONFLICT",
+          "Bu paketin hizmeti silinmiş; önce hizmeti geri getirin."
+        );
+    },
   });
 
 /** An institution's list: domain-product's prices, and whose they are beside it. */
@@ -186,8 +208,11 @@ const priceListRecord = ({
   const linesOf = (listId: string) =>
     data.db
       .prepare(
-        `SELECT id, version, product_id AS service, price FROM product_price_list_line
-         WHERE price_list_id = ? AND deleted_at IS NULL ORDER BY created_at, id`
+        // A service removed while the list was away has no price in it.
+        `SELECT x.id AS id, x.version AS version, x.product_id AS service, x.price AS price
+         FROM product_price_list_line x
+         JOIN product_product p ON p.id = x.product_id AND p.deleted_at IS NULL
+         WHERE x.price_list_id = ? AND x.deleted_at IS NULL ORDER BY x.created_at, x.id`
       )
       .all(listId) as {
       id: string;
@@ -195,15 +220,15 @@ const priceListRecord = ({
       service: string;
       price: number;
     }[];
-  // No restore: the prices are domain-product's and are not brought back with the row.
-  const { get, list, save, remove } = tableRecord(data, {
-    table: "price_list",
+  const { get, list, save, remove, restore } = tableRecord(data, {
+    table: PRACTICE_TABLE.price_list,
     joins: `JOIN product_price_list l ON l.id = t.price_list_id
       JOIN party_account a ON a.id = t.institution_account_id
       JOIN party_contact c ON c.id = a.contact_id`,
     select: `l.name AS name, t.institution_account_id AS institution,
       l.valid_from AS valid_from, l.valid_to AS valid_to,
       (SELECT COUNT(*) FROM product_price_list_line x
+        JOIN product_product p ON p.id = x.product_id AND p.deleted_at IS NULL
         WHERE x.price_list_id = l.id AND x.deleted_at IS NULL) AS line_count`,
     search: "practice_fold(l.name || ' ' || c.name)",
     name: "l.name_sort",
@@ -271,6 +296,10 @@ const priceListRecord = ({
       remove(item, previous);
       lists.remove(listId as never);
     },
+    restore: (item) => {
+      lists.restore(listOf(item) as never);
+      return restore(item);
+    },
   };
 };
 
@@ -281,7 +310,7 @@ type RuleRow = {
 
 const ruleRecord = ({ data }: PracticeWorld): RecordService =>
   tableRecord(data, {
-    table: "coverage_rule",
+    table: PRACTICE_TABLE.coverage_rule,
     joins: `JOIN party_account a ON a.id = t.institution_account_id
       JOIN party_contact c ON c.id = a.contact_id
       LEFT JOIN product_product p ON p.id = t.service_id`,

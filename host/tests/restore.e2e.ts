@@ -164,6 +164,13 @@ const damage = (folder: string): void => {
   bytes.fill(7, Math.floor(bytes.length / 3), Math.floor(bytes.length / 2));
   writeFileSync(path, bytes);
 };
+/** The beginning of the data file gone, and with it the envelope a recovery code opens. */
+const behead = (folder: string): void => {
+  const path = dataFileOf(folder);
+  const bytes = readFileSync(path);
+  bytes.fill(0, 0, 4096);
+  writeFileSync(path, bytes);
+};
 const damagedScreen = (page: Page) =>
   page.getByRole("heading", { name: "Kayıtlarınız açılamadı" });
 const today = (page: Page) =>
@@ -187,6 +194,14 @@ const restoreFromSettings = async (page: Page): Promise<void> => {
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Yedeği seç" })
+    .click();
+};
+/** "Boş başla" on the damaged data's screen, its warning read and accepted. */
+const startOver = async (page: Page): Promise<void> => {
+  await click(page, "Boş başla");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Boş başla" })
     .click();
 };
 /** A close that hangs is a fault: a program waiting for its data must still quit. */
@@ -387,4 +402,121 @@ test("an encrypted program comes back from its backups with its documents", asyn
   });
   for (const { type, description } of test.info().annotations)
     console.log(type, description);
+});
+
+test("a data file without its beginning, on a computer without the key, comes back from a backup or starts empty", async () => {
+  test.setTimeout(6 * 60_000);
+  let { app, page, folder } = await launchHost();
+  const code = await passFirstStart(page, {
+    company: "Demir Klinik",
+    isSample: false,
+  });
+  const patient = (
+    await op<{ id: string }>(page, "party.client:save", { name: PATIENT })
+  ).id;
+  const expectPatient = async (): Promise<void> => {
+    expect(
+      (await op<{ name: string }>(page, "party.client:get", patient)).name
+    ).toBe(PATIENT);
+  };
+  const again = async (): Promise<void> => {
+    ({ app, page } = await launchHost({ folder }));
+  };
+  const patients = async (): Promise<number> =>
+    (await op<{ total: number }>(page, "party.client:list", {})).total;
+  await bridge(page, "backup:create", undefined);
+  await bridge(page, "backup:create", undefined);
+  await settings(page, "Yedekleme");
+  await page.screenshot({ path: join(outside, "ayni-dakika.png") });
+  await close(app);
+  const carried = join(outside, "tasinan.zip");
+  copyFileSync(backupsOf(folder).sort().at(-1) as string, carried);
+
+  await test.step("the listed backup, by the code on paper", async () => {
+    behead(folder);
+    await again();
+    await damagedScreen(page).waitFor();
+    await told(page, "Bu bilgisayardaki yedekler");
+    await page.screenshot({ path: join(outside, "anahtarsiz.png") });
+    await page
+      .getByRole("button", { name: /^Geri yükle: / })
+      .first()
+      .click();
+    await codeDialog(page).waitFor();
+    await typeCode(page, "ABCD");
+    await expect(codeDialog(page).getByRole("textbox")).toHaveAttribute(
+      "aria-invalid",
+      "true"
+    );
+    await typeCode(page, code);
+    await today(page).waitFor();
+    await expectPatient();
+    await close(app);
+    // The code opens what was restored, at the next start too.
+    await again();
+    await unlock(page, code);
+    await today(page).waitFor();
+    await expectPatient();
+    await close(app);
+  });
+
+  await test.step("a file from elsewhere", async () => {
+    writeFileSync(dataFileOf(folder), "");
+    await again();
+    await damagedScreen(page).waitFor();
+    await answerDialogs(app, { open: carried, save: "" });
+    await click(page, "Dosyadan geri yükle");
+    await codeDialog(page).waitFor();
+    await typeCode(page, code);
+    await today(page).waitFor();
+    await expectPatient();
+    await close(app);
+  });
+
+  let fresh = "";
+  await test.step("empty data: nothing changes until the new code is on paper", async () => {
+    behead(folder);
+    await again();
+    await damagedScreen(page).waitFor();
+    await startOver(page);
+    await page.getByTestId("recovery-code").waitFor();
+    await close(app);
+    await again();
+    await damagedScreen(page).waitFor();
+    await startOver(page);
+    fresh = await passFirstStart(page, {
+      company: "Demir Klinik",
+      isSample: false,
+    });
+    expect(fresh).not.toBe(code);
+    expect(await patients()).toBe(0);
+    expect(filesUnder(folder).some((path) => path.includes(".bozuk-"))).toBe(
+      true
+    );
+    // The old backup still opens with the old code.
+    await answerDialogs(app, { open: carried, save: "" });
+    await restoreFromSettings(page);
+    await codeDialog(page).waitFor();
+    await typeCode(page, code);
+    await told(page, /Yedek geri yüklendi/);
+    await expectPatient();
+    await close(app);
+  });
+
+  await test.step("empty data where the key is there", async () => {
+    damage(folder);
+    await again();
+    await unlock(page, fresh);
+    await damagedScreen(page).waitFor();
+    await startOver(page);
+    await page.getByRole("textbox", { name: /Kurum adı/ }).waitFor();
+    expect(await patients()).toBe(0);
+    await close(app);
+    await again();
+    await unlock(page, fresh);
+    await page.getByRole("textbox", { name: /Kurum adı/ }).waitFor();
+    await close(app);
+    expect(filesWithPlain(folder, PLAIN)).toEqual([]);
+  });
+  console.log("screens", outside);
 });

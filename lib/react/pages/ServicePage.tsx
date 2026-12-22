@@ -61,6 +61,7 @@ const ConsentTexts = ({
       {save.error !== null && <Alert tone="danger">{save.error}</Alert>}
       <span className="hd-practice-actions hd-practice-actions--end">
         <WriteButton
+          type="button"
           isLoading={save.isSaving}
           disabled={!fields.isDirty}
           onClick={() => {

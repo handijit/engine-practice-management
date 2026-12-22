@@ -149,8 +149,11 @@ test("a clinic's first day, a destruction, a backup and another computer", async
     await settings(page, "Formlar ve ölçümler");
     await click(page, "Form şablonu ekle");
     await asked(page, "Formun adı").fill("Başvuru formu");
-    await asked(page, "İlk soru").fill("Yakınma");
     await click(page, "Şablonu aç");
+    await click(page, "Soru ekle");
+    await asked(page, "Soru").fill("Yakınma");
+    await dialogOf(page).getByRole("button", { name: "Kaydet" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await click(page, "Soru ekle");
     await asked(page, "Soru").fill("Ağrı");
     await choose(page, "Yanıt türü", "Puan ölçeği");
@@ -301,6 +304,31 @@ test("a clinic's first day, a destruction, a backup and another computer", async
     await openFile(page, /Karadağ/);
     await app.close();
   });
+});
+
+test("a file offered as the same person is only chosen; the merge waits for its button", async () => {
+  const { app, page } = await launchHost();
+  await passFirstStart(page, { company: "Demir Klinik", isSample: false });
+  for (const name of ["Zeynep Karadağ", "Zeynep Karadag", "Z. Karadağ"])
+    await op(page, "party.client:save", { name, phone: "0532 100 00 01" });
+  await openFile(page, /Zeynep Karadağ/);
+  await more(page, "Aynı kaydı birleştir");
+  const use = (name: string) =>
+    dialogOf(page).getByRole("button", { name: `Bunu kullan: ${name}` });
+  // The second press found a file already chosen: it once sent the form, and merged.
+  await use("Zeynep Karadag").click();
+  await use("Z. Karadağ").click();
+  await expect(dialogOf(page).getByRole("combobox").first()).toContainText(
+    "Z. Karadağ"
+  );
+  await expect(
+    dialogOf(page).getByRole("button", { name: "Birleştir" })
+  ).toBeEnabled();
+  expect(await total(page, "party.client")).toBe(3);
+  await dialogOf(page).getByRole("button", { name: "Birleştir" }).click();
+  await told(page, "İki dosya birleştirildi.");
+  expect(await total(page, "party.client")).toBe(2);
+  await app.close();
 });
 
 test("a vet's file: a new animal with its owner, and its card", async () => {

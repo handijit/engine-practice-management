@@ -11,7 +11,12 @@ import {
   WriteButton,
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
-import type { Field as Question } from "@handijitcom/domain-dynamic-form";
+import { fieldCode } from "@handijitcom/domain-dynamic-form";
+import type {
+  FieldInput,
+  Field as Question,
+} from "@handijitcom/domain-dynamic-form";
+import { FormFieldsEditor } from "@handijitcom/domain-dynamic-form/react";
 import { FORM_KINDS } from "@handijitcom/engine-practice-management";
 import {
   Alert,
@@ -30,8 +35,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { codeOf, QUESTION_KINDS, QuestionDialog } from "../dialogs/question";
-import { act, labelOf, useEngine, unfilled, useSave } from "../kit";
+import { act, labelOf, sayError, useEngine, unfilled, useSave } from "../kit";
 import type { Named, Row } from "../kit";
 import type { Route } from "../routes";
 
@@ -53,8 +57,6 @@ type Draft = {
 };
 type Dialog =
   | { readonly kind: "publish" | "remove" | "rename" }
-  | { readonly kind: "question"; readonly question: Question | null }
-  | { readonly kind: "drop"; readonly question: Question }
   | { readonly kind: "score"; readonly index: number | null };
 
 /** The questions a formula can read: those with one plain answer. */
@@ -82,9 +84,7 @@ const TemplatePage = ({ id }: { readonly id: string }): ReactElement => {
     close();
     load.reload();
   };
-  const saveQuestions = (
-    fields: readonly Readonly<Record<string, unknown>>[]
-  ): Promise<unknown> =>
+  const saveQuestions = (fields: readonly FieldInput[]): Promise<unknown> =>
     call("forms.template.fields.save", {
       id,
       version: data?.draft.version,
@@ -98,16 +98,9 @@ const TemplatePage = ({ id }: { readonly id: string }): ReactElement => {
       scores: data?.profile.scores ?? [],
       ...patch,
     });
-  const move = (index: number, by: -1 | 1): void =>
-    void act(async () => {
-      const next = [...questions];
-      const [moved] = next.splice(index, 1) as [Question];
-      next.splice(index + by, 0, moved);
-      await saveQuestions(next);
-      changed();
-    });
   const small = (label: string, onClick: () => void, isDisabled = false) => (
     <WriteButton
+      type="button"
       variant={UIVariant.SECONDARY}
       size={UISize.XSMALL}
       disabled={isDisabled}
@@ -188,67 +181,15 @@ const TemplatePage = ({ id }: { readonly id: string }): ReactElement => {
             count: questions.length,
             frame: "cards",
             content: (
-              <TableCard
-                toolbar={
-                  <WriteButton
-                    variant={UIVariant.SECONDARY}
-                    onClick={() =>
-                      setDialog({ kind: "question", question: null })
-                    }
-                  >
-                    Soru ekle
-                  </WriteButton>
-                }
+              <FormFieldsEditor
+                fields={questions}
+                onSave={async (fields) => {
+                  await saveQuestions(fields);
+                  load.reload();
+                }}
+                sayError={sayError}
                 footer="Değişiklik yayınlayınca geçerli olur; önceden doldurulan formlar kendi sürümünde kalır."
-              >
-                <DataTable<Question>
-                  label="Sorular"
-                  rows={[...questions]}
-                  getRowKey={(row) => row.code}
-                  onRowActivate={(row) =>
-                    setDialog({ kind: "question", question: row })
-                  }
-                  columns={[
-                    {
-                      key: "label",
-                      label: "Soru",
-                      isAlwaysVisible: true,
-                      render: (row) =>
-                        row.required ? `${row.label} (zorunlu)` : row.label,
-                    },
-                    {
-                      key: "kind",
-                      label: "Yanıt türü",
-                      render: (row) => labelOf(QUESTION_KINDS, row.kind),
-                    },
-                    {
-                      key: "section",
-                      label: "Bölüm",
-                      render: (row) => row.section || "–",
-                    },
-                    {
-                      key: "actions",
-                      srLabel: "İşlemler",
-                      isPrintHidden: true,
-                      render: (row, index) => (
-                        <span className="hd-practice-actions">
-                          {small("Yukarı", () => move(index, -1), index === 0)}
-                          {small(
-                            "Aşağı",
-                            () => move(index, 1),
-                            index === questions.length - 1
-                          )}
-                          {small(
-                            "Çıkar",
-                            () => setDialog({ kind: "drop", question: row }),
-                            questions.length === 1
-                          )}
-                        </span>
-                      ),
-                    },
-                  ]}
-                />
-              </TableCard>
+              />
             ),
           },
           {
@@ -274,6 +215,7 @@ const TemplatePage = ({ id }: { readonly id: string }): ReactElement => {
                   title="Puanlar"
                   toolbar={
                     <WriteButton
+                      type="button"
                       variant={UIVariant.SECONDARY}
                       onClick={() => setDialog({ kind: "score", index: null })}
                     >
@@ -331,23 +273,7 @@ const TemplatePage = ({ id }: { readonly id: string }): ReactElement => {
           },
         ]}
       />
-      {data === null || dialog === null ? null : dialog.kind === "question" ? (
-        <QuestionDialog
-          question={dialog.question}
-          taken={questions.map(({ code }) => code)}
-          onClose={close}
-          onSave={async (question) => {
-            await saveQuestions(
-              dialog.question === null
-                ? [...questions, question]
-                : questions.map((each) =>
-                    each.code === dialog.question?.code ? question : each
-                  )
-            );
-            changed();
-          }}
-        />
-      ) : dialog.kind === "score" ? (
+      {data === null || dialog === null ? null : dialog.kind === "score" ? (
         <ScoreDialog
           score={
             dialog.index === null
@@ -392,23 +318,6 @@ const TemplatePage = ({ id }: { readonly id: string }): ReactElement => {
                 version: data.draft.version,
               });
               toast.success("Form yayınlandı.");
-              changed();
-            })
-          }
-        />
-      ) : dialog.kind === "drop" ? (
-        <ConfirmDialog
-          isOpen
-          variant="destructive"
-          title={`“${dialog.question.label}” çıkarılsın mı?`}
-          description="Önceden doldurulan formlarda yanıtı kalır."
-          confirmLabel="Çıkar"
-          onClose={close}
-          onConfirm={() =>
-            act(async () => {
-              await saveQuestions(
-                questions.filter(({ code }) => code !== dialog.question.code)
-              );
               changed();
             })
           }
@@ -516,7 +425,7 @@ const ScoreDialog = ({
   );
 };
 
-/** Yeni şablon: its name, what it is for and its first question; the rest is added on its page. */
+/** Yeni şablon: its name and what it is for; its questions are added on its page. */
 const NewTemplateDialog = ({
   onClose,
 }: {
@@ -526,8 +435,7 @@ const NewTemplateDialog = ({
   const navigation = useNavigation<Route>();
   const [name, setName] = useState("");
   const [kind, setKind] = useState<string>(FORM_KINDS[0].value);
-  const [first, setFirst] = useState("");
-  const save = useSave(["name", "code", "first"]);
+  const save = useSave(["name", "code"]);
   return (
     <WriteFormDialog
       isOpen
@@ -535,28 +443,24 @@ const NewTemplateDialog = ({
       title="Form şablonu ekle"
       submitLabel="Şablonu aç"
       isSubmitting={save.isSaving}
-      isDirty={name !== "" || first !== ""}
+      isDirty={name !== ""}
       error={save.error}
       onSubmit={async () => {
-        await save.run(async () => {
-          const { id } = await call<{ id: string }>(
-            "forms.template.fields.save",
-            {
-              code: codeOf(name, []),
-              name: name.trim(),
-              kind,
-              fields: [
-                {
-                  kind: "text",
-                  code: codeOf(first, []),
-                  label: first.trim(),
-                  multiline: true,
-                },
-              ],
-            }
-          );
-          navigation.navigate({ view: "form-template", id });
-        }, [...unfilled("name", name), ...unfilled("first", first)]);
+        await save.run(
+          async () => {
+            const { id } = await call<{ id: string }>(
+              "forms.template.fields.save",
+              {
+                code: fieldCode(name),
+                name: name.trim(),
+                kind,
+                fields: [],
+              }
+            );
+            navigation.navigate({ view: "form-template", id });
+          },
+          unfilled("name", name)
+        );
       }}
       size="compact"
       testId="new-template-dialog"
@@ -588,23 +492,6 @@ const NewTemplateDialog = ({
                 options={FORM_KINDS.map((option) => ({ ...option }))}
                 value={kind}
                 onChange={setKind}
-              />
-            )}
-          </Field>
-        </FormGridItem>
-        <FormGridItem span={12}>
-          <Field
-            label="İlk soru"
-            isRequired
-            error={save.fieldError("first")}
-            hint="Yazıyla yanıtlanır; başka türde sorular sonra eklenir."
-          >
-            {(props) => (
-              <Input
-                {...props}
-                maxLength={200}
-                value={first}
-                onChange={(event) => setFirst(event.target.value)}
               />
             )}
           </Field>

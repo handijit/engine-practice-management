@@ -102,6 +102,7 @@ const PageList = ({
         title={title}
         toolbar={
           <WriteButton
+            type="button"
             variant={UIVariant.SECONDARY}
             onClick={() => setAdding(true)}
           >
@@ -606,6 +607,7 @@ const ConsentSettings = ({
                     isPrintHidden: true,
                     render: (row) => (
                       <WriteButton
+                        type="button"
                         variant={UIVariant.SECONDARY}
                         size={UISize.XSMALL}
                         onClick={(event) => {
@@ -625,6 +627,7 @@ const ConsentSettings = ({
             title="Yayınlanan metinler"
             toolbar={
               <WriteButton
+                type="button"
                 variant={UIVariant.SECONDARY}
                 onClick={() => setDialog("new")}
               >

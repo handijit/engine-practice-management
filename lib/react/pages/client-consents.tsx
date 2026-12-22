@@ -103,6 +103,7 @@ const ConsentsTab = ({
     state?.topics.find((topic) => topic.notice === notice)?.kind ?? "consent";
   const button = (kind: Act["kind"], topic: Topic, label: string) => (
     <WriteButton
+      type="button"
       isWrite={kind !== "print"}
       variant={UIVariant.SECONDARY}
       size={UISize.XSMALL}
@@ -130,6 +131,7 @@ const ConsentsTab = ({
         title="Metinler"
         toolbar={
           <Button
+            type="button"
             variant={UIVariant.SECONDARY}
             onClick={() =>
               navigation.navigate({ view: "procedure", id: client.id })
@@ -152,6 +154,7 @@ const ConsentsTab = ({
               "Ayarlar › Aydınlatma ve rıza metinleri bölümünde hazır metinleri tamamlayıp yayınlayın.",
             action: (
               <Button
+                type="button"
                 variant={UIVariant.SECONDARY}
                 onClick={() =>
                   navigation.navigate({ view: "settings", section: "consents" })
@@ -268,6 +271,7 @@ const ConsentsTab = ({
               render: (row) =>
                 ["withdrawn", "lapsed"].includes(row.state) ? null : (
                   <Button
+                    type="button"
                     variant={UIVariant.SECONDARY}
                     size={UISize.XSMALL}
                     onClick={() =>
