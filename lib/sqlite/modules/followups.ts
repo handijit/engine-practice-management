@@ -286,7 +286,6 @@ const followupsModule = (world: PracticeWorld): OperationTable => {
         if (isAnswered) service.close(row.id, row.version, "Geldi.");
         // Closed again after a correction: its calls are written anew below.
         else if (isOwn) {
-          const from = row.dueOn;
           const control = db
             .prepare(
               "SELECT next_control_on AS day FROM practice_encounter WHERE id = ?"
@@ -294,7 +293,7 @@ const followupsModule = (world: PracticeWorld): OperationTable => {
             .get(encounterId) as { day: string | null };
           if (row.trigger === "control" && control.day === null)
             service.close(row.id, row.version, "Kontrol günü kaldırıldı.");
-          else if (row.trigger === "control" && from !== control.day)
+          else if (row.trigger === "control")
             reschedule(row, control.day as string);
         }
       }

@@ -548,6 +548,20 @@ describe("a share", () => {
     };
   };
 
+  it("does not pay a work twice once a later one was agreed", () => {
+    const clinic = payroll({ basis: "collected" });
+    clinic.charge(1000, { staff: clinic.doctor.id });
+    clinic.later(20);
+    clinic.call("billing.collect", {
+      account: clinic.account,
+      amount: tl(400),
+      method: "cash",
+    });
+    expect(clinic.pay("2027-01", "31")).toBe(tl(120));
+    clinic.agree("2027-01");
+    expect(clinic.pay("2026-12", "31")).toBe(0);
+  });
+
   it("goes back from the latest month first, and is paid from the bank", () => {
     const clinic = payroll({ basis: "collected" });
     const { call, later } = clinic;
@@ -728,6 +742,21 @@ describe("what is left of the corners", () => {
     expect(
       call("party.account.holder", { account: lab["account_id"] })
     ).toMatchObject({ page: { view: "institution" } });
+    // A mother who paid until today has an account and no card of her own.
+    const child = clinic.client("Can Ak");
+    const mother = add("party.relation", {
+      client: child.id,
+      name: "Oya Ak",
+      phone: "0533 111 22 33",
+      is_payer: true,
+    });
+    const paidBy = clinic.file(child.id).accountId;
+    clinic.change("party.relation", mother, { is_payer: false });
+    expect(call("party.account.holder", { account: paidBy })).toMatchObject({
+      name: "Oya Ak",
+      files: [],
+      page: null,
+    });
   });
 
   it("keeps a file whose laboratory work or agreed plan is not over", () => {
@@ -801,6 +830,23 @@ describe("what is left of the corners", () => {
         sheets.find((sheet) => sheet.name === name)?.rows,
         name
       ).toHaveLength(1);
+    const encounter = clinic.see();
+    const { id: form } = call<{ id: string }>("forms.template.fields.save", {
+      code: "anamnez",
+      name: "Anamnez",
+      kind: "session",
+      fields: [{ kind: "text", code: "not", label: "Not" }],
+    });
+    call(
+      "forms.template.publish",
+      versionOf(clinic.get("forms.template", form))
+    );
+    call("forms.response.start", {
+      template: form,
+      owner: { type: "practice.encounter", id: encounter },
+      target: { type: "practice.client", id: clinic.ayse.id },
+    });
+    call("encounters.close", { encounter, services: [] });
     const done = await clinic.engine().privacy.disposal.execute({
       reason: "request",
       items: [
@@ -863,18 +909,24 @@ describe("what is left of the corners", () => {
     const rule = add("followups.rule", {
       name: "Pansuman",
       trigger: "service_done",
-      steps: "3",
+      steps: "0, 3",
       every: 5,
     });
     const dressing = clinic.service("Pansuman", { followup_rule: rule.id });
     const encounter = clinic.see();
-    call("encounters.close", {
-      encounter,
-      services: [
-        { service: clinic.exam.id, quantity: 1 },
-        { service: dressing.id, quantity: 1 },
-      ],
-    });
+    const services = [
+      { service: clinic.exam.id, quantity: 1 },
+      { service: dressing.id, quantity: 1 },
+    ];
+    call("encounters.close", { encounter, services });
+    const waiting = () =>
+      call<{ rows: Row[] }>("followups.list", {}).rows.map(({ id }) => id);
+    const today = waiting();
+    expect(today).not.toHaveLength(0);
+    // Closed again after a correction, the same calls wait: none is lost or doubled.
+    call("encounters.reopen", { encounter, reason: "Not eksik" });
+    call("encounters.close", { encounter, services });
+    expect(waiting()).toEqual(today);
     later(20);
     call("followups.scan");
     const { rows } = call<{ rows: { detail: string }[] }>("followups.list", {});
@@ -906,6 +958,7 @@ describe("what is left of the corners", () => {
       nextOn: "2027-01-05",
     });
     again("2027-04-22");
+    again("2027-04-22");
     expect(calls()[0]?.nextOn).toBe("2027-01-05");
   });
 
@@ -917,10 +970,12 @@ describe("what is left of the corners", () => {
       add("catalog.product", { name, group, vat_rate: 2000, ...more });
     const vaccine = product("Aşı", { track_lots: true });
     const gone = product("Eldiven");
+    const gauze = product("Gazlı bez");
     const service = clinic.service("Aşılama", {
       supplies: [
         { product: vaccine.id, quantity: 10_000 },
         { product: gone.id, quantity: 10_000 },
+        { product: gauze.id, quantity: 20_000 },
       ],
     });
     call("stock.receive", {
@@ -931,6 +986,7 @@ describe("what is left of the corners", () => {
           lot: "A1",
           expiresOn: "2027-09-30",
         },
+        { product: gauze.id, quantity: 90_000 },
       ],
     });
     call("catalog.product:remove", versionOf(gone));

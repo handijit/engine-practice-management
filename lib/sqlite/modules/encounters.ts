@@ -1,4 +1,3 @@
-import { DYNAMIC_FORM_TABLES } from "@handijitcom/domain-dynamic-form/sqlite";
 import {
   operation,
   operationTable,
@@ -152,24 +151,6 @@ const encountersModule = (
       ? null
       : `Kapanmamış ${program.term("encounter").toLocaleLowerCase("tr")} var.`
   );
-  hooks.disposalGroups.push(({ ids }) => {
-    const responses = all<{ id: string }>(
-      `SELECT id FROM dynamicform_response WHERE owner_type = '${ENCOUNTER_TYPE}'
-        AND owner_id IN (SELECT value FROM json_each(?)) AND target_id NOT IN
-        (SELECT value FROM json_each(?))`,
-      JSON.stringify(ids),
-      JSON.stringify(ids)
-    ).map((row) => row.id);
-    return responses.length === 0
-      ? []
-      : [
-          {
-            table: DYNAMIC_FORM_TABLES.response,
-            ids: responses,
-            action: "delete",
-          },
-        ];
-  });
   // What a person asks of their file is theirs; the private note is the professional's own.
   hooks.dossier.push((clientId) => [
     {

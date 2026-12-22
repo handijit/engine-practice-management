@@ -4,14 +4,14 @@ import { DAY, openPractice } from "../support/practice";
 import type { Values } from "../support/practice";
 
 /** A clinic with a doctor, an examination and a file. */
-const openClinic = () => {
+const openClinic = (address: string | null = "Çınar Sokak 4") => {
   const practice = openPractice();
   const { add, call, client, employee } = practice;
   const company = call<{ version: number }>("core.company.get");
   call("core.company.save", {
     version: company.version,
     name: "Nar Klinik",
-    address: "Çınar Sokak 4",
+    address,
     phone: "0412 000 00 00",
   });
   const doctor = employee("Dr. Elif Kaya");
@@ -120,6 +120,13 @@ describe("what a client takes home", () => {
     const paper = clinic.print("prescription-note", encounter);
     expect(paper).toContain("Boncuk");
     expect(paper).not.toContain("e-Reçete");
+  });
+
+  it("is a card without an address while the practice wrote none", () => {
+    const clinic = openClinic(null);
+    expect(
+      clinic.print("appointment-card", clinic.book(`${DAY}T16:00`))
+    ).not.toMatch(/undefined|null|Çınar/u);
   });
 
   it("is a card with the hour of the visit", () => {

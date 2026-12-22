@@ -419,7 +419,7 @@ const calendarModule = (
       hours.flatMap(({ start, end }) => {
         const gaps: { startsAt: string; endsAt: string }[] = [];
         let at = start;
-        for (const own of (open.get(date) ?? []).filter(
+        for (const own of (open.get(date) as typeof hours).filter(
           (each) => each.end > start && each.start < end
         )) {
           if (own.start > at)
@@ -438,13 +438,9 @@ const calendarModule = (
 
   const detail = (appointmentId: string) => {
     const found = calendar.visit(appointmentId);
-    const names = new Map(
-      scheduling.resources.list().map((each) => [each.id as string, each])
+    const held = found.resources.map(({ resourceId }) =>
+      scheduling.resources.get(resourceId)
     );
-    const held = found.resources.flatMap(({ resourceId }) => {
-      const resource = names.get(resourceId);
-      return resource === undefined ? [] : [resource];
-    });
     const marks = new Map(
       found.isGroup
         ? scheduling.attendance

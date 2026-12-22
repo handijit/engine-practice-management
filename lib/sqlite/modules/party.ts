@@ -260,10 +260,10 @@ const partyModule = (
           const { name, roles } = contactOf(holder.contactId);
           const paidFor = data.db
             .prepare(
-              `SELECT id, display_name AS name, kind FROM practice_client
+              `SELECT id, display_name AS name FROM practice_client
                WHERE account_id = ? AND deleted_at IS NULL ORDER BY display_name_sort, id`
             )
-            .all(accountId) as { id: string; name: string; kind: string }[];
+            .all(accountId) as { id: string; name: string }[];
           const own = services.clientOf(holder.contactId);
           const file = own?.clientId ?? paidFor[0]?.id ?? null;
           return {
@@ -275,7 +275,7 @@ const partyModule = (
             })),
             page: roles.includes("institution")
               ? { view: "institution", id: accountId }
-              : paidFor.some(({ kind }) => kind === "animal")
+              : roles.includes("owner")
                 ? { view: "owner", id: holder.contactId }
                 : file === null
                   ? null

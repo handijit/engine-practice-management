@@ -316,8 +316,7 @@ const createServices = (
       RESOURCE_KINDS.map(({ value }) => [
         value,
         {
-          capacity: ({ attributes }) =>
-            (attributes["capacity"] as number | undefined) ?? 1,
+          capacity: ({ attributes }) => attributes["capacity"] as number,
         },
       ])
     ),

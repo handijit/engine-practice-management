@@ -1,3 +1,4 @@
+import type { Consumption } from "@handijitcom/domain-entitlement";
 import { PRACTICE_RECORD_TYPES } from "@handijitcom/engine-practice-management";
 
 import type { PracticeServices } from "./services";
@@ -58,9 +59,8 @@ const createRights = ({
         owner: ownerOf(client),
         sourceType: source.type,
         sourceId: `${source.id}|${service}`,
-      });
-      if (consumed !== null && !consumed.reversed)
-        entitlement.ledger.reverse(consumed.id);
+      }) as Consumption;
+      entitlement.ledger.reverse(consumed.id);
     },
   };
 };

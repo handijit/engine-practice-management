@@ -1,16 +1,16 @@
 # Progress of engine-practice-management
 
 Deleted when the engine is ready for its first release. The contract is program-docs
-`engines/engine-practice-management-doc.md`, the screens `ux/practice-management.md`, the fixed texts
-`metinler/practice-management.md`.
+`engines/engine-practice-management-doc.md`, the screens `ux/practice-management.md`; the fixed texts live in the
+engine.
 
 ## Done
 
-`core`, `party`, `attachments`, `consent`, `forms`, `staff`, `services`, `retention`, `outputs`, `transfer`, `sample`,
-`shell`, and of `dashboard` what these need: records, invariants, operations, outputs, reports, screens. Every
-table of section 3.1 and every domain package's is in the first migration.
+Every module of the document, its screens, the menu, the guided tours (the general one and G1 to G9) and the texts.
+The scenarios S01 to S10 and S12 to S22 have tests or a measurement; S11 (diet plan totals) belongs to the diet
+program, which brings the food library.
 
-## Hooks the next modules plug into (`lib/sqlite/hooks.ts`)
+## Hooks the modules and programs plug into (`lib/sqlite/hooks.ts`)
 
 - `timeline`, `clientSummary`: a file's history and summary; appointments, encounters and payments add theirs.
 - `staffWork`: what waits for a leaver and its handover; calendar, plans and followups add theirs.
@@ -25,21 +25,15 @@ table of section 3.1 and every domain package's is in the first migration.
 
 ## Open
 
-- The data side of every module is written; the screens of slice 2 and the whole menu are to come.
-- Guided tours (TASARIM section 11), before the last qa run: `lib/react/tours.ts` with the general tour and one for
-  each task of ux section 3 (G1 to G9), given to `ProgramFrame tours`; the pattern is engine-workforce-and-hr's.
-  `qa.e2e.ts` runs them with `tours: { open }`.
-- `@handijitcom/qa`, once 3.12.1 is on npm and its tree is clean: a program that gives no tour is a finding, and a
-  step's target must be pressable, not only visible (`tour.step-missing` checks presence already). Tried on an engine
-  with tours (service, workforce) and on one without.
-- `account-statement` is `party`'s output; `billing` adds how its documents are named (`statementSources`).
-- A module that locks a day or a period (`billing`, `encounters`) gives the lock to `beforeWrite` of
-  `createEngineDataHost` too, or "Geri al" changes a locked record; a test proves the refusal.
-- Of section 3.4 the invariants 1, 2, 3 and 6 wait for their modules.
+- The last qa run of both hosts, the click budgets of the daily tasks and the volume of S17 with encounters and
+  appointments: the numbers go below when they are measured.
+- `@handijitcom/ui` 4.21.0: the calendar's event says its hour in its body (`isTimeInBody`), as in engine-salon.
+- `DocumentPreview` does not fit a landscape page to its width (app-kit).
 
-- S17 at 50,000 files (22.12.2026, encrypted file, a busy computer): the top bar's search about 0.1 s, a
-  file's page under 10 ms, its list 0.2 s, the widest report 0.6 s. Encounters, appointments and the calendar's
-  week are measured with their modules.
+## Measured
+
+- 50,000 files (22.12.2026, encrypted file, a busy computer): the top bar's search about 0.1 s, a file's page under
+  10 ms, its list 0.2 s, the widest report 0.6 s.
 
 ## Pitfalls
 

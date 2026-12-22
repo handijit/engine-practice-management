@@ -362,7 +362,10 @@ describe("random worlds (section 3.4)", () => {
   it("keep every promise after every step", { timeout: 240_000 }, () => {
     expect(
       checkWorlds({
-        seeds: Array.from({ length: 12 }, (_, index) => index + 1),
+        seeds: Array.from(
+          { length: Number(process.env["WORLDS"] ?? 12) },
+          (_, index) => index + 1
+        ),
         length: 60,
         ops: Object.keys(STEPS)
           .filter((name) => name !== "restart")
