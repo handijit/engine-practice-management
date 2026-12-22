@@ -57,42 +57,55 @@ type ConsentState = {
 
 const channelOptions = CONSENT_CHANNELS.map((option) => ({ ...option }));
 
-/** Who answers for a child or a person under guardianship; the person themselves otherwise. */
+/**
+ * Who answers for a child or a person under guardianship; the person themselves otherwise. It is
+ * a cell of the form's grid, so that no empty one is left when there is nobody to choose between.
+ */
 const GiverField = ({
   state: { mustBeRepresented, representatives },
+  span,
   value,
   onChange,
   error,
 }: {
+  readonly span: 6 | 12;
   readonly state: ConsentState;
   readonly value: string;
   readonly onChange: (relation: string) => void;
   readonly error?: string | undefined;
 }): ReactElement | null =>
   mustBeRepresented && representatives.length === 0 ? (
-    <Alert tone="warning" title="Rıza verebilen yakın yok" variant="inline">
-      Çocuk ya da kısıtlı adına veli ya da vasi cevap verir. Önce Özet
-      sekmesinden yakınını ekleyip “Rıza verebilir” seçin.
-    </Alert>
+    <FormGridItem span={12}>
+      <Alert tone="warning" title="Rıza verebilen yakın yok" variant="inline">
+        Çocuk ya da kısıtlı adına veli ya da vasi cevap verir. Önce Özet
+        sekmesinden yakınını ekleyip “Rıza verebilir” seçin.
+      </Alert>
+    </FormGridItem>
   ) : representatives.length === 0 ? null : (
-    <Field label="Kim cevap verdi" isRequired={mustBeRepresented} error={error}>
-      {({ id, ...aria }) => (
-        <Select<string>
-          {...aria}
-          id={id}
-          label="Kim cevap verdi"
-          options={[
-            ...(mustBeRepresented ? [] : [{ value: "", label: "Kendisi" }]),
-            ...representatives.map(({ relation, name }) => ({
-              value: relation,
-              label: name,
-            })),
-          ]}
-          value={value}
-          onChange={onChange}
-        />
-      )}
-    </Field>
+    <FormGridItem span={span}>
+      <Field
+        label="Kim cevap verdi"
+        isRequired={mustBeRepresented}
+        error={error}
+      >
+        {({ id, ...aria }) => (
+          <Select<string>
+            {...aria}
+            id={id}
+            label="Kim cevap verdi"
+            options={[
+              ...(mustBeRepresented ? [] : [{ value: "", label: "Kendisi" }]),
+              ...representatives.map(({ relation, name }) => ({
+                value: relation,
+                label: name,
+              })),
+            ]}
+            value={value}
+            onChange={onChange}
+          />
+        )}
+      </Field>
+    </FormGridItem>
   );
 
 /** The first who may answer: nobody else when they must be represented. */
@@ -118,14 +131,14 @@ const ConsentDialog = ({
 }): ReactElement => {
   const { call } = useEngine();
   const { api } = useDocuments();
-  const [isGiven, setGiven] = useState<boolean | null>(null);
+  const [decision, setDecision] = useState<"given" | "refused" | null>(null);
   const [channel, setChannel] = useState<Channel>("signature");
   const [givenBy, setGivenBy] = useState(firstGiver(state));
   const [givenOn, setGivenOn] = useState(todayIso());
   const [scan, setScan] = useState<{ id: string; title: string } | null>(null);
   const [note, setNote] = useState("");
   const save = useSave([
-    "is_given",
+    "decision",
     "given_by",
     "document",
     "given_on",
@@ -166,7 +179,7 @@ const ConsentDialog = ({
           call("consent.record:save", {
             client: client.id,
             notice: topic.notice,
-            is_given: isNotice ? null : isGiven,
+            decision: isNotice ? null : decision,
             given_channel: channel,
             given_by: givenBy === "" ? null : givenBy,
             given_on: givenOn,
@@ -182,18 +195,18 @@ const ConsentDialog = ({
       <FormGrid>
         {!isNotice && (
           <FormGridItem span={12}>
-            <Field label="Karar" isRequired error={save.fieldError("is_given")}>
+            <Field label="Karar" isRequired error={save.fieldError("decision")}>
               {(props) => (
-                <ChipGroup<"no" | "yes">
+                <ChipGroup<"given" | "refused">
                   {...props}
                   label="Karar"
                   options={[
-                    { value: "yes", label: "Rıza verdi" },
-                    { value: "no", label: "Rıza vermedi" },
+                    { value: "given", label: "Rıza verdi" },
+                    { value: "refused", label: "Rıza vermedi" },
                   ]}
-                  value={isGiven === null ? null : isGiven ? "yes" : "no"}
+                  value={decision}
                   onChange={(picked) => {
-                    if (picked !== null) setGiven(picked === "yes");
+                    if (picked !== null) setDecision(picked);
                   }}
                 />
               )}
@@ -243,14 +256,13 @@ const ConsentDialog = ({
             </Field>
           </FormGridItem>
         )}
-        <FormGridItem span={6}>
-          <GiverField
-            state={state}
-            value={givenBy}
-            onChange={setGivenBy}
-            error={save.fieldError("given_by")}
-          />
-        </FormGridItem>
+        <GiverField
+          span={6}
+          state={state}
+          value={givenBy}
+          onChange={setGivenBy}
+          error={save.fieldError("given_by")}
+        />
         <FormGridItem span={6}>
           <Field label="Tarih" isRequired error={save.fieldError("given_on")}>
             {(props) => (
@@ -343,14 +355,13 @@ const WithdrawDialog = ({
             )}
           </Field>
         </FormGridItem>
-        <FormGridItem span={12}>
-          <GiverField
-            state={state}
-            value={givenBy}
-            onChange={setGivenBy}
-            error={save.fieldError("givenBy")}
-          />
-        </FormGridItem>
+        <GiverField
+          span={12}
+          state={state}
+          value={givenBy}
+          onChange={setGivenBy}
+          error={save.fieldError("givenBy")}
+        />
         <FormGridItem span={12}>
           <Field label="Açıklama">
             {(props) => (
@@ -421,9 +432,12 @@ const PrintTextDialog = ({
             İmzalanan kâğıdı tarayıp “Islak imzalı kâğıt” olarak kaydedin.
           </Text>
         </FormGridItem>
-        <FormGridItem span={12}>
-          <GiverField state={state} value={givenBy} onChange={setGivenBy} />
-        </FormGridItem>
+        <GiverField
+          span={12}
+          state={state}
+          value={givenBy}
+          onChange={setGivenBy}
+        />
         {marks.map((mark) => (
           <FormGridItem key={mark} span={6}>
             <Field

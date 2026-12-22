@@ -97,8 +97,18 @@ const CONSENT_RECORD = defineRecord({
       table: "privacy_notice",
       required: true,
     },
-    /** For a consent: given or refused, never assumed. A notice is only told. */
-    is_given: { kind: "boolean", label: "Rıza verdi" },
+    /**
+     * For a consent: given or refused, never assumed; a yes/no field could not say "not said".
+     * A notice is only told.
+     */
+    decision: {
+      kind: "choice",
+      label: "Karar",
+      options: [
+        { value: "given", label: "Rıza verdi" },
+        { value: "refused", label: "Rıza vermedi" },
+      ],
+    },
     given_channel: {
       kind: "choice",
       label: "Nasıl",

@@ -45,10 +45,16 @@ const QTY = 10_000;
 const DIGITS = 4;
 /** The measures drawn at once; the others are added by name (TASARIM section 4). */
 const DRAWN = 5;
+/** A computed value is read to two places; what is kept, and compared with its range, is exact. */
+const COMPUTED_DIGITS = 2;
 /** A measured value as it is read ("72,5 kg"). */
-const measureText = (value: number, unit: string | null): string =>
+const measureText = (
+  value: number,
+  unit: string | null,
+  isComputed = false
+): string =>
   [
-    formatNumber(value / QTY, DIGITS),
+    formatNumber(value / QTY, isComputed ? COMPUTED_DIGITS : DIGITS),
     unit === null || unit === "" ? null : unit,
   ]
     .filter(Boolean)

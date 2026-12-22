@@ -1,3 +1,4 @@
+import { definePracticeProgram } from "@handijitcom/engine-practice-management";
 import { describe, expect, it } from "vitest";
 
 import { attach } from "../support/documents";
@@ -32,21 +33,54 @@ describe("a file's history", () => {
 });
 
 describe("the search over the whole program", () => {
-  it("finds a person, an animal, its owner and an institution", () => {
-    const clinic = openPractice();
-    clinic.client("Nar Ali");
+  it("finds an animal, its owner and an institution, each with its own page", () => {
+    const clinic = openPractice({
+      program: definePracticeProgram({
+        id: "vet",
+        name: "Vet",
+        glyph: "program-frame",
+        clients: "animals",
+      }),
+    });
     clinic.animal("Nar Boncuk", clinic.owner("Nar Deniz"));
     clinic.institution("Nar Sigorta");
-    const found = clinic.call<{ title: string; subtitle: string }[]>(
-      "shell.search",
-      { text: "nar" }
-    );
+    const find = (text: string) =>
+      clinic.call<
+        { kind: string; id: string; title: string; subtitle: string }[]
+      >("shell.search", { text });
+    const found = find("nar");
     expect(found.map(({ title }) => title).sort()).toEqual([
-      "Nar Ali",
       "Nar Boncuk",
       "Nar Deniz",
       "Nar Sigorta",
     ]);
+    for (const { kind, id, title } of found)
+      expect(clinic.get(`party.${kind}`, id)["name"]).toBe(title);
+  });
+
+  it("finds a file by its number and by its phone, whole, in part or by its end", () => {
+    const clinic = openPractice();
+    clinic.client("Zeynep Karadağ", { phone: "0532 555 44 33" });
+    const gone = clinic.client("Zeynep Ak", { phone: "0533 111 22 00" });
+    clinic.call("party.client:remove", versionOf(gone));
+    const titles = (text: string) =>
+      clinic
+        .call<{ title: string }[]>("shell.search", { text })
+        .map(({ title }) => title);
+    for (const text of [
+      "zeynep",
+      "KARADAĞ zey",
+      "00001",
+      "0532 555 44 33",
+      "+90 532 555 44 33",
+      "0532 555",
+      "555 44 33",
+      "4433",
+      "karadağ 00001",
+    ])
+      expect(titles(text), text).toEqual(["Zeynep Karadağ"]);
+    for (const text of [" - ", "4434", "0533 111", "00002", "eynep"])
+      expect(titles(text), text).toEqual([]);
   });
 });
 

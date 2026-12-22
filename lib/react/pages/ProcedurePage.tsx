@@ -127,13 +127,12 @@ const ProcedurePage = ({ id }: { readonly id: string }): ReactElement => {
                 />
               </FormGridItem>
               {state.data !== null && (
-                <FormGridItem span={6}>
-                  <GiverField
-                    state={state.data}
-                    value={givenBy}
-                    onChange={setGiver}
-                  />
-                </FormGridItem>
+                <GiverField
+                  span={6}
+                  state={state.data}
+                  value={givenBy}
+                  onChange={setGiver}
+                />
               )}
               {isAnimal
                 ? [

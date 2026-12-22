@@ -15,6 +15,16 @@ one-line entries; everything a user sees and every rule of the data comes from h
 
 `host/src` is a whole program on the engine and shows each entry's use.
 
+## What a program must know
+
+- **No login.** Whoever opens the computer's session sees every file. The program says it under Ayarlar >
+  Yedekleme and in Yardım; a program's own pages say it too.
+- **Encrypted.** The data, its journal, the documents and the backups are encrypted with a key of the computer. The
+  recovery code printed at the first start is the only way in on another computer.
+- `definePracticeProgram({ clients })` says whose files they are: `"people"` or `"animals"`; `hasGroups` adds the
+  couple, family and group files. Both are the sector's choice, not the user's.
+- A printed consent form needs the risks the doctor writes; a retention period has no ready value.
+
 ## Commands
 
 - `npm run dev`: the host program (every module on), its screens reloading as they change.

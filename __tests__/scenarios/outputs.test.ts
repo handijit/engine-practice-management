@@ -119,7 +119,7 @@ describe("the notice and a consent", () => {
       client: client.id,
       notice: photo.id,
       given_channel: "signature",
-      is_given: false,
+      decision: "refused",
     });
     const again = () =>
       print(clinic, "consent", client.id, { record: kept.id });
@@ -374,7 +374,7 @@ describe("the reports", () => {
         client: told.id,
         notice: id,
         given_channel: "signature",
-        is_given: true,
+        decision: "given",
       });
     clinic.call("consent.withdraw", {
       client: told.id,

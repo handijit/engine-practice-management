@@ -8,6 +8,13 @@ All notable changes to this package are documented here. The format follows
 
 ### Added
 
-- The engine's frame: its entries, the settings table, the shared operations (settings, first
-  start, search, transfer, sample, reports, outputs), the program shell and the host.
-- Requires @handijitcom/engine-kit ^2.2.2 and @handijitcom/app-kit ^7.2.2.
+- The engine's frame: its entries, the settings table, the shared operations (settings, first start, search,
+  transfer, sample, reports, outputs), the program shell and the host. The data file, its journal, the documents
+  and the backups are encrypted; the program has no login, and says so.
+- `party`: people's and animals' files, owners, relatives, institutions, policies, groups, the account, duplicates
+  and their merge. `attachments`, `consent` (texts with their versions, decisions that are never assumed), `forms`
+  (templates, scores, measurements with formulas, code list, own fields), `staff` (hours, handover), `services`
+  (services, packages, institutions' prices and shares), `retention` (periods, destruction and its record, done again
+  after an older backup is restored), `outputs`, `transfer`.
+- Requires @handijitcom/data ^2.11.1, @handijitcom/engine-kit ^2.5.0, @handijitcom/app-kit ^7.6.0 and
+  @handijitcom/domain-attachment ^1.7.0.

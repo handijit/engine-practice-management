@@ -36,6 +36,8 @@ const RULES = {
       PURE,
       /^node:(crypto|fs|os|path|sqlite)$/,
       /^@handijitcom\/[a-z][a-z-]*\/(sqlite|testing)$/,
+      // The test world makes the key its encrypted file is opened with.
+      "@handijitcom/data/node",
     ],
     deny: [NO_PAGE_KIT],
   },

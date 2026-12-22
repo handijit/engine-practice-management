@@ -215,7 +215,7 @@ describe("a consent's paper", () => {
     const consent = clinic.add("consent.record", {
       client: client.id,
       notice: topic.id,
-      is_given: true,
+      decision: "given",
       given_channel: "verbal",
     });
     expect(

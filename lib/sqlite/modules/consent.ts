@@ -83,9 +83,9 @@ const noticeRecord = ({
           "notice_kind"
         );
       const code =
-        (previous?.["code"] as string | undefined) ??
-        ((value("code") ?? null) as string | null) ??
-        `metin-${newId()}`;
+        previous === null
+          ? ((values["code"] ?? `metin-${newId()}`) as string)
+          : (previous["code"] as string);
       if (previous === null && privacy.notices.get(code) !== null)
         throw practiceError(
           "CONFLICT",
@@ -130,7 +130,10 @@ const consentRecord = (world: PracticeWorld): RecordService => {
       AS is_standing`;
   const asRow = (raw: RecordServiceRow): RecordServiceRow => ({
     ...raw,
-    is_given: raw["state"] === "given" || raw["state"] === "acknowledged",
+    decision:
+      raw["state"] === "given" || raw["state"] === "refused"
+        ? raw["state"]
+        : null,
     is_standing: raw["is_standing"] === 1,
     given_on: dayOf(raw["decided_at"]),
     given_by: null,
@@ -203,11 +206,11 @@ const consentRecord = (world: PracticeWorld): RecordService => {
           "document"
         );
       const isConsent = notice.kind !== "notice";
-      if (isConsent && typeof values["is_given"] !== "boolean")
+      if (isConsent && (values["decision"] ?? null) === null)
         throw practiceError(
           "INVALID",
           "Rıza verildi mi, verilmedi mi, seçin.",
-          "is_given"
+          "decision"
         );
       const today = world.clock.today();
       const day = (values["given_on"] ?? today) as string;
@@ -218,7 +221,7 @@ const consentRecord = (world: PracticeWorld): RecordService => {
         revisionId: notice.current.id,
         channel,
         ...(isConsent
-          ? { decision: values["is_given"] === true ? "given" : "refused" }
+          ? { decision: values["decision"] as "given" | "refused" }
           : {}),
         // A decision of today says its hour, so that two of one day keep their order.
         ...(day === today ? {} : { at: day }),

@@ -99,7 +99,7 @@ describe("S08: a consent on paper, and taken back", () => {
       client: client.id,
       notice: photo.id,
       given_channel: "paper",
-      is_given: true,
+      decision: "given",
     };
     expect(clinic.refusal("consent.record:save", given)).toBe("INVALID");
     expect(
@@ -120,7 +120,7 @@ describe("S08: a consent on paper, and taken back", () => {
       topic: "photo",
       revision: 1,
       state: "given",
-      is_given: true,
+      decision: "given",
       is_standing: true,
       given_channel: "paper",
       given_on: "2026-12-20",
@@ -197,19 +197,20 @@ describe("S08: a consent on paper, and taken back", () => {
       given_channel: "signature",
     };
     // Not saying which it was is no consent.
-    expect(
-      clinic.answer("consent.record:save", { ...said, state: "refused" })
-    ).toMatchObject({ ok: false, fields: [{ field: "is_given" }] });
+    for (const unsaid of [{}, { decision: null }, { state: "refused" }])
+      expect(
+        clinic.answer("consent.record:save", { ...said, ...unsaid })
+      ).toMatchObject({ ok: false, fields: [{ field: "decision" }] });
     expect(
       clinic.refusal("consent.record:save", {
         ...said,
-        is_given: true,
+        decision: "given",
         given_on: "2027-01-01",
       })
     ).toBe("INVALID");
     expect(
-      clinic.add("consent.record", { ...said, is_given: false })
-    ).toMatchObject({ state: "refused", is_given: false, given_on: DAY });
+      clinic.add("consent.record", { ...said, decision: "refused" })
+    ).toMatchObject({ state: "refused", decision: "refused", given_on: DAY });
     expect(
       clinic.refusal("consent.withdraw", {
         client: client.id,
@@ -303,7 +304,7 @@ describe("two files of one person", () => {
         client: client.id,
         notice: photo.id,
         given_channel: "signature",
-        is_given: true,
+        decision: "given",
       });
     say(kept);
     clinic.later(1);

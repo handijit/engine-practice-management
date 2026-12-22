@@ -9,6 +9,14 @@ const REPORT_GROUPS: readonly ReportGroup[] = Object.freeze([
   { id: "forms", label: "Ölçümler" },
 ]);
 
+/**
+ * The files with the day each was opened. The day is worked out in script, so the limit is there
+ * to have it worked out once a row: without it SQLite asks again to filter, to sort and to show.
+ */
+const OPENED_FILES = `SELECT id, file_no, display_name, display_name_sort, source, status,
+  report_day(COALESCE(first_contact_at, created_at)) AS day
+  FROM practice_client WHERE deleted_at IS NULL LIMIT -1`;
+
 /** The files opened in a period, where they came from, and who of them became a client (R04). */
 const newClients = (term: Term): ReportDefinition => ({
   id: "new-clients",
@@ -17,13 +25,13 @@ const newClients = (term: Term): ReportDefinition => ({
   description:
     "Açılan dosyalar, nereden geldikleri ve ön kayıttan aktife geçenler.",
   keywords: "yeni kaynak kanal ön kayıt aday dönüşüm",
-  source: `SELECT f.id AS id, substr(COALESCE(report_day(f.first_contact_at), report_day(f.created_at)), 1, 10) AS date,
+  source: `SELECT f.id AS id, f.day AS date,
       f.file_no AS file_no, f.display_name AS name, f.display_name_sort AS name_sort,
       CASE f.source WHEN '' THEN 'Yazılmamış' ELSE f.source END AS source_channel,
       CASE f.status WHEN 'active' THEN 'Aktif' WHEN 'prospect' THEN 'Ön kayıt'
         WHEN 'passive' THEN 'Pasif' ELSE 'Vefat etti' END AS status,
       1 AS opened, f.status <> 'prospect' AS became
-    FROM practice_client f WHERE f.deleted_at IS NULL`,
+    FROM (${OPENED_FILES}) f`,
   rowKey: "id",
   columns: [
     { key: "date", label: "Açılış", kind: "date", sort: true },

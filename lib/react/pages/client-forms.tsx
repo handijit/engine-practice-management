@@ -175,7 +175,11 @@ const FormsTab = ({
                 render: (row: Series) => {
                   const each = row.byDay.get(day);
                   if (each === undefined) return "–";
-                  const text = measureText(each.value, row.unit);
+                  const text = measureText(
+                    each.value,
+                    row.unit,
+                    each.is_computed
+                  );
                   const shown = each.is_outside ? (
                     <StatusBadge tone="danger">{text}</StatusBadge>
                   ) : (

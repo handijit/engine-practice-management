@@ -195,7 +195,7 @@ const STEPS: Readonly<
     const answer = ask(world, "consent.record:save", {
       client: client.id,
       notice: world.topic,
-      is_given: given < 0.7,
+      decision: given < 0.7 ? "given" : "refused",
       given_channel: "verbal",
     });
     if (answer === "ok")
