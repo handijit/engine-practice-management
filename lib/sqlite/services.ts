@@ -1,11 +1,22 @@
-import { createStore, mergeRecords } from "@handijitcom/data/sqlite";
+import {
+  createStore,
+  mergeRecords,
+  readCompany,
+} from "@handijitcom/data/sqlite";
 import { createAttachmentStore } from "@handijitcom/domain-attachment/sqlite";
 import { BILLING_SCHEDULE_MOVEMENT_KINDS } from "@handijitcom/domain-billing-schedule";
 import { createBillingScheduleService } from "@handijitcom/domain-billing-schedule/sqlite";
 import type { BillingScheduleService } from "@handijitcom/domain-billing-schedule/sqlite";
 import { SALES_INVOICE_TYPES } from "@handijitcom/domain-commercial-document";
-import { createCommercialDocumentService } from "@handijitcom/domain-commercial-document/sqlite";
-import type { CommercialDocumentService } from "@handijitcom/domain-commercial-document/sqlite";
+import {
+  createCommercialDocumentService,
+  createSalesInvoices,
+} from "@handijitcom/domain-commercial-document/sqlite";
+import type {
+  CommercialDocumentService,
+  CustomerWord,
+  SalesInvoices,
+} from "@handijitcom/domain-commercial-document/sqlite";
 import { createCommissionService } from "@handijitcom/domain-commission/sqlite";
 import { createCustomFieldStore } from "@handijitcom/domain-custom-field/sqlite";
 import { createDynamicFormService } from "@handijitcom/domain-dynamic-form/sqlite";
@@ -56,6 +67,8 @@ type PracticeServices = {
   readonly treasury: TreasuryService;
   readonly billingSchedule: BillingScheduleService;
   readonly documents: CommercialDocumentService;
+  /** The sales invoices and their e-documents (ORTAK section 13). */
+  readonly invoices: SalesInvoices;
   readonly followups: PracticeFollowups;
   readonly attachments: ReturnType<typeof createAttachmentStore>;
   readonly customFields: ReturnType<typeof createCustomFieldStore>;
@@ -83,7 +96,8 @@ type PracticeServices = {
 /** Makes the domain packages' services over the file, each told what the others need. */
 const createServices = (
   { data, events }: EngineContext,
-  hooks: PracticeHooks
+  hooks: PracticeHooks,
+  customer: CustomerWord
 ): PracticeServices => {
   const onEvent = events.emit;
   const clients = createStore(data, PRACTICE_TABLE.client);
@@ -320,6 +334,12 @@ const createServices = (
     treasury,
     billingSchedule,
     documents,
+    invoices: createSalesInvoices(documents, {
+      contactOf,
+      company: () => readCompany(data),
+      eInvoice: true,
+      customer,
+    }),
     followups,
     attachments,
     customFields,

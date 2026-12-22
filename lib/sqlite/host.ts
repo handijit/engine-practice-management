@@ -18,6 +18,8 @@ import { createCharges } from "./charges";
 import { createEncounters } from "./encounters";
 import { createInstalments } from "./instalments";
 import { createWriteGuard } from "./locks";
+import { createInvoices } from "./invoices";
+import { registerInvoiceOutputs } from "./invoice-outputs";
 import { registerMoneyOutputs } from "./money-outputs";
 import { createMoney } from "./money";
 import { attachmentsModule } from "./modules/attachments";
@@ -29,10 +31,12 @@ import { dashboardModule } from "./modules/dashboard";
 import { encountersModule } from "./modules/encounters";
 import { followupsModule } from "./modules/followups";
 import { formsModule } from "./modules/forms";
+import { invoicesModule } from "./modules/invoices";
 import { messagingModule } from "./modules/messaging";
 import { partyModule } from "./modules/party";
 import { paymentsModule } from "./modules/payments";
 import { plansModule } from "./modules/plans";
+import { ensureQuoteSeries, quotesModule } from "./modules/quotes";
 import { retentionModule } from "./modules/retention";
 import { sampleModule } from "./modules/sample";
 import { createPrices, servicesModule } from "./modules/services";
@@ -104,7 +108,12 @@ const createPracticeDataHost = ({
         rights: createRights(world.services),
       });
       const charges = createCharges(world, createPrices(world));
+      const invoices = createInvoices(world, charges);
       const money = createMoney(world);
+      engine.context.transaction(() => {
+        world.services.invoices.ensureSeries();
+        ensureQuoteSeries(world);
+      });
       const operations = {
         ...coreModule(world),
         ...attachmentsModule(world),
@@ -118,12 +127,14 @@ const createPracticeDataHost = ({
         ...encountersModule(world, encounters),
         ...messagingModule(world),
         ...followupsModule(world),
+        ...quotesModule(world, plans),
         ...billingModule(world, { charges, plans }),
         ...paymentsModule(world, {
           money,
           instalments: createInstalments(world, { charges, money, plans }),
         }),
         ...treasuryModule(world),
+        ...invoicesModule(world, invoices),
         ...retentionModule(world),
         ...shellModule(world),
         ...dashboardModule(world),
@@ -133,6 +144,7 @@ const createPracticeDataHost = ({
       };
       registerOutputs(world, accounts);
       registerMoneyOutputs(world);
+      registerInvoiceOutputs(world, { accounts, invoices });
       world.outputs.install();
       return operations;
     },

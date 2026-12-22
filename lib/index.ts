@@ -95,6 +95,8 @@ export {
   PAYMENT_KINDS,
   PAYMENT_STATUSES,
 } from "./shared/records/billing";
+export { omit } from "./shared/omit";
+export { INVOICE, QUOTE, QUOTE_DECISIONS } from "./shared/records/invoices";
 export { FOLLOWUP_RULE, measureField } from "./shared/records/followups";
 export {
   CONSENT_CHANNELS,

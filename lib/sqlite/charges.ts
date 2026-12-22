@@ -121,12 +121,23 @@ const createCharges = (
       throw practiceError("WRONG_STATUS", "Bu ücret iptal edilmiş.");
     return row;
   };
-  /** An agreed payment plan stands until it is taken back; its charges do not move under it. */
+  const { invoices } = services;
+  /** What was agreed or invoiced stands until it is taken back; its charge does not move under it. */
   const needFree = (row: ChargeRow): ChargeRow => {
     if (row.plan_id !== null)
       throw practiceError(
         "WRONG_STATUS",
         "Bu ücret ödeme planına bağlandı; önce ödeme planını iptal edin."
+      );
+    const [paper] = invoices.liveInvoices({
+      origin: { type: CHARGE_TYPE, id: row.id },
+    });
+    if (paper !== undefined)
+      throw practiceError(
+        "WRONG_STATUS",
+        paper.finalizedAt === null
+          ? "Bu ücretin fatura taslağı var; önce taslağı silin."
+          : "Bu ücretin faturası kesildi; önce faturayı iade edin."
       );
     return row;
   };

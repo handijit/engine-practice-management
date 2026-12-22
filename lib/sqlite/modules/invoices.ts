@@ -1,0 +1,200 @@
+import { SALES_INVOICE_TYPES } from "@handijitcom/domain-commercial-document";
+import { documentRecordService } from "@handijitcom/domain-commercial-document/sqlite";
+import type { RecordService } from "@handijitcom/engine-kit";
+import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
+import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import {
+  INVOICE,
+  omit,
+  practiceError,
+} from "@handijitcom/engine-practice-management";
+import { z } from "zod";
+
+import { day, id, reason } from "../input";
+import type { PracticeInvoices } from "../invoices";
+import type { PracticeWorld } from "../world";
+
+type StatementRow = {
+  readonly charge: string;
+  readonly on: string;
+  readonly client: string;
+  readonly name: string;
+  readonly fileNo: string;
+  readonly policyNo: string;
+  readonly what: string;
+  readonly total: number;
+  readonly share: number;
+  readonly open: number;
+  readonly isInvoiced: boolean;
+};
+
+/** What an institution owes of a period, row by row (Kurum dönem dökümü). */
+const institutionRows = (
+  { data, services }: PracticeWorld,
+  { account, from, to }: { account: string; from: string; to: string }
+): readonly StatementRow[] =>
+  (
+    data.db
+      .prepare(
+        `SELECT t.id AS charge, t.charged_on AS "on", t.client_id AS client,
+           c.display_name AS name, c.file_no AS fileNo, p.name AS what, t.total AS total,
+           t.institution_share AS share,
+           COALESCE((SELECT v.policy_no FROM practice_coverage v WHERE v.client_id = t.client_id
+             AND v.institution_account_id = t.institution_account_id AND v.deleted_at IS NULL
+             AND COALESCE(v.valid_from, t.charged_on) <= t.charged_on
+             ORDER BY v.created_at DESC LIMIT 1), '') AS policyNo,
+           COALESCE((SELECT o.open_amount FROM party_movement m
+             JOIN party_open_item o ON o.movement_id = m.id
+             WHERE m.source_type = 'practice.charge' AND m.source_id = t.id
+               AND m.account_id = t.institution_account_id), 0) AS open
+         FROM practice_charge t JOIN practice_client c ON c.id = t.client_id
+         JOIN product_product p ON p.id = t.product_id
+         WHERE t.institution_account_id = ? AND t.status = 'live' AND t.deleted_at IS NULL
+           AND t.charged_on BETWEEN ? AND ? ORDER BY t.charged_on, c.display_name_sort, t.id`
+      )
+      .all(account, from, to) as unknown as Omit<StatementRow, "isInvoiced">[]
+  ).map((row) => ({
+    ...row,
+    isInvoiced:
+      services.invoices.liveInvoices({
+        origin: { type: "practice.charge", id: row.charge },
+        accountId: account,
+      }).length > 0,
+  }));
+
+/** `billing`: the invoices, their e-documents and the institutions' periods. */
+const invoicesModule = (
+  world: PracticeWorld,
+  invoices: PracticeInvoices
+): OperationTable => {
+  const { bridge, operations, outputs, services } = world;
+  const { documents, invoices: papers } = services;
+
+  // Without a restore: a removed draft is prepared again from its charges, which may have
+  // another invoice by then.
+  const record = omit(
+    documentRecordService(documents, {
+      types: [...SALES_INVOICE_TYPES],
+      row: (document) => ({
+        lacks_e_document:
+          document.finalizedAt !== null && document.eDocumentNumber === null,
+      }),
+      filters: {
+        "no-e-document": (row, value) =>
+          (row as unknown as Record<string, unknown>)["lacks_e_document"] ===
+          value,
+      },
+    }),
+    "restore"
+  );
+  const invoice = { invoice: id };
+
+  return {
+    ...bridge(INVOICE, record as unknown as RecordService),
+    ...operationTable(operations, "billing", {
+      "billing.invoice.draft": operation({
+        input: z.object({
+          account: id,
+          charges: z
+            .array(id)
+            .min(1, "Faturaya girecek ücreti seçin.")
+            .max(500),
+        }),
+        undo: "Fatura taslağı hazırlandı",
+        run: ({ account, charges }) => {
+          const { id: draft, version } = invoices.draft(account, charges);
+          return { id: draft, version };
+        },
+      }),
+      "billing.invoice.issue": operation({
+        input: z.object({ ...invoice, version: z.number().int().min(1) }),
+        write: true,
+        run: ({ invoice: draft, version }) => {
+          invoices.need(draft);
+          const issued = papers.issue(draft, version);
+          outputs.render({ output: "invoice", record: issued.id });
+          return { id: issued.id, number: issued.number };
+        },
+      }),
+      "billing.invoice.return": operation({
+        input: z.object({
+          ...invoice,
+          /** The charges given back; all that is left when none is chosen. */
+          charges: z.array(id).max(500).nullable().default(null),
+          reason,
+        }),
+        write: true,
+        run: ({ invoice: issued, charges, reason: why }) => {
+          const { document, cancelled } = invoices.giveBack(issued, {
+            charges,
+            reason: why,
+          });
+          outputs.render({ output: "invoice", record: document.id });
+          return { id: document.id, number: document.number, cancelled };
+        },
+      }),
+      "billing.invoice.open": operation({
+        input: z.object(invoice),
+        run: ({ invoice: chosen }) => {
+          const document = invoices.need(chosen);
+          return {
+            document,
+            open: invoices.openOf(document),
+            returned: papers.returnState(chosen),
+            related: papers.related(chosen),
+          };
+        },
+      }),
+      "billing.invoice.eInvoice.check": operation({
+        input: z.object(invoice),
+        run: ({ invoice: chosen }) => papers.check(chosen),
+      }),
+      "billing.invoice.eInvoice": operation({
+        input: z.object(invoice),
+        run: ({ invoice: chosen }) => papers.file(chosen),
+      }),
+      "billing.invoice.eArchive.portal": operation({
+        input: z.object(invoice),
+        run: ({ invoice: chosen }) => papers.portal(chosen),
+      }),
+      "billing.invoice.eDocument": operation({
+        input: z.object({
+          ...invoice,
+          number: z.string().trim().max(40),
+          uuid: z.string().trim().max(40),
+        }),
+        write: true,
+        run: ({ invoice: chosen, number, uuid }) => {
+          papers.recordEDocument(chosen, {
+            number: number === "" ? null : number,
+            uuid: uuid === "" ? null : uuid,
+          } as never);
+          return { id: chosen };
+        },
+      }),
+      "billing.institution.statement": operation({
+        input: z.object({ account: id, from: day, to: day }),
+        run: (period) => {
+          if (period.to < period.from)
+            throw practiceError(
+              "INVALID",
+              "Bitiş başlangıçtan önce olamaz.",
+              "to"
+            );
+          const rows = institutionRows(world, period);
+          const sum = (of: (row: StatementRow) => number): number =>
+            rows.reduce((total, row) => total + of(row), 0);
+          return {
+            rows,
+            total: sum(({ total }) => total),
+            share: sum(({ share }) => share),
+            open: sum(({ open }) => open),
+          };
+        },
+      }),
+    }),
+  };
+};
+
+export type { StatementRow };
+export { institutionRows, invoicesModule };
