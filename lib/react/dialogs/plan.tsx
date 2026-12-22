@@ -7,14 +7,13 @@ import {
   FormGrid,
   FormGridItem,
   formatMoney,
-  Input,
   Select,
   Textarea,
 } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { unfilled, useEngine, useSave } from "../kit";
+import { unfilled, useEngine, useSave, WordField } from "../kit";
 import type { Named, Row } from "../kit";
 
 const DAY = 86_400_000;
@@ -85,7 +84,7 @@ const DecisionDialog = ({
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): ReactElement => {
-  const { call } = useEngine();
+  const { call, profile } = useEngine();
   const [answers, setAnswers] = useState<Readonly<Record<string, Answer>>>({});
   const answerOf = (id: string): Answer =>
     answers[id] ?? { decision: "accepted", reason: "", remindOn: inDays(30) };
@@ -152,17 +151,12 @@ const DecisionDialog = ({
             </FormGridItem>,
             <FormGridItem key={`${item.id}-more`} span={6}>
               {decision === "declined" ? (
-                <Field label="Nedeni">
-                  {(props) => (
-                    <Input
-                      {...props}
-                      value={reason}
-                      onChange={(event) =>
-                        set(item.id, { reason: event.target.value })
-                      }
-                    />
-                  )}
-                </Field>
+                <WordField
+                  label="Nedeni"
+                  words={profile.lists.declineReasons}
+                  value={reason}
+                  onChange={(next) => set(item.id, { reason: next })}
+                />
               ) : decision === "postponed" ? (
                 <Field label="Hatırlatma günü">
                   {(props) => (

@@ -3,3 +3,18 @@ export { createPracticeDataHost } from "./sqlite/host";
 export type { PracticeDataHostOptions } from "./sqlite/host";
 export { PRACTICE_SCHEMA_V1_SQL, PRACTICE_TABLES } from "./sqlite/schema";
 export type { PracticeWorld } from "./sqlite/world";
+export {
+  createSectorWriter,
+  daysFrom,
+  kurus,
+  qty,
+  unitPrice,
+} from "./sqlite/sector-writer";
+export type { SectorRow, SectorWriter } from "./sqlite/sector-writer";
+export type {
+  DestroyedFiles,
+  PracticeEvent,
+  PracticeHooks,
+  TimelineEntry,
+  TimelineSource,
+} from "./sqlite/hooks";

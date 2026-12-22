@@ -33,6 +33,16 @@ const ensureQuoteSeries = ({
     });
 };
 
+/** A service on paper with where it is done: "Kompozit dolgu (36, MO)". */
+const nameOnPaper = (name: string, attributes: string): string => {
+  const { area, detail } = JSON.parse(attributes) as {
+    readonly area?: string;
+    readonly detail?: string;
+  };
+  const place = [area, detail].filter(Boolean).join(", ");
+  return place === "" ? name : `${name} (${place})`;
+};
+
 /** `quotes`: a plan's items on paper, priced and good until a day. */
 const quotesModule = (
   world: PracticeWorld,
@@ -147,7 +157,7 @@ const quotesModule = (
               };
               return {
                 item: { type: "product.product", id: item.service_id },
-                description: card.name,
+                description: nameOnPaper(card.name, item.attributes_json),
                 unitCode: "C62",
                 quantity: (item.quantity * 10_000) as Qty4,
                 unitPrice: (item.unit_price * 100) as Price4,

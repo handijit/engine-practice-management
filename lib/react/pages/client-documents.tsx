@@ -21,7 +21,7 @@ const DocumentsTab = ({
 }: {
   readonly client: string;
 }): ReactElement => {
-  const { call, lower, term } = useEngine();
+  const { call, lower, profile, term } = useEngine();
   const { api } = useDocuments();
   const [service, setService] = useState<Named | null>(null);
   // The panel says when the documents changed: the service's list is read again.
@@ -35,7 +35,7 @@ const DocumentsTab = ({
       }),
     []
   );
-  const titles = [
+  const papers = [
     ...new Set(
       (services.data?.rows ?? []).flatMap((row) =>
         (row["checklist"] as readonly { readonly title: string }[]).map(
@@ -62,11 +62,14 @@ const DocumentsTab = ({
           api={api}
           entity={entityOf(client)}
           hasOpenButton
-          categories={titles.map((title) => ({ value: title, label: title }))}
+          categories={[
+            ...new Set([...papers, ...profile.lists.documentTypes]),
+          ].map((title) => ({ value: title, label: title }))}
+          viewerNote="Yalnız görüntüleme içindir, teşhis için kullanılmaz."
           onChange={() => setRound((value) => value + 1)}
         />
       </ContentCard>
-      {titles.length > 0 && (
+      {papers.length > 0 && (
         <ContentCard title="Gereken belgeler">
           <RecordChoice
             channel="services.service"

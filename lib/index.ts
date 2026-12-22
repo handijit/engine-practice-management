@@ -168,5 +168,7 @@ export {
   SERVICE,
 } from "./shared/records/services";
 export { EMPLOYEE, SKILL, WEEKDAYS } from "./shared/records/staff";
+export { phasesOf } from "./shared/plan-phases";
+export type { PlanPhase } from "./shared/plan-phases";
 export { practiceReports, REPORT_GROUPS } from "./shared/reports";
 export { ENGINE_TERMS } from "./shared/terms";

@@ -169,6 +169,7 @@ const PLAN_ITEM = defineRecord({
     stages: {
       kind: "rows",
       label: "Aşamalar",
+      help: "Boş bırakılırsa hizmetin aşamaları yazılır.",
       maxRows: 12,
       columns: {
         title: { kind: "text", label: "Aşama", required: true, maxLength: 60 },

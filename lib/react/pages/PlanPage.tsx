@@ -15,6 +15,7 @@ import type { RecordAction } from "@handijitcom/app-kit/react";
 import {
   GOAL_LEVELS,
   GOAL_STATUSES,
+  phasesOf,
   PLAN_ITEM_STATUSES,
   PLAN_STATUSES,
   QUOTE_DECISIONS,
@@ -25,6 +26,7 @@ import {
   DataTable,
   formatMoney,
   toast,
+  TotalsList,
   UIVariant,
 } from "@handijitcom/ui";
 import type { ReactElement } from "react";
@@ -44,6 +46,7 @@ import {
   RowButton,
   useEngine,
   useOpen,
+  WordInput,
 } from "../kit";
 import type { Page, Row } from "../kit";
 import { ITEM_TONES, PLAN_TONES, QUOTE_TONES } from "../plans";
@@ -122,6 +125,7 @@ const PlanPage = ({
   const navigation = useNavigation<Route>();
   const open = useOpen();
   const slots = useSlots();
+  const hasQuotes = profile.isModuleOn("quotes");
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const load = useLoad(async () => {
     const [plan, items, goals, { rows: revisions }] = await Promise.all([
@@ -136,10 +140,12 @@ const PlanPage = ({
       }),
       call<{ rows: readonly Revision[] }>("plans.revisions", { plan: id }),
     ]);
-    const quotes = await call<Page<Row>>("quotes.quote:list", {
-      filters: { plan: revisions.map((each) => each.id) },
-      limit: LIST_LIMIT,
-    });
+    const quotes = hasQuotes
+      ? await call<Page<Row>>("quotes.quote:list", {
+          filters: { plan: revisions.map((each) => each.id) },
+          limit: LIST_LIMIT,
+        })
+      : { rows: [] };
     return {
       plan,
       items: items.rows,
@@ -155,6 +161,7 @@ const PlanPage = ({
     quotes = [],
     revisions = [],
   } = load.data ?? {};
+  const phases = phasesOf(items, profile.lists.planPhases);
   const status = plan?.plan_status ?? "";
   const isDraft = status === "draft";
   const isOld = status === "superseded";
@@ -179,17 +186,21 @@ const PlanPage = ({
     id: plan?.client ?? "",
     name: plan?.client_name ?? "",
   };
+  /** Shown without a paper; a quote presents the plan itself. */
+  const present = (): void =>
+    run("plans.present", { plan: id }, `${term("plan")} sunuldu.`);
   const next = isDraft
     ? items.length === 0
       ? {
           label: "Kalem ekle",
           onClick: () => setDialog({ kind: "item", row: null }),
         }
-      : {
-          label: "Sun",
-          onClick: () =>
-            run("plans.present", { plan: id }, `${term("plan")} sunuldu.`),
-        }
+      : hasQuotes
+        ? {
+            label: "Teklif hazırla",
+            onClick: () => setDialog({ kind: "quote" }),
+          }
+        : { label: "Sun", onClick: present }
     : waiting.length > 0 && !isOld
       ? {
           label: "Kararı yaz",
@@ -226,8 +237,14 @@ const PlanPage = ({
       isAlwaysVisible: true,
       render: (row) => (row as Item).service_name,
     },
-    text("phase", "Faz"),
-    text("area", term("planArea")),
+    {
+      key: "area",
+      label: term("planArea"),
+      render: (row) =>
+        [textOf(row, "area"), textOf(row, "detail")]
+          .filter(Boolean)
+          .join(" · ") || "–",
+    },
     {
       key: "stage",
       label: "Aşama",
@@ -345,10 +362,21 @@ const PlanPage = ({
                 ...(isOld
                   ? []
                   : [
-                      ...(items.some(
-                        ({ item_status }) => item_status === "planned"
-                      )
-                        ? [opens("quote", "Teklif hazırla")]
+                      ...(hasQuotes &&
+                      items.some(({ item_status }) => item_status === "planned")
+                        ? [
+                            opens("quote", "Teklif hazırla"),
+                            ...(isDraft
+                              ? [
+                                  {
+                                    id: "present",
+                                    label: "Teklifsiz sun",
+                                    isWrite: true,
+                                    onSelect: present,
+                                  },
+                                ]
+                              : []),
+                          ]
                         : []),
                       ...(agreed.length === 0
                         ? []
@@ -388,28 +416,58 @@ const PlanPage = ({
                     {textOf(plan, "decline_reason")}
                   </Alert>
                 )}
-                <TableCard
-                  title="Kalemler"
-                  toolbar={
-                    isDraft && items.length > 0
-                      ? addButton("Kalem ekle", "item")
-                      : undefined
-                  }
-                >
-                  <DataTable<Row>
-                    label="Kalemler"
-                    rows={[...items]}
-                    getRowKey={(row) => row.id}
-                    emptyMessage="Yapılacak işleri kalem kalem yazın."
-                    columns={itemColumns}
-                    {...(isDraft
-                      ? {
-                          onRowActivate: (row: Row) =>
-                            setDialog({ kind: "item", row: row as Item }),
+                {(phases.length === 0 ? [{ name: "", items: [] }] : phases).map(
+                  ({ name, items: rows }, index) => {
+                    const title =
+                      name === ""
+                        ? phases.length > 1
+                          ? "Fazı yazılmamış"
+                          : "Kalemler"
+                        : name;
+                    return (
+                      <TableCard
+                        key={name}
+                        title={title}
+                        toolbar={
+                          isDraft && items.length > 0 && index === 0
+                            ? addButton("Kalem ekle", "item")
+                            : undefined
                         }
-                      : {})}
-                  />
-                </TableCard>
+                        totals={
+                          phases.length > 1 && (
+                            <TotalsList
+                              items={[
+                                {
+                                  term: `${title} toplamı`,
+                                  description: formatMoney(
+                                    rows.reduce(
+                                      (sum, { total }) => sum + total,
+                                      0
+                                    )
+                                  ),
+                                },
+                              ]}
+                            />
+                          )
+                        }
+                      >
+                        <DataTable<Row>
+                          label={title}
+                          rows={[...rows]}
+                          getRowKey={(row) => row.id}
+                          emptyMessage="Yapılacak işleri kalem kalem yazın."
+                          columns={itemColumns}
+                          {...(isDraft
+                            ? {
+                                onRowActivate: (row: Row) =>
+                                  setDialog({ kind: "item", row: row as Item }),
+                              }
+                            : {})}
+                        />
+                      </TableCard>
+                    );
+                  }
+                )}
               </>
             ),
           },
@@ -460,46 +518,50 @@ const PlanPage = ({
               </TableCard>
             ),
           },
-          {
-            id: "quotes",
-            label: term("quote.plural"),
-            count: quotes.length,
-            content: (
-              <DataTable<Row>
-                label={term("quote.plural")}
-                rows={[...quotes]}
-                getRowKey={(row) => row.id}
-                emptyMessage="Verilmiş teklif yok."
-                onRowActivate={(row) =>
-                  void print({ output: "quote", record: row.id })
-                }
-                columns={[
-                  { ...text("number", "No"), isAlwaysVisible: true },
-                  day("date", "Tarih"),
-                  money("payable", "Tutar"),
-                  state("decision", QUOTE_DECISIONS, QUOTE_TONES),
-                  {
-                    key: "actions",
-                    srLabel: "İşlemler",
-                    isAlwaysVisible: true,
-                    render: (row) =>
-                      row["decision"] === "waiting" ? (
-                        <RowButton
-                          label="Kabul edildi"
-                          onClick={() =>
-                            run(
-                              "quotes.accept",
-                              { quote: row.id },
-                              "Teklif kabul edildi."
-                            )
-                          }
-                        />
-                      ) : null,
-                  },
-                ]}
-              />
-            ),
-          },
+          ...(hasQuotes
+            ? [
+                {
+                  id: "quotes",
+                  label: term("quote.plural"),
+                  count: quotes.length,
+                  content: (
+                    <DataTable<Row>
+                      label={term("quote.plural")}
+                      rows={[...quotes]}
+                      getRowKey={(row) => row.id}
+                      emptyMessage="Verilmiş teklif yok."
+                      onRowActivate={(row) =>
+                        void print({ output: "quote", record: row.id })
+                      }
+                      columns={[
+                        { ...text("number", "No"), isAlwaysVisible: true },
+                        day("date", "Tarih"),
+                        money("payable", "Tutar"),
+                        state("decision", QUOTE_DECISIONS, QUOTE_TONES),
+                        {
+                          key: "actions",
+                          srLabel: "İşlemler",
+                          isAlwaysVisible: true,
+                          render: (row) =>
+                            row["decision"] === "waiting" ? (
+                              <RowButton
+                                label="Kabul edildi"
+                                onClick={() =>
+                                  run(
+                                    "quotes.accept",
+                                    { quote: row.id },
+                                    "Teklif kabul edildi."
+                                  )
+                                }
+                              />
+                            ) : null,
+                        },
+                      ]}
+                    />
+                  ),
+                },
+              ]
+            : []),
           ...(revisions.length < 2
             ? []
             : [
@@ -550,6 +612,21 @@ const PlanPage = ({
           title={dialog.row === null ? "Kalem ekle" : dialog.row.service_name}
           row={dialog.row}
           fields={ITEM_FIELDS}
+          renderField={{
+            phase: ({ control, value, onChange }) => (
+              <WordInput
+                control={control}
+                value={typeof value === "string" ? value : ""}
+                onChange={onChange}
+                words={[
+                  ...new Set([
+                    ...profile.lists.planPhases,
+                    ...phases.map(({ name }) => name),
+                  ]),
+                ].filter((name) => name !== "")}
+              />
+            ),
+          }}
           {...(dialog.row === null ? { initial: { plan: id } } : {})}
           onClose={close}
           onSaved={changed}

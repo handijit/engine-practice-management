@@ -8,8 +8,12 @@ import { createEngineDataHost } from "@handijitcom/engine-kit/sqlite";
 import type {
   EngineModule,
   OperationTable,
+  SamplePart,
   SampleScript,
+  SetupScript,
 } from "@handijitcom/engine-kit/sqlite";
+
+import type { ReportDefinition } from "@handijitcom/report";
 
 import { createAccounts } from "./account";
 import { PRACTICE_MIGRATION_CHAIN } from "./chain";
@@ -64,11 +68,22 @@ type PracticeDataHostOptions = {
   readonly program: PracticeProgramDefinition;
   /** The documents' stylesheet (`readDocumentCss()` of `@handijitcom/print/node`). */
   readonly stylesheet: string;
-  /** The sector's data part: its `paket_` tables, its operations and its sample. */
+  /**
+   * The sector's data part: its `paket_` tables, its operations, its reports, what a new file begins
+   * with and its sample.
+   */
   readonly sector?: {
     readonly modules?: readonly EngineModule[];
     readonly operations?: (world: PracticeWorld) => OperationTable;
+    /** Raporlar's own of the sector, under the engine's headings (`REPORT_GROUPS`). */
+    readonly reports?: (
+      term: PracticeProgramDefinition["term"]
+    ) => readonly ReportDefinition[];
+    /** Writes the ready lists into a new file, once, before the first start asks anything. */
+    readonly setup?: SetupScript;
     readonly sample?: SampleScript;
+    /** The sector's tables that are whole only with the record they hang on, by their column. */
+    readonly sampleParts?: readonly SamplePart[];
   };
   /** The clock in milliseconds; default `Date.now()`. */
   readonly now?: () => number;
@@ -163,10 +178,15 @@ const createPracticeDataHost = ({
         ...labworkModule(world, createLabWork(world, calendar)),
         ...receptionModule(world, createReception(world, { calendar, rights })),
         ...retentionModule(world),
-        ...shellModule(world, startDay),
-        ...dashboardModule(world),
+        ...shellModule(world, { startDay, setup: sector.setup }),
+        ...dashboardModule(world, sector.reports?.(program.term) ?? []),
         ...transferModule(world),
-        ...sampleModule(world, sector.sample ?? NO_SAMPLE, startDay),
+        ...sampleModule(world, {
+          script: sector.sample ?? NO_SAMPLE,
+          startDay,
+          modules: sector.modules ?? [],
+          parts: sector.sampleParts ?? [],
+        }),
         ...sector.operations?.(world),
       };
       registerOutputs(world, accounts);

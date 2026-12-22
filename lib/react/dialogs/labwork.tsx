@@ -12,7 +12,7 @@ import {
   toast,
 } from "@handijitcom/ui";
 import type { ReactElement, ReactNode } from "react";
-import { useId, useState } from "react";
+import { useState } from "react";
 
 import { textOf } from "../columns";
 import {
@@ -22,6 +22,7 @@ import {
   unfilled,
   useEngine,
   useSave,
+  WordField,
 } from "../kit";
 import type { Named, Page, Row } from "../kit";
 
@@ -48,45 +49,6 @@ type LabWork = {
 /** A laboratory usually needs a week. */
 const USUAL_DAYS = 7;
 const NONE = "";
-
-/** A word typed freely, those typed before offered. */
-const WordField = ({
-  label,
-  value,
-  onChange,
-  words,
-  error,
-  isRequired = false,
-}: {
-  readonly label: string;
-  readonly value: string;
-  readonly onChange: (value: string) => void;
-  readonly words: readonly string[];
-  readonly error?: string | undefined;
-  readonly isRequired?: boolean;
-}): ReactElement => {
-  const list = useId();
-  return (
-    <Field label={label} isRequired={isRequired} error={error}>
-      {(props) => (
-        <>
-          <Input
-            {...props}
-            list={list}
-            maxLength={120}
-            value={value}
-            onChange={(event) => onChange(event.target.value)}
-          />
-          <datalist id={list}>
-            {words.map((word) => (
-              <option key={word} value={word} />
-            ))}
-          </datalist>
-        </>
-      )}
-    </Field>
-  );
-};
 
 const OneOf = ({
   label,

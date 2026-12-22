@@ -29,9 +29,14 @@ import type { PracticeWorld } from "../world";
 /** One of a line: the quantity prices are resolved for. */
 const ONE = 10_000;
 
-/** The names of the papers a service asks for. */
-const titlesOf = (row: Readonly<Record<string, unknown>>): string[] =>
-  JSON.parse(row["checklist_json"] as string) as string[];
+/** The names a list of titles is kept as (`checklist_json`, `stage_chain_json`). */
+const titlesOf = (
+  row: Readonly<Record<string, unknown>>,
+  column: "checklist_json" | "stage_chain_json" = "checklist_json"
+): string[] => JSON.parse(row[column] as string) as string[];
+/** A `rows` field of titles as it is kept. */
+const titlesIn = (value: unknown): string[] =>
+  ((value ?? []) as readonly { title: string }[]).map(({ title }) => title);
 
 /** A service's or a package's card, its row beside it with the card's own id. */
 const cardRecord = (
@@ -143,9 +148,8 @@ const serviceRecord = (world: PracticeWorld): RecordService =>
       discipline: row["discipline"] === "" ? null : row["discipline"],
       followup_rule: row["followup_rule_id"],
       supplies: JSON.parse(row["consumables_json"] as string) as unknown,
-      checklist: titlesOf(row).map((title) => ({
-        title,
-      })),
+      checklist: titlesOf(row).map((title) => ({ title })),
+      stages: titlesOf(row, "stage_chain_json").map((title) => ({ title })),
       ...Object.fromEntries(
         PROCEDURE_TOPICS.map(({ field }) => [
           field,
@@ -166,9 +170,8 @@ const serviceRecord = (world: PracticeWorld): RecordService =>
         value("followup_rule") as string | null
       ),
       consumables_json: value("supplies") ?? [],
-      checklist_json: (
-        (value("checklist") ?? []) as readonly { title: string }[]
-      ).map(({ title }) => title),
+      checklist_json: titlesIn(value("checklist")),
+      stage_chain_json: titlesIn(value("stages")),
       consent_json: Object.fromEntries(
         PROCEDURE_TOPICS.flatMap(({ field }) => {
           const text = value(field);

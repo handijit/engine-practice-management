@@ -1,0 +1,204 @@
+import { createStore } from "@handijitcom/data/sqlite";
+import { FIRST_RUN_CHANNELS, SETUP_CHANNELS } from "@handijitcom/engine-kit";
+import {
+  column,
+  defineSectorSchema,
+  defineSectorModule,
+  operation,
+  operationTable,
+} from "@handijitcom/engine-kit/sqlite";
+import type { SampleScript, SetupScript } from "@handijitcom/engine-kit/sqlite";
+import { phasesOf } from "@handijitcom/engine-practice-management";
+import type { PracticeWorld } from "@handijitcom/engine-practice-management/sqlite";
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+
+import { openPractice } from "../support/practice";
+import type { Row } from "../support/practice";
+
+const SCHEMA = defineSectorSchema("deneme", {
+  note: {
+    columns: {
+      client_id: column.ref("practice_client"),
+      body: column.required,
+    },
+  },
+});
+const MODULE = defineSectorModule("deneme", {
+  tables: SCHEMA.tables,
+  steps: [SCHEMA.sql],
+});
+/** A sector's own write beside the engine's. */
+const operations = (world: PracticeWorld) =>
+  operationTable(world.operations, "core", {
+    "deneme.note": operation({
+      input: z.object({ client: z.string(), body: z.string() }),
+      write: true,
+      run: ({ client, body }) => ({
+        id: createStore(world.data, SCHEMA.table.note).insert({
+          client_id: client,
+          body,
+        })["id"],
+      }),
+    }),
+  });
+const sample: SampleScript = (call) => {
+  const { row } = call<{ row: Row }>("party.client:save", {
+    name: "Örnek Kişi",
+    phone: "0532 111 22 33",
+  });
+  call("deneme.note", { client: row.id, body: "Örnek not" });
+};
+const setup: SetupScript = (call, { today }) => {
+  call("staff.skill:save", { name: `Genel ${today}` });
+};
+
+describe("a program's sector", () => {
+  it("writes its ready lists into a new file once, and the first start is still due", () => {
+    const practice = openPractice({ sector: { setup } });
+    const skills = () =>
+      practice.list("staff.skill").rows.map(({ name }) => name);
+    expect(skills()).toEqual([]);
+    const first = practice.call(FIRST_RUN_CHANNELS.get);
+    expect(skills()).toEqual(["Genel 2026-12-22"]);
+    expect(practice.call(FIRST_RUN_CHANNELS.get)).toEqual(first);
+    expect(skills()).toHaveLength(1);
+    expect(practice.call(SETUP_CHANNELS.setup, {})).toEqual({
+      done: false,
+      chosen: [],
+    });
+    practice.client("Ayşe Yılmaz");
+    expect(practice.call(FIRST_RUN_CHANNELS.get)).toEqual(first);
+  });
+
+  it("says why when a ready list is refused", () => {
+    const practice = openPractice({
+      sector: {
+        setup: (call) => {
+          call("staff.skill:save", { name: "" });
+        },
+      },
+    });
+    expect(practice.refusal(FIRST_RUN_CHANNELS.get)).toBe("BLOCKED");
+    expect(practice.list("staff.skill").total).toBe(0);
+  });
+
+  it("has its reports beside the engine's, in the program's words", () => {
+    const practice = openPractice({
+      sector: {
+        reports: (term) => [
+          {
+            id: "deneme-files",
+            group: "party",
+            title: `Deneme ${term("client", "plural")}`,
+            description: "Kayıtlı dosyalar.",
+            keywords: "",
+            source: "SELECT id, display_name AS name FROM practice_client",
+            rowKey: "id",
+            columns: [{ key: "name", label: "Ad", kind: "text" }],
+            filters: [],
+          },
+        ],
+      },
+    });
+    expect(JSON.stringify(practice.call("dashboard.report.list"))).toContain(
+      '"Deneme '
+    );
+  });
+
+  it("removes its own sample rows, and keeps those of a file somebody used", () => {
+    const open = () => {
+      const practice = openPractice({
+        sector: {
+          modules: [MODULE],
+          operations,
+          sample,
+          sampleParts: [["paket_deneme_note", "client_id"]],
+        },
+      });
+      practice.call("sample.load");
+      return practice;
+    };
+    const notes = (practice: ReturnType<typeof open>) =>
+      practice.read("SELECT body FROM paket_deneme_note");
+    const untouched = open();
+    expect(notes(untouched)).toHaveLength(1);
+    untouched.call("sample.clear");
+    expect(notes(untouched)).toEqual([]);
+
+    const used = open();
+    const [kept] = used.list("party.client").rows;
+    used.add("plans.plan", {
+      client: kept?.id,
+      title: "Tedavi planı",
+      plan_kind: "treatment",
+    });
+    used.call("sample.clear");
+    expect(notes(used)).toEqual([{ body: "Örnek not" }]);
+  });
+});
+
+describe("a plan's phases", () => {
+  it("are the program's in its order, then the practice's own, and last none", () => {
+    const item = (id: number, phase?: string) => ({ id, phase });
+    expect(
+      phasesOf(
+        [item(1), item(2, "Kontrol"), item(3, "Estetik"), item(4, "Acil")],
+        ["Acil", "Temel", "Estetik"]
+      ).map(({ name, items }) => [name, items.map(({ id }) => id)])
+    ).toEqual([
+      ["Acil", [4]],
+      ["Estetik", [3]],
+      ["Kontrol", [2]],
+      ["", [1]],
+    ]);
+  });
+});
+
+describe("a service done in stages", () => {
+  it("gives them to a plan's item that names none, and its place to the quote", () => {
+    const practice = openPractice();
+    const { add, call, change, get } = practice;
+    const implant = add("services.service", {
+      name: "İmplant",
+      sale_price: 200_000_000,
+      vat_rate: 1000,
+      stages: [{ title: "Cerrahi" }, { title: "Ölçü" }],
+    });
+    expect(implant["stages"]).toEqual([
+      { title: "Cerrahi" },
+      { title: "Ölçü" },
+    ]);
+    const plan = add("plans.plan", {
+      client: practice.client("Ayşe Yılmaz").id,
+      title: "Tedavi planı",
+      plan_kind: "treatment",
+    });
+    const item = (more: Readonly<Record<string, unknown>>) =>
+      add("plans.item", {
+        plan: plan.id,
+        service: implant.id,
+        quantity: 1,
+        ...more,
+      });
+    const usual = item({ area: "36", detail: "MO" });
+    expect(usual["stages"]).toEqual([{ title: "Cerrahi" }, { title: "Ölçü" }]);
+    expect(item({ stages: [{ title: "Tek seans" }] })["stages"]).toEqual([
+      { title: "Tek seans" },
+    ]);
+    // Taken off by hand they stay off.
+    expect(change("plans.item", usual, { stages: [] })["stages"]).toEqual([]);
+
+    const quote = call<{ id: string }>("quotes.fromPlan", {
+      plan: plan.id,
+      validUntil: "2027-01-05",
+      note: "",
+    });
+    expect(get("quotes.quote", quote.id)).toBeDefined();
+    const { html } = call<{ html: string }>("outputs.render", {
+      output: "quote",
+      record: quote.id,
+    });
+    expect(html).toContain("İmplant (36, MO)");
+  });
+});

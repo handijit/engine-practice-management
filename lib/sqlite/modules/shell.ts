@@ -3,13 +3,18 @@ import {
   FOLLOWUP_RULE,
   PRODUCT_GROUP,
 } from "@handijitcom/engine-practice-management";
+import { FIRST_RUN_CHANNELS, SETUP_CHANNELS } from "@handijitcom/engine-kit";
 import {
   firstRunOps,
   operation,
   operationTable,
   searchOps,
+  setupOps,
 } from "@handijitcom/engine-kit/sqlite";
-import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import type {
+  OperationTable,
+  SetupScript,
+} from "@handijitcom/engine-kit/sqlite";
 
 import { searchSources } from "../search";
 import type { PracticeWorld } from "../world";
@@ -21,30 +26,53 @@ const READY: readonly string[] = [FOLLOWUP_RULE.id, PRODUCT_GROUP.id];
 /** `shell`: the first start, the start of a day and the search in the top bar. */
 const shellModule = (
   world: PracticeWorld,
-  /** Writes what a new day brings: whom to call. */
-  startDay: () => void
+  {
+    startDay,
+    setup,
+  }: {
+    /** Writes what a new day brings: whom to call. */
+    readonly startDay: () => void;
+    /** What the program writes into a new file. */
+    readonly setup?: SetupScript | undefined;
+  }
 ): OperationTable => {
-  const { clock, data, operations, program, settings } = world;
+  const { clock, data, operations, ops, program, settings, undo } = world;
   /** The day that is ready in this open file. */
   let readyOn = "";
+  const setupTable =
+    setup === undefined
+      ? {}
+      : setupOps(operations, { settings, ops, clock, undo, script: setup });
+  const firstRun = firstRunOps(operations, {
+    data,
+    settings,
+    // A file with the ready lists began with the first start: it is due until it is finished.
+    hasRecords: () =>
+      setup === undefined &&
+      ALL_RECORDS.some(
+        (record) =>
+          !READY.includes(record.id) &&
+          program.isModuleOn(record.module) &&
+          world.record(record.id).list({
+            search: "",
+            filters: {},
+            sort: record.list.defaultSort,
+            offset: 0,
+            limit: 1,
+          }).total > 0
+      ),
+  });
   return {
-    ...firstRunOps(operations, {
-      data,
-      settings,
-      hasRecords: () =>
-        ALL_RECORDS.some(
-          (record) =>
-            !READY.includes(record.id) &&
-            program.isModuleOn(record.module) &&
-            world.record(record.id).list({
-              search: "",
-              filters: {},
-              sort: record.list.defaultSort,
-              offset: 0,
-              limit: 1,
-            }).total > 0
-        ),
-    }),
+    ...firstRun,
+    ...setupTable,
+    /** The first screen of a new file asks for it: the ready lists are written before the answer. */
+    [FIRST_RUN_CHANNELS.get]: (input) => {
+      const written = setupTable[SETUP_CHANNELS.setup]?.({}) as
+        { readonly ok: boolean } | undefined;
+      return written?.ok === false
+        ? written
+        : firstRun[FIRST_RUN_CHANNELS.get]?.(input);
+    },
     ...searchOps(operations, {
       sources: searchSources(world),
     }),

@@ -36,6 +36,7 @@ import { SERVICE_CARD } from "./ServicesPage";
 type ServiceRow = Row &
   Named & {
     readonly checklist: readonly { readonly title: string }[];
+    readonly stages: readonly { readonly title: string }[];
     readonly supplies: readonly {
       readonly product: string;
       readonly quantity: number;
@@ -47,6 +48,7 @@ type ServiceRow = Row &
 const EDITED = {
   card: SERVICE_CARD,
   papers: ["checklist", "active"],
+  stages: ["stages"],
   supplies: ["supplies"],
 } as const;
 type Edited = keyof typeof EDITED;
@@ -159,6 +161,7 @@ const ServicePage = ({ id }: { readonly id: string }): ReactElement => {
         actions={[
           edit("card", "Bilgileri düzenle"),
           ...(has("stock") ? [edit("supplies", "Kullanılan malzeme")] : []),
+          ...(has("plans") ? [edit("stages", "Plandaki aşamaları")] : []),
           edit("papers", "Gereken belgeler ve durum"),
           {
             id: "remove",
@@ -199,6 +202,13 @@ const ServicePage = ({ id }: { readonly id: string }): ReactElement => {
                         null,
                       12
                     )}
+                    {has("plans") &&
+                      shown(
+                        "Plandaki aşamaları",
+                        row.stages.map(({ title }) => title).join(" → ") ||
+                          null,
+                        12
+                      )}
                     {has("stock") &&
                       shown(
                         "Kullanılan malzeme",

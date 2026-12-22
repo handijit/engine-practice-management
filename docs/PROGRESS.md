@@ -19,6 +19,9 @@ program, which brings the food library.
 - `disposalHolds`, `disposalGroups`: what keeps a file from destruction, and the rows that go or stay with it.
   Destruction refuses while a table that names the person is claimed by nobody.
 - `events`: `practice.client.merged`, `practice.consent.withdrawn`.
+- `sector.setup`: the ready lists of a new file, written before the first start is asked (`shell.firstRun`).
+- `sector.reports`, `sector.sampleParts`; tables with engine-kit's `defineSectorSchema`; what a setup or a sample
+  writes goes through `createSectorWriter` (`lib/sqlite/sector-writer.ts`).
 - Screens: `slots` of `PracticeProgram` (`lib/react/slots.tsx`).
 - A merge: a table of a package whose rows name a client moves by `movers` in `lib/sqlite/services.ts`;
   `__tests__/scenarios/merge-audit.test.ts` fails until it does.

@@ -1,4 +1,8 @@
-import type { GuidedTour, HomeTile } from "@handijitcom/app-kit/react";
+import type {
+  GuidedTour,
+  HelpArticle,
+  HomeTile,
+} from "@handijitcom/app-kit/react";
 import type { RecordDefinition } from "@handijitcom/engine-kit";
 import type { MenuItemId } from "@handijitcom/engine-practice-management";
 import { createContext, useContext } from "react";
@@ -12,6 +16,8 @@ type ClientTab = {
   readonly id: string;
   readonly label: string;
   readonly render: (clientId: string) => ReactNode;
+  /** The engine's tab it stands after; default the plans' (`summary`: it is the second). */
+  readonly after?: "summary" | "encounters";
 };
 
 type EncounterTab = {
@@ -55,6 +61,8 @@ type PracticeSlots = {
   readonly records?: readonly RecordDefinition[];
   /** A tour for each main task of the sector, after the engine's. */
   readonly tours?: readonly GuidedTour<Route>[];
+  /** The help panel's articles of the sector's own tasks, after the engine's. */
+  readonly help?: readonly HelpArticle<Route>[];
   /** Counted tiles of Bugün, after the engine's. */
   readonly homeTiles?: readonly HomeTile[];
 };

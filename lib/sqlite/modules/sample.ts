@@ -1,5 +1,6 @@
 import { moduleTables, sampleOps } from "@handijitcom/engine-kit/sqlite";
 import type {
+  EngineModule,
   OperationTable,
   SamplePart,
   SampleScript,
@@ -31,9 +32,19 @@ const PARTS: readonly SamplePart[] = [
 /** `sample`: the sector's sample through the engine's own operations, removed row by row. */
 const sampleModule = (
   { clock, data, operations, ops, services, undo }: PracticeWorld,
-  script: SampleScript,
-  /** Writes what a new day brings: whom to call. */
-  startDay: () => void
+  {
+    script,
+    startDay,
+    modules,
+    parts,
+  }: {
+    readonly script: SampleScript;
+    /** Writes what a new day brings: whom to call. */
+    readonly startDay: () => void;
+    /** The sector's tables, and which of them are parts of another record. */
+    readonly modules: readonly EngineModule[];
+    readonly parts: readonly SamplePart[];
+  }
 ): OperationTable =>
   sampleOps(operations, {
     data,
@@ -43,7 +54,7 @@ const sampleModule = (
       startDay();
     },
     ops,
-    registry: moduleTables(PRACTICE_MIGRATION_CHAIN),
+    registry: moduleTables([...PRACTICE_MIGRATION_CHAIN, ...modules]),
     clock,
     undo,
     // The nights since wrote calls for the sample's files too; a call somebody made is theirs.
@@ -58,7 +69,7 @@ const sampleModule = (
           .all() as { id: string }[]
       ).map(({ id }) => id),
     }),
-    keep: { parts: PARTS },
+    keep: { parts: [...PARTS, ...parts] },
     // What the accounts, the tills and the shelves hold is worked out from the rows that stay.
     afterClear: () => {
       services.treasury.rebuildBalances();

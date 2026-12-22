@@ -138,6 +138,16 @@ const ClientPage = ({
         openEncounter({ client: id, staff: client.primary_staff })
       );
   };
+  /** The sector's tabs that stand after one of the engine's; undefined: after the plans. */
+  const sectorTabs = (place: "summary" | "encounters" | undefined) =>
+    (slots.clientTabs ?? [])
+      .filter(({ after }) => after === place)
+      .map(({ render, id: tabId, label }) => ({
+        id: tabId,
+        label,
+        frame: "cards" as const,
+        content: render(id),
+      }));
   const opens = (kind: Dialog, label: string) => ({
     id: kind,
     label,
@@ -246,6 +256,7 @@ const ClientPage = ({
                 />
               ),
           },
+          ...sectorTabs("summary"),
           {
             id: "encounters",
             label: term("encounter.plural"),
@@ -259,6 +270,7 @@ const ClientPage = ({
               />
             ),
           },
+          ...sectorTabs("encounters"),
           ...(profile.isModuleOn("plans")
             ? [
                 {
@@ -269,11 +281,7 @@ const ClientPage = ({
                 },
               ]
             : []),
-          ...(slots.clientTabs ?? []).map(({ render, ...slot }) => ({
-            ...slot,
-            frame: "cards" as const,
-            content: render(id),
-          })),
+          ...sectorTabs(undefined),
           {
             id: "forms",
             label: "Formlar ve ölçümler",

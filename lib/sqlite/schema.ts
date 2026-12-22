@@ -110,6 +110,8 @@ const TABLES = {
       // What the doctor completes on the consent form, by its topic (PROCEDURE_TOPICS).
       consent_json: object,
       checklist_json: list,
+      // The stages an item of a plan with this service goes through, in order.
+      stage_chain_json: list,
       discipline: text,
     },
     unique: [["product_id"]],

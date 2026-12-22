@@ -1,51 +1,35 @@
 import type { SampleScript } from "@handijitcom/engine-kit/sqlite";
+import {
+  createSectorWriter,
+  daysFrom,
+  kurus,
+  qty,
+  unitPrice as price,
+} from "@handijitcom/engine-practice-management/sqlite";
+import type { SectorRow } from "@handijitcom/engine-practice-management/sqlite";
 
-type Row = { readonly id: string; readonly version: number };
+type Row = SectorRow;
 type Values = Readonly<Record<string, unknown>>;
-
-/** `day` moved by whole days. */
-const daysFrom = (day: string, count: number): string =>
-  new Date(Date.parse(`${day}T00:00:00Z`) + count * 86_400_000)
-    .toISOString()
-    .slice(0, 10);
-const kurus = (lira: number): number => lira * 100;
-const price = (lira: number): number => lira * 10_000;
-/** A measured value as it is kept (`Qty4`). */
-const qty = (value: number): number => Math.round(value * 10_000);
 
 /** The host's sample: a small practice, so that no screen opens empty. */
 export const sampleOf =
   (clients: "animals" | "people"): SampleScript =>
   (call, { today }) => {
-    const add = (channel: string, values: Values): Row =>
-      call<{ row: Row }>(`${channel}:save`, values).row;
+    const write = createSectorWriter(call);
+    const { add } = write;
     const isAnimals = clients === "animals";
 
     const branch = add("staff.skill", { name: "Genel" });
     const employee = (name: string, title: string): Row =>
-      add("staff.employee", {
-        name,
-        title,
+      write.employee(name, title, {
         skills: [branch.id],
-        hours: ["1", "2", "3", "4", "5"].map((day) => ({
-          day,
-          start: "09:00",
-          end: "18:00",
-        })),
         hired_on: daysFrom(today, -900),
       });
     const elif = employee("Elif Demir", "Uzman");
     const murat = employee("Murat Kaya", "Uzman");
 
     const service = (name: string, lira: number, more: Values = {}): Row =>
-      add("services.service", {
-        name,
-        sale_price: price(lira),
-        vat_rate: 1_000,
-        duration: 30,
-        discipline: branch.id,
-        ...more,
-      });
+      write.service(name, lira, 30, { discipline: branch.id, ...more });
     const visit = service("Muayene", 1_500, {
       checklist: [{ title: "Kimlik fotokopisi" }],
     });
@@ -175,8 +159,7 @@ export const sampleOf =
             name: string,
             phone: string,
             more: Values = {}
-          ): Row =>
-            add("party.client", { name, phone, city: "Kocaeli", ...more });
+          ): Row => write.client(name, phone, { city: "Kocaeli", ...more });
           const all = [
             client("Ayşe Yılmaz", "0532 555 01 01", {
               sex: "female",
@@ -267,15 +250,12 @@ export const sampleOf =
       staff: Row,
       more: Values = {}
     ): string =>
-      call<{ id: string }>("calendar.book", {
-        client: client.id,
-        service: visit.id,
-        staff: staff.id,
-        startsAt: `${daysFrom(today, day)}T${time}`,
-        // The sample stands on any day, a Sunday too.
-        override: "Örnek veri",
-        ...more,
-      }).id;
+      write.book(
+        client,
+        { service: visit, staff },
+        `${daysFrom(today, day)}T${time}`,
+        more
+      );
     call("calendar.confirm", {
       appointment: book(first, 0, "10:00", elif, { resources: [room.id] }),
     });
@@ -316,20 +296,19 @@ export const sampleOf =
     });
 
     // Two weeks ago: seen, written, and paid in part.
-    const seen = (client: Row, days: number, notes: Values): string => {
-      const { ids } = call<{ ids: string[] }>("encounters.open", {
-        client: client.id,
-        staff: elif.id,
-        kind: "Kontrol",
-        // Today's began just now: eight o'clock may still be to come.
-        ...(days === 0
-          ? {}
-          : { startedAt: `${daysFrom(today, days)}T08:00:00.000Z` }),
-      });
-      const encounter = ids[0] as string;
-      call("encounters.save", { encounter, version: 1, ...notes });
-      return encounter;
-    };
+    const seen = (client: Row, days: number, notes: Values): string =>
+      write.encounter(
+        client,
+        elif,
+        {
+          kind: "Kontrol",
+          // Today's began just now: eight o'clock may still be to come.
+          ...(days === 0
+            ? {}
+            : { startedAt: `${daysFrom(today, days)}T08:00:00.000Z` }),
+        },
+        notes
+      );
     const past = seen(first, -14, {
       complaint: "Boğaz ağrısı ve ateş.",
       findings: "Boğaz kızarık, ateş 38,2.",
@@ -353,43 +332,18 @@ export const sampleOf =
         },
       ],
     });
-    call("encounters.close", {
-      encounter: past,
-      services: [{ service: control.id }],
-      nextControlOn: daysFrom(today, 3),
-    });
-    const debt = call<{
-      account: string;
-      charges: { charge: string; amount: number }[];
-    } | null>("billing.encounter.debt", { encounter: past });
-    if (debt !== null)
-      call("billing.collect", {
-        account: debt.account,
-        amount: kurus(100),
-        method: "cash",
-        charges: [{ charge: debt.charges[0]?.charge, amount: kurus(100) }],
-      });
+    write.close(past, [control], { nextControlOn: daysFrom(today, 3) });
+    write.collect(past, "cash", 100);
     seen(second, 0, {
       ...(isAnimals ? {} : { complaint: "Yeni başvuru." }),
     });
 
     // What is kept: gloves the work uses, a vaccine in lots, one of them near its day.
-    const groups = call<{ rows: (Row & { name: string })[] }>(
-      "catalog.group:list",
-      { limit: 20 }
-    ).rows;
-    const product = (name: string, group: string, more: Values): Row =>
-      add("catalog.product", {
-        name,
-        group: groups.find((row) => row.name === group)?.id,
-        vat_rate: 1_000,
-        ...more,
-      });
-    const gloves = product("Muayene eldiveni", "Sarf malzemesi", {
+    const gloves = write.product("Muayene eldiveni", "Sarf malzemesi", {
       purchase_price: price(3),
       critical: qty(150),
     });
-    const vaccine = product("Örnek aşı", "Aşı", {
+    const vaccine = write.product("Örnek aşı", "Aşı", {
       purchase_price: price(400),
       sale_price: price(900),
       track_lots: true,
@@ -398,26 +352,26 @@ export const sampleOf =
       name: "Ege Ecza Deposu",
       kind: "supplier",
     });
-    call("stock.receive", {
-      supplier: (depot as Row & { account_id: string }).account_id,
-      on: daysFrom(today, -20),
-      documentNo: "IRS-1042",
-      lines: [
-        { product: gloves.id, quantity: qty(100) },
+    write.receive(
+      depot,
+      daysFrom(today, -20),
+      [
+        { product: gloves, quantity: 100 },
         {
-          product: vaccine.id,
-          quantity: qty(5),
+          product: vaccine,
+          quantity: 5,
           lot: "A1024",
           expiresOn: daysFrom(today, 20),
         },
         {
-          product: vaccine.id,
-          quantity: qty(10),
+          product: vaccine,
+          quantity: 10,
           lot: "B2210",
           expiresOn: daysFrom(today, 300),
         },
       ],
-    });
+      { documentNo: "IRS-1042" }
+    );
     call("stock.consume", {
       client: first.id,
       product: vaccine.id,
@@ -427,28 +381,23 @@ export const sampleOf =
 
     // A package sold, a plan that waits for an answer, and the till's day.
     call("plans.package.sell", { client: second.id, package: pack.id });
-    const plan = add("plans.plan", {
-      client: first.id,
-      title: "Tedavi planı",
-      plan_kind: "treatment",
-    });
-    for (const item of [procedure, control])
-      add("plans.item", { plan: plan.id, service: item.id, quantity: 1 });
+    const plan = write.plan(first, { title: "Tedavi planı" }, [
+      { service: procedure },
+      { service: control },
+    ]);
     call("plans.present", { plan: plan.id });
 
     // What laboratories make: one late, one just sent, one back.
     const laboratory = add("party.institution", {
       name: "Örnek Laboratuvarı",
       kind: "laboratory",
-    }) as Row & { account_id: string };
+    });
     const work = (workType: string, sent: number, expected: number): string =>
-      call<{ id: string }>("labwork.send", {
-        client: first.id,
-        laboratory: laboratory.account_id,
+      write.labWork(first, laboratory, {
         workType,
         sentOn: daysFrom(today, sent),
         expectedOn: daysFrom(today, expected),
-      }).id;
+      });
     work("Ölçü kalıbı", -10, -2);
     work("Prova parçası", -1, 6);
     call("labwork.return", {

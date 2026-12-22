@@ -89,7 +89,10 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
     () => menuOf(program, slots.pages),
     [program, slots.pages]
   );
-  const help = useMemo(() => helpOf(program), [program]);
+  const help = useMemo(
+    () => [...helpOf(program), ...(slots.help ?? [])],
+    [program, slots.help]
+  );
   const tours = useMemo(
     () => [...toursOf(program), ...(slots.tours ?? [])],
     [program, slots.tours]

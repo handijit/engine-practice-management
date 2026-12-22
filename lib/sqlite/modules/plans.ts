@@ -155,6 +155,15 @@ const itemRecord = (
         )
         .get(clientId, clock.today()) as { id: string } | undefined
     )?.id ?? null;
+  /** The stages of the service's own card, for an item that was given none. */
+  const usualStagesOf = (service: string): string[] =>
+    stagesOf(
+      data.db
+        .prepare(
+          "SELECT stage_chain_json FROM practice_service WHERE product_id = ?"
+        )
+        .get(service) as Readonly<Record<string, unknown>>
+    );
   return tableRecord(data, {
     table: PRACTICE_TABLE.plan_item,
     joins: `JOIN practice_plan l ON l.id = t.plan_id
@@ -195,6 +204,7 @@ const itemRecord = (
           date: clock.today(),
         }).price;
       const discount = value("discount") as number;
+      const stages = (value("stages") ?? []) as readonly { title: string }[];
       if (itemTotal({ quantity, unit_price: unitPrice, discount }) < 0)
         throw practiceError(
           "INVALID",
@@ -215,9 +225,10 @@ const itemRecord = (
         quantity,
         unit_price: unitPrice,
         discount,
-        stage_chain_json: (
-          (value("stages") ?? []) as readonly { title: string }[]
-        ).map(({ title }) => title),
+        stage_chain_json:
+          previous === null && stages.length === 0
+            ? usualStagesOf(service)
+            : stages.map(({ title }) => title),
         // What was agreed to was another price or another work: it is asked again.
         status: "planned",
         reason: "",

@@ -103,6 +103,15 @@ const SERVICE = defineRecord({
         title: { kind: "text", label: "Belge", required: true, maxLength: 80 },
       },
     },
+    stages: {
+      kind: "rows",
+      label: "Aşamalar",
+      maxRows: 12,
+      help: "Plana bu hizmeti eklediğinizde aşamalar hazır gelir.",
+      columns: {
+        title: { kind: "text", label: "Aşama", required: true, maxLength: 60 },
+      },
+    },
     ...Object.fromEntries(
       PROCEDURE_TOPICS.map(({ field, label }) => [
         field,

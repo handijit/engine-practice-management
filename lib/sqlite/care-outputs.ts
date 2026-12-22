@@ -10,6 +10,7 @@ import {
   INFO_NOTE,
   INFO_NOTE_SMALL,
   OUTPUT_NAMES,
+  phasesOf,
   PLAN_ITEM,
   PLAN_ITEM_STATUSES,
   PLAN_PAPER,
@@ -266,11 +267,6 @@ const registerCareOutputs = (
           "INVALID",
           "Plan boş; önce kalem ya da hedef ekleyin."
         );
-      const phases = new Map<string, (typeof items)[number][]>();
-      for (const item of items) {
-        const phase = item["phase"] as string;
-        phases.set(phase, [...(phases.get(phase) ?? []), item]);
-      }
       return {
         company,
         document: {
@@ -283,16 +279,18 @@ const registerCareOutputs = (
         fileNo: file.file_no,
         staff: staffName(plan.staff_id),
         hasItems: items.length > 0,
-        phases: [...phases].map(([name, of]) => ({
-          name: name.toLocaleUpperCase("tr"),
-          items: of.map((item) => ({
-            name: nameOfService(item["service"] as string),
-            area: [item["area"], item["detail"]].filter(Boolean).join(", "),
-            quantity: String(item["quantity"]),
-            status: labelIn(PLAN_ITEM_STATUSES, item["item_status"]),
-            total: item["total"],
-          })),
-        })),
+        phases: phasesOf(items, program.lists.planPhases).map(
+          ({ name, items: of }) => ({
+            name: name.toLocaleUpperCase("tr"),
+            items: of.map((item) => ({
+              name: nameOfService(item["service"] as string),
+              area: [item["area"], item["detail"]].filter(Boolean).join(", "),
+              quantity: String(item["quantity"]),
+              status: labelIn(PLAN_ITEM_STATUSES, item["item_status"]),
+              total: item["total"],
+            })),
+          })
+        ),
         total: items.reduce((sum, item) => sum + (item["total"] as number), 0),
         goals: goals.map((goal) => ({
           level: labelIn(GOAL_LEVELS, goal["level"]),

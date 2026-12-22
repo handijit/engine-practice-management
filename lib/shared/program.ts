@@ -35,11 +35,20 @@ type PracticeLists = {
   /** What is asked of a laboratory (a dental clinic's "Zirkonyum kron"). */
   readonly labWorkTypes: readonly string[];
   readonly labShades: readonly string[];
+  /** The parts a plan is done in ("Acil", "Temel", "Estetik"). */
+  readonly planPhases: readonly string[];
+  /** Why an item of a plan is given up. */
+  readonly declineReasons: readonly string[];
+  /** What a document of a file may be, beside the papers the services ask for. */
+  readonly documentTypes: readonly string[];
 };
 const NO_LISTS: PracticeLists = {
   encounterKinds: ["Görüşme", "Kontrol", "Değerlendirme", "Ev ziyareti"],
   labWorkTypes: [],
   labShades: [],
+  planPhases: [],
+  declineReasons: [],
+  documentTypes: [],
 };
 
 /** What a program's sector file says (engine document section 8). */

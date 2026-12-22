@@ -14,14 +14,15 @@ import type { PracticeProgramDefinition } from "@handijitcom/engine-practice-man
 import {
   Combobox,
   Field,
+  Input,
   MoneyInput,
   toast,
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
-import type { StatusTone } from "@handijitcom/ui";
+import type { FieldChildProps, StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import type { Route } from "./routes";
 
@@ -254,6 +255,65 @@ const countText = (page: Page<unknown> | null, noun: string): string =>
 const capital = (text: string): string =>
   `${text.charAt(0).toLocaleUpperCase("tr-TR")}${text.slice(1)}`;
 
+/** The box of `WordField`, for a record's dialog that draws the field around it itself. */
+const WordInput = ({
+  control,
+  value,
+  onChange,
+  words,
+}: {
+  readonly control: FieldChildProps;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  readonly words: readonly string[];
+}): ReactElement => {
+  const list = useId();
+  return (
+    <>
+      <Input
+        {...control}
+        list={list}
+        maxLength={120}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <datalist id={list}>
+        {words.map((word) => (
+          <option key={word} value={word} />
+        ))}
+      </datalist>
+    </>
+  );
+};
+
+/** A word typed freely, those typed before offered. */
+const WordField = ({
+  label,
+  value,
+  onChange,
+  words,
+  error,
+  isRequired = false,
+}: {
+  readonly label: string;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  readonly words: readonly string[];
+  readonly error?: string | undefined;
+  readonly isRequired?: boolean;
+}): ReactElement => (
+  <Field label={label} isRequired={isRequired} error={error}>
+    {(control) => (
+      <WordInput
+        control={control}
+        value={value}
+        onChange={onChange}
+        words={words}
+      />
+    )}
+  </Field>
+);
+
 export type { AccountNow, Badge, ClientRow, FieldProblem, Named, Page, Row };
 export {
   act,
@@ -270,4 +330,6 @@ export {
   useEngine,
   useOpen,
   useSave,
+  WordField,
+  WordInput,
 };

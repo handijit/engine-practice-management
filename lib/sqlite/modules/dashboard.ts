@@ -4,6 +4,7 @@ import {
 } from "@handijitcom/engine-practice-management";
 import { operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import type { ReportDefinition } from "@handijitcom/report";
 import { reportOutput } from "@handijitcom/report/print";
 import {
   createReportOperations,
@@ -13,16 +14,13 @@ import {
 import type { PracticeWorld } from "../world";
 
 /** `dashboard`: Raporlar, each report as a page, a printout and an Excel file. */
-const dashboardModule = ({
-  clock,
-  db,
-  operations,
-  outputs,
-  program,
-  services,
-}: PracticeWorld): OperationTable => {
+const dashboardModule = (
+  { clock, db, operations, outputs, program, services }: PracticeWorld,
+  /** The sector's own. */
+  more: readonly ReportDefinition[]
+): OperationTable => {
   registerReportFunctions(db.raw);
-  const definitions = practiceReports(program.term);
+  const definitions = [...practiceReports(program.term), ...more];
   const reports = createReportOperations({
     db: db.raw,
     definitions: () => definitions,
