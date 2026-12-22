@@ -1,0 +1,294 @@
+import { createStore, mergeRecords } from "@handijitcom/data/sqlite";
+import { createAttachmentStore } from "@handijitcom/domain-attachment/sqlite";
+import { BILLING_SCHEDULE_MOVEMENT_KINDS } from "@handijitcom/domain-billing-schedule";
+import { createBillingScheduleService } from "@handijitcom/domain-billing-schedule/sqlite";
+import type { BillingScheduleService } from "@handijitcom/domain-billing-schedule/sqlite";
+import { SALES_INVOICE_TYPES } from "@handijitcom/domain-commercial-document";
+import { createCommercialDocumentService } from "@handijitcom/domain-commercial-document/sqlite";
+import type { CommercialDocumentService } from "@handijitcom/domain-commercial-document/sqlite";
+import { createCommissionService } from "@handijitcom/domain-commission/sqlite";
+import { createCustomFieldStore } from "@handijitcom/domain-custom-field/sqlite";
+import { createDynamicFormService } from "@handijitcom/domain-dynamic-form/sqlite";
+import { createEmployeeService } from "@handijitcom/domain-employee/sqlite";
+import { createEntitlementService } from "@handijitcom/domain-entitlement/sqlite";
+import type { Account, AccountId, Contact } from "@handijitcom/domain-party";
+import { createPartyStore } from "@handijitcom/domain-party/sqlite";
+import type { PartyStore } from "@handijitcom/domain-party/sqlite";
+import { createProductService } from "@handijitcom/domain-product/sqlite";
+import { createFollowupService } from "@handijitcom/domain-reminder/sqlite";
+import type { FollowupService } from "@handijitcom/domain-reminder/sqlite";
+import { createSchedulingService } from "@handijitcom/domain-scheduling/sqlite";
+import { createStockService } from "@handijitcom/domain-stock/sqlite";
+import { createTreasuryService } from "@handijitcom/domain-treasury/sqlite";
+import type { TreasuryService } from "@handijitcom/domain-treasury/sqlite";
+import { PRACTICE_RECORD_TYPES } from "@handijitcom/engine-practice-management";
+import type { EngineContext } from "@handijitcom/engine-kit/sqlite";
+import { sortKeyTr } from "@handijitcom/tr";
+
+import type { ClientKeys, PracticeHooks } from "./hooks";
+import { PRACTICE_TABLE, PRACTICE_TABLES } from "./schema";
+
+/** The engine's own columns that name a record of `table`. */
+const referencesTo = (table: string) =>
+  PRACTICE_TABLES.flatMap(({ columns, name }) =>
+    Object.entries(columns).flatMap(([column, { references }]) =>
+      references === table ? [{ table: name, column }] : []
+    )
+  );
+
+const CLIENT_REFERENCES = referencesTo(PRACTICE_TABLE.client.name);
+const ACCOUNT_REFERENCES = referencesTo("party_account");
+
+type Mover = {
+  readonly moveSubject: (type: string, from: string, to: string) => unknown;
+};
+
+/** The domain packages' services of one open file. */
+type PracticeServices = {
+  readonly party: PartyStore;
+  readonly treasury: TreasuryService;
+  readonly billingSchedule: BillingScheduleService;
+  readonly documents: CommercialDocumentService;
+  readonly followups: FollowupService;
+  readonly attachments: ReturnType<typeof createAttachmentStore>;
+  readonly customFields: ReturnType<typeof createCustomFieldStore>;
+  readonly forms: ReturnType<typeof createDynamicFormService>;
+  readonly employee: ReturnType<typeof createEmployeeService>;
+  readonly products: ReturnType<typeof createProductService>;
+  readonly stock: ReturnType<typeof createStockService>;
+  readonly scheduling: ReturnType<typeof createSchedulingService>;
+  readonly entitlement: ReturnType<typeof createEntitlementService>;
+  readonly commission: ReturnType<typeof createCommissionService>;
+  /** The person's file on a card, with the card's own account; null without one. */
+  readonly clientOf: (contactId: string) => ClientKeys | null;
+  /** One file of two: every link of the one that goes moves to the one that stays. */
+  readonly mergeFiles: (fromId: string, toId: string) => void;
+  /** Whether a live row of the engine names the file. */
+  readonly isFileUsed: (clientId: string) => boolean;
+  /** Writes a card's name on the files that carry it, after the card changed. */
+  readonly syncNames: (contactId: string) => void;
+  /** Tells the services a second card's decisions moved; the privacy service sets it. */
+  readonly onContactMerge: ((from: string, to: string) => void)[];
+};
+
+/** Makes the domain packages' services over the file, each told what the others need. */
+const createServices = (
+  { data, events }: EngineContext,
+  hooks: PracticeHooks
+): PracticeServices => {
+  const onEvent = events.emit;
+  const clients = createStore(data, PRACTICE_TABLE.client);
+  const members = createStore(data, PRACTICE_TABLE.client_group_member);
+  const onContactMerge: ((from: string, to: string) => void)[] = [];
+
+  const clientOf = (contactId: string): ClientKeys | null =>
+    (data.db
+      .prepare(
+        `SELECT c.id AS clientId, c.contact_id AS contactId, a.id AS accountId
+         FROM practice_client c JOIN party_account a ON a.contact_id = c.contact_id
+           AND a.deleted_at IS NULL
+         WHERE c.contact_id = ? AND c.kind = 'person' AND c.deleted_at IS NULL
+         ORDER BY a.created_at, a.id LIMIT 1`
+      )
+      .get(contactId) as ClientKeys | undefined) ?? null;
+
+  /** Whom an account is of: an account has its contact as long as it lives. */
+  const contactOf = (accountId: string): Contact =>
+    party.contacts.get(
+      (party.accounts.get(accountId as AccountId) as Account).contactId
+    ) as Contact;
+
+  const syncNames: PracticeServices["syncNames"] = (contactId) => {
+    const keys = clientOf(contactId);
+    if (keys === null) return;
+    const file = clients.require(keys.clientId);
+    const { name } = party.contacts.get(contactId as never) as Contact;
+    if (file["display_name"] === name) return;
+    clients.update(keys.clientId, file["version"] as number, {
+      display_name: name,
+      display_name_sort: sortKeyTr(name),
+    });
+  };
+
+  /**
+   * Two files of one person become one. What the file that goes knows and the other does not is
+   * kept: an allergy written on one of them is never lost.
+   */
+  const mergeFiles = (fromId: string, toId: string): void => {
+    const from = clients.require(fromId);
+    const to = clients.require(toId);
+    const notes = [to["alert_note"], from["alert_note"]] as string[];
+    clients.update(toId, to["version"] as number, {
+      alert_note: [...new Set(notes.filter((note) => note !== ""))].join("\n"),
+      birth_date: to["birth_date"] ?? from["birth_date"],
+      sex: to["sex"] === "unknown" ? from["sex"] : to["sex"],
+      primary_staff_id: to["primary_staff_id"] ?? from["primary_staff_id"],
+      source: to["source"] === "" ? from["source"] : to["source"],
+    });
+    // Both in one group is one membership; the one that goes would meet it.
+    const groups = new Set(
+      members
+        .list({ where: "client_id = ?", params: [toId] })
+        .map((row) => row["group_id"])
+    );
+    for (const row of members.list({
+      where: "client_id = ?",
+      params: [fromId],
+    }))
+      if (groups.has(row["group_id"]))
+        members.remove(row["id"] as string, row["version"] as number);
+    for (const mover of movers)
+      mover.moveSubject(PRACTICE_RECORD_TYPES.client, fromId, toId);
+    mergeRecords(data, {
+      table: PRACTICE_TABLE.client,
+      fromId,
+      toId,
+      references: CLIENT_REFERENCES,
+    });
+    hooks.events.emit({ type: "practice.client.merged", fromId, toId });
+  };
+
+  const mergeContacts = (from: string, to: string): void => {
+    const going = clientOf(from);
+    const kept = clientOf(to);
+    if (going !== null && kept !== null)
+      mergeFiles(going.clientId, kept.clientId);
+    // An owner's animals, or the one file there is.
+    for (const row of clients.list({
+      where: "contact_id = ?",
+      params: [from],
+    }))
+      clients.update(row["id"] as string, row["version"] as number, {
+        contact_id: to,
+      });
+    for (const mover of movers)
+      mover.moveSubject(PRACTICE_RECORD_TYPES.contact, from, to);
+    for (const move of onContactMerge) move(from, to);
+  };
+
+  /** The payer of a file, a policy's institution, a coverage rule: the engine's own columns. */
+  const mergeAccounts = (from: string, to: string): void => {
+    treasury.movePartyAccount(from as never, to as never);
+    documents.movePartyAccount(from, to);
+    billingSchedule.movePartyAccount(from as never, to as never);
+    for (const mover of movers)
+      mover.moveSubject(PRACTICE_RECORD_TYPES.account, from, to);
+    // Both institutions had a rule for the service: the one that stays keeps its own.
+    const rules = createStore(data, PRACTICE_TABLE.coverage_rule);
+    const scopes = new Set(
+      rules
+        .list({ where: "institution_account_id = ?", params: [to] })
+        .map((row) => row["service_id"])
+    );
+    for (const row of rules.list({
+      where: "institution_account_id = ?",
+      params: [from],
+    }))
+      if (scopes.has(row["service_id"]))
+        rules.remove(row["id"] as string, row["version"] as number);
+    for (const { table, column } of ACCOUNT_REFERENCES) {
+      const store = createStore(
+        data,
+        PRACTICE_TABLES.find(({ name }) => name === table) as never
+      );
+      for (const row of store.list({
+        where: `${column} = ?`,
+        params: [from],
+      }))
+        store.update(row["id"] as string, row["version"] as number, {
+          [column]: to,
+        });
+    }
+  };
+
+  const treasury = createTreasuryService(data, {
+    ledger: () => party.ledger,
+    onEvent,
+    requireReversalReason: true,
+  });
+  const party = createPartyStore(data, {
+    cash: treasury.cashBridge,
+    kinds: BILLING_SCHEDULE_MOVEMENT_KINDS,
+    onEvent,
+    // A card is not only a patient's: it may own an animal or be a child's parent.
+    isContactInUse: (contactId) =>
+      clients.count({ where: "contact_id = ?", params: [contactId] }) > 0 ||
+      party.links.relatedTo(contactId).length > 0
+        ? "Başka bir dosyada sahip ya da yakın olarak geçen kişi silinmez."
+        : null,
+    onContactMerge: mergeContacts,
+    onAccountMerge: mergeAccounts,
+  });
+  const billingSchedule = createBillingScheduleService(data, {
+    ledger: party.ledger,
+    onEvent,
+  });
+  const documents = createCommercialDocumentService(data, {
+    ledger: () => party.ledger,
+    partyOf: (accountId) => {
+      const contact = contactOf(accountId);
+      return { ...contact, phone: contact.phoneE164 };
+    },
+    unpostedTypes: [...SALES_INVOICE_TYPES, "proforma"],
+    onEvent,
+  });
+  const employee = createEmployeeService(data, {
+    contacts: party.contacts,
+    onEvent,
+  });
+  const followups = createFollowupService({ context: data, triggers: [] });
+  const attachments = createAttachmentStore(data);
+  const customFields = createCustomFieldStore(data);
+  const forms = createDynamicFormService(data, { onEvent });
+  const products = createProductService(data, { onEvent });
+  const stock = createStockService(data, { onEvent });
+  const scheduling = createSchedulingService(data, { onEvent });
+  const entitlement = createEntitlementService(data, { onEvent });
+  const commission = createCommissionService(data, {
+    staff: employee.staff as never,
+    onEvent,
+  });
+  const movers: readonly Mover[] = [
+    attachments,
+    commission,
+    employee,
+    entitlement,
+    forms,
+    followups,
+    products,
+    scheduling,
+    stock,
+  ];
+  return {
+    party,
+    treasury,
+    billingSchedule,
+    documents,
+    followups,
+    attachments,
+    customFields,
+    forms,
+    employee,
+    products,
+    stock,
+    scheduling,
+    entitlement,
+    commission,
+    clientOf,
+    mergeFiles,
+    isFileUsed: (clientId) =>
+      CLIENT_REFERENCES.some(
+        ({ table, column }) =>
+          data.db
+            .prepare(
+              `SELECT 1 FROM ${table} WHERE ${column} = ? AND deleted_at IS NULL LIMIT 1`
+            )
+            .get(clientId) !== undefined
+      ),
+    syncNames,
+    onContactMerge,
+  };
+};
+
+export type { PracticeServices };
+export { createServices };

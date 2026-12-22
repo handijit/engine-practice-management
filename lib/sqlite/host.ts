@@ -1,6 +1,10 @@
 import type { DataHost } from "@handijitcom/data/node";
+import { attachmentFileNames } from "@handijitcom/domain-attachment/sqlite";
 import type { PracticeProgramDefinition } from "@handijitcom/engine-practice-management";
-import { RECORDS } from "@handijitcom/engine-practice-management";
+import {
+  DATABASE_FILE,
+  RECORDS,
+} from "@handijitcom/engine-practice-management";
 import { createEngineDataHost } from "@handijitcom/engine-kit/sqlite";
 import type {
   EngineModule,
@@ -8,9 +12,12 @@ import type {
   SampleScript,
 } from "@handijitcom/engine-kit/sqlite";
 
+import { createAccounts } from "./account";
 import { PRACTICE_MIGRATION_CHAIN } from "./chain";
+import { attachmentsModule } from "./modules/attachments";
 import { coreModule } from "./modules/core";
 import { dashboardModule } from "./modules/dashboard";
+import { partyModule } from "./modules/party";
 import { sampleModule } from "./modules/sample";
 import { shellModule } from "./modules/shell";
 import { transferModule } from "./modules/transfer";
@@ -34,7 +41,10 @@ type PracticeDataHostOptions = {
 
 const NO_SAMPLE: SampleScript = () => undefined;
 
-/** The data process's host of a program on the engine, over `data.sqlite`. */
+/**
+ * The data process's host of a program on the engine. The file keeps health records, so it is
+ * always encrypted (engine document section 1.4): `init` must carry the computer's `dataKey`.
+ */
 const createPracticeDataHost = ({
   program,
   stylesheet,
@@ -43,7 +53,9 @@ const createPracticeDataHost = ({
 }: PracticeDataHostOptions): DataHost =>
   createEngineDataHost({
     engine: ENGINE,
-    databaseFile: "data.sqlite",
+    databaseFile: DATABASE_FILE,
+    encrypted: true,
+    attachments: (db) => attachmentFileNames(db.raw),
     modules: PRACTICE_MIGRATION_CHAIN,
     records: RECORDS,
     isModuleOn: program.isModuleOn,
@@ -56,7 +68,9 @@ const createPracticeDataHost = ({
       const world = createWorld(engine, { program, stylesheet });
       const operations = {
         ...coreModule(world),
-        ...shellModule(world, { sources: [], hasRecords: () => false }),
+        ...attachmentsModule(world),
+        ...partyModule(world, createAccounts(world)),
+        ...shellModule(world),
         ...dashboardModule(world),
         ...transferModule(world),
         ...sampleModule(world, sector.sample ?? NO_SAMPLE),

@@ -45,21 +45,47 @@ export const launchReadOnlyHost = async (
   company: string
 ): Promise<{ app: ElectronApplication; page: Page }> => {
   const first = await launchHost();
-  await passFirstStart(first.page, { company, isSample: true });
+  const code = await passFirstStart(first.page, { company, isSample: true });
   await first.app.close();
   const again = await launchHost({
     folder: first.folder,
     switches: ["--handijit-license=revoked"],
   });
+  await unlock(again.page, code);
   await again.page.getByRole("heading", { name: "Bugün" }).first().waitFor();
   return again;
 };
 
-/** The first start: the company's name, then the sample or an empty program. */
+/**
+ * The recovery code of the first start: read from the screen, taken as printed, its last two
+ * groups typed back. Answers the code; every later start of the folder asks for it, because the
+ * tests keep the system's keychain out (`--use-mock-keychain` remembers nothing).
+ */
+export const passRecoveryCode = async (page: Page): Promise<string> => {
+  const code = (await page.getByTestId("recovery-code").innerText()).replace(
+    /\s+/g,
+    ""
+  );
+  await page.getByRole("button", { name: "Kod kâğıtta, devam et" }).click();
+  await page
+    .getByRole("textbox", { name: "Kodun son 8 karakteri" })
+    .fill(code.replaceAll("-", "").slice(-8));
+  await page.getByRole("button", { name: "Doğrula" }).click();
+  return code;
+};
+
+/** Another start, or another computer: the printed code opens the records. */
+export const unlock = async (page: Page, code: string): Promise<void> => {
+  await page.getByRole("textbox", { name: "Kurtarma kodu" }).fill(code);
+  await page.getByRole("button", { name: "Kayıtları aç" }).click();
+};
+
+/** The first start: the recovery code, the company's name, then the sample or an empty program. */
 export const passFirstStart = async (
   page: Page,
   { company, isSample }: { company: string; isSample: boolean }
-): Promise<void> => {
+): Promise<string> => {
+  const code = await passRecoveryCode(page);
   await page.getByRole("textbox", { name: /Firma adı/ }).fill(company);
   await page.getByRole("button", { name: "İleri" }).click();
   await page
@@ -67,4 +93,5 @@ export const passFirstStart = async (
     .click();
   await page.getByRole("button", { name: /Bitir|Başla/ }).click();
   await page.getByRole("heading", { name: "Bugün" }).first().waitFor();
+  return code;
 };

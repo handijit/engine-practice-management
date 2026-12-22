@@ -1,0 +1,298 @@
+import type { AccountId, Contact, ContactId } from "@handijitcom/domain-party";
+import { createStore } from "@handijitcom/data/sqlite";
+import {
+  ANIMAL,
+  CLIENT,
+  COVERAGE,
+  DOSSIER,
+  GROUP,
+  INSTITUTION,
+  OWNER,
+  practiceError,
+  RELATION,
+} from "@handijitcom/engine-practice-management";
+import type { RecordServiceRow } from "@handijitcom/engine-kit";
+import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
+import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import { z } from "zod";
+
+import type { PracticeAccounts } from "../account";
+import type { TimelineEntry } from "../hooks";
+import { day, id } from "../input";
+import {
+  animalRecord,
+  clientRecord,
+  coverageRecord,
+  dossierRecord,
+  groupRecord,
+  institutionRecord,
+  ownerRecord,
+  relationRecord,
+} from "../party-records";
+import { PRACTICE_TABLE } from "../schema";
+import type { PracticeWorld } from "../world";
+
+/** The end of time in ISO 8601: the newest entries come first. */
+const NOW_OR_LATER = "9999-12-31T23:59:59.999Z";
+
+/** `party`: the files, whom they are tied to, who pays, and one file made of two. */
+const partyModule = (
+  world: PracticeWorld,
+  account: PracticeAccounts
+): OperationTable => {
+  const { bridge, clock, data, hooks, operations, services } = world;
+  const { party } = services;
+  const files = createStore(data, PRACTICE_TABLE.client);
+  const records = {
+    ...bridge(CLIENT, clientRecord(world)),
+    ...bridge(OWNER, ownerRecord(world)),
+    ...bridge(ANIMAL, animalRecord(world)),
+    ...bridge(INSTITUTION, institutionRecord(world)),
+    ...bridge(DOSSIER, dossierRecord(world)),
+    ...bridge(RELATION, relationRecord(world)),
+    ...bridge(COVERAGE, coverageRecord(world)),
+    ...bridge(GROUP, groupRecord(world)),
+  };
+
+  const fileOf = (clientId: string) => {
+    const file = files.get(clientId);
+    if (file === undefined)
+      throw practiceError("NOT_FOUND", "Dosya bulunamadı; silinmiş olabilir.");
+    return file;
+  };
+  /** The file as its own record reads it. */
+  const rowOf = (clientId: string): RecordServiceRow =>
+    world
+      .record(fileOf(clientId)["kind"] === "animal" ? ANIMAL.id : CLIENT.id)
+      .get(clientId) as RecordServiceRow;
+  const contactOf = (contactId: string): Contact =>
+    party.contacts.get(contactId as ContactId) as Contact;
+  const list = (
+    record: string,
+    clientId: string
+  ): readonly RecordServiceRow[] =>
+    world.record(record).list({
+      search: "",
+      filters: { client: [clientId] },
+      sort: { field: "", direction: "desc" },
+      offset: 0,
+      limit: 100,
+    }).rows;
+
+  return {
+    ...records,
+    ...operationTable(operations, "party", {
+      "party.open": operation({
+        input: z.object({ client: id }),
+        run: ({ client }) => {
+          const file = fileOf(client);
+          const row = rowOf(client);
+          const own = contactOf(file["contact_id"] as string);
+          const accountId = file["account_id"] as string;
+          const payer = party.accounts.get(accountId as AccountId);
+          const today = clock.today();
+          const isValid = (each: RecordServiceRow): boolean =>
+            (each["valid_from"] === null ||
+              (each["valid_from"] as string) <= today) &&
+            (each["valid_to"] === null ||
+              (each["valid_to"] as string) >= today);
+          return {
+            client: row,
+            kind: file["kind"],
+            contact: {
+              id: own.id,
+              name: own.name,
+              phone: own.phoneE164 === "" ? null : own.phoneE164,
+            },
+            payer:
+              payer === null || payer.contactId === own.id
+                ? null
+                : { account: payer.id, name: contactOf(payer.contactId).name },
+            accountId,
+            account: account.state(accountId),
+            primaryStaff:
+              row["primary_staff"] === null
+                ? null
+                : (services.employee.staff.get(row["primary_staff"] as never)
+                    ?.name ?? null),
+            relations: list(RELATION.id, client),
+            coverages: list(COVERAGE.id, client).map((each) => ({
+              ...each,
+              institution_name: contactOf(
+                (
+                  party.accounts.get(each["institution"] as AccountId) as {
+                    contactId: string;
+                  }
+                ).contactId
+              ).name,
+              is_valid: isValid(each),
+            })),
+            groups: list(GROUP.id, client).map((each) => ({
+              id: each.id,
+              name: each["name"],
+            })),
+            ...Object.assign(
+              {},
+              ...hooks.clientSummary.map((more) => more(client))
+            ),
+          };
+        },
+      }),
+      "party.timeline": operation({
+        input: z.object({
+          client: id,
+          kinds: z.array(z.string()).optional(),
+          before: z.string().optional(),
+          limit: z.number().int().min(1).max(200).default(50),
+        }),
+        run: ({ client, kinds, before = NOW_OR_LATER, limit }) => {
+          fileOf(client);
+          const entries: TimelineEntry[] = hooks.timeline
+            .filter(({ kind }) => kinds === undefined || kinds.includes(kind))
+            .flatMap(({ find }) => find(client, { before, limit: limit + 1 }))
+            .sort((a, b) => b.at.localeCompare(a.at));
+          return {
+            kinds: hooks.timeline.map(({ kind, label }) => ({ kind, label })),
+            rows: entries.slice(0, limit),
+            hasMore: entries.length > limit,
+          };
+        },
+      }),
+      "party.duplicates.find": operation({
+        input: z.object({
+          name: z.string().optional(),
+          phone: z.string().optional(),
+          taxNumber: z.string().optional(),
+          email: z.string().optional(),
+          exclude: id.optional(),
+        }),
+        run: ({ exclude, ...asked }) =>
+          party.contacts
+            .suggestDuplicates({
+              order: "priority",
+              ...Object.fromEntries(
+                Object.entries(asked).filter(([, text]) => text !== undefined)
+              ),
+              ...(exclude === undefined
+                ? {}
+                : { excludeId: fileOf(exclude)["contact_id"] as ContactId }),
+            })
+            .flatMap(({ contact, reasons }) => {
+              const keys = services.clientOf(contact.id);
+              if (keys === null) return [];
+              const row = rowOf(keys.clientId);
+              return [
+                {
+                  id: row.id,
+                  version: row.version,
+                  name: row["name"],
+                  phone: row["phone"],
+                  file_no: row["file_no"],
+                  birth_date: row["birth_date"],
+                  balance: row["balance"],
+                  last_visit: row["last_visit"],
+                  reasons,
+                },
+              ];
+            }),
+      }),
+      "party.duplicates.merge": operation({
+        input: z.object({ keep: id, merge: id, version: z.number().int() }),
+        write: true,
+        run: ({ keep, merge, version }) => {
+          if (keep === merge)
+            throw practiceError("INVALID", "İki ayrı dosya seçin.", "merge");
+          const kept = fileOf(keep);
+          const going = fileOf(merge);
+          if (rowOf(merge).version !== version)
+            throw practiceError(
+              "CONFLICT",
+              "Birleştirilecek dosya bu arada değişti; sayfayı yenileyip yeniden deneyin."
+            );
+          if (kept["kind"] !== going["kind"])
+            throw practiceError(
+              "INVALID",
+              "Bir kişinin dosyası bir hayvanınkiyle birleşmez.",
+              "merge"
+            );
+          if (kept["kind"] === "animal") {
+            if (kept["contact_id"] !== going["contact_id"])
+              throw practiceError(
+                "INVALID",
+                "Sahipleri ayrı; önce iki dosyanın sahibini aynı yapın.",
+                "merge"
+              );
+            services.mergeFiles(merge, keep);
+          } else
+            party.contacts.merge({
+              keepId: kept["contact_id"] as ContactId,
+              mergeId: going["contact_id"] as ContactId,
+              mergeVersion: contactOf(going["contact_id"] as string).version,
+            });
+          return rowOf(keep);
+        },
+      }),
+      "party.activate": operation({
+        input: z.object({ client: id }),
+        undo: "Ön kayıt aktif oldu",
+        run: ({ client }) => {
+          const file = fileOf(client);
+          if (file["status"] !== "prospect")
+            throw practiceError(
+              "WRONG_STATUS",
+              "Yalnız ön kayıt aktif yapılır."
+            );
+          files.update(client, file["version"] as number, { status: "active" });
+          return rowOf(client);
+        },
+      }),
+      "party.account.state": operation({
+        input: z.object({ account: id }),
+        run: ({ account: accountId }) => account.state(accountId),
+      }),
+      "party.account.statement": operation({
+        input: z.object({
+          account: id,
+          from: day.optional(),
+          to: day.optional(),
+        }),
+        run: ({ account: accountId, from, to }) =>
+          account.statement(accountId, {
+            ...(from === undefined ? {} : { from }),
+            ...(to === undefined ? {} : { to }),
+          }),
+      }),
+      "party.account.debtors": operation({
+        input: z.object({
+          search: z.string().default(""),
+          overdue: z.boolean().default(false),
+          offset: z.number().int().min(0).default(0),
+          limit: z.number().int().min(1).max(500).default(100),
+        }),
+        run: ({ search, overdue, offset, limit }) => {
+          const page = party.ledger.debtors({
+            today: clock.today(),
+            search,
+            overdueOnly: overdue,
+            offset,
+            limit,
+          });
+          return {
+            total: page.total,
+            rows: page.rows.map((row) => {
+              const contact = contactOf(row.contactId);
+              return {
+                ...row,
+                client: services.clientOf(row.contactId)?.clientId ?? null,
+                isInstitution: contact.roles.includes("institution"),
+                phone: contact.phoneE164 === "" ? null : contact.phoneE164,
+              };
+            }),
+          };
+        },
+      }),
+    }),
+  };
+};
+
+export { partyModule };

@@ -62,6 +62,7 @@ const PracticeProgram: FC<PracticeProgramProps> = ({ program, bridge }) => {
   };
   return (
     <ProgramFrame<Route>
+      encryption={{ texts: { opening: "Dosyalarınız açılıyor…" } }}
       name={program.name}
       glyph={glyph}
       bridge={bridge}

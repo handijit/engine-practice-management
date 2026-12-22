@@ -5,6 +5,8 @@
 const MODULE_LIST = [
   "core",
   "shell",
+  "party",
+  "attachments",
   "sample",
   "transfer",
   "dashboard",
@@ -14,6 +16,8 @@ type PracticeModule = (typeof MODULE_LIST)[number];
 
 /** The module a module needs: a program that has the first must have the second. */
 const MODULE_NEEDS: Readonly<Record<string, string>> = Object.freeze({
+  party: "core",
+  attachments: "party",
   dashboard: "core",
 });
 

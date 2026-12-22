@@ -1,3 +1,4 @@
+import { RECORDS_CHANNEL } from "@handijitcom/domain-attachment";
 import {
   ENGINE_KIT_INTERNAL_CHANNELS,
   ENGINE_KIT_OPERATIONS,
@@ -7,8 +8,9 @@ import type { ChannelAccess } from "@handijitcom/engine-kit";
 
 import { RECORDS, SERVICE_RECORDS } from "./records";
 
-/** The outputs main asks the data process for, never a page. */
+/** What main asks the data process for, never a page: the outputs, the documents' records. */
 const PRACTICE_OUTPUT_CHANNELS = Object.freeze([
+  RECORDS_CHANNEL,
   "outputs.render",
   "outputs.merge",
   "outputs.excel",
@@ -17,6 +19,14 @@ const PRACTICE_OUTPUT_CHANNELS = Object.freeze([
 /** The hand-written operations (engine document section 5.2), each with its access. */
 const PRACTICE_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
   Object.freeze({
+    "party.open": "read",
+    "party.timeline": "read",
+    "party.duplicates.find": "read",
+    "party.duplicates.merge": "write",
+    "party.activate": "write",
+    "party.account.state": "read",
+    "party.account.statement": "read",
+    "party.account.debtors": "read",
     "dashboard.report.list": "read",
     "dashboard.report.get": "read",
     "dashboard.report.page": "read",

@@ -1,22 +1,35 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 
 import { serviceErrorFrom } from "@handijitcom/data";
 import type { DataReply, DataRequest } from "@handijitcom/data";
-import type { DataHost } from "@handijitcom/data/node";
+import { createDataKey } from "@handijitcom/data/node";
+import type { CreatedDataKey, DataHost } from "@handijitcom/data/node";
 import { COMPANY_CHANNELS } from "@handijitcom/engine-kit";
 import type { Refusal } from "@handijitcom/engine-kit";
 import { definePracticeProgram } from "@handijitcom/engine-practice-management";
 import { createPracticeDataHost } from "@handijitcom/engine-practice-management/sqlite";
-import type { PracticeDataHostOptions } from "@handijitcom/engine-practice-management/sqlite";
+import type {
+  PracticeDataHostOptions,
+  PracticeWorld,
+} from "@handijitcom/engine-practice-management/sqlite";
 
 /** What `createTestWorld` takes: the data host's own options, every one with a default. */
 type TestWorldOptions = Partial<PracticeDataHostOptions> & {
   /** The company the file is set up as; default "Örnek İşletme". */
   readonly company?: string;
+  /** A folder to open again (a copied or restored one); it is kept when the world closes. */
+  readonly directory?: string;
+  /** The computer's key; default one key for every test world of the run. */
+  readonly dataKey?: DataKey;
 };
+
+type DataKey = CreatedDataKey["dataKey"];
+
+let shared: DataKey | undefined;
+/** Making a key is slow on purpose; the tests share one. */
+const sharedKey = (): DataKey => (shared ??= createDataKey().dataKey);
 
 /** The program a test runs when it names none: every module of the engine. */
 const TEST_PROGRAM = definePracticeProgram({
@@ -40,7 +53,7 @@ type TestWorld = {
   ) => T;
   /** The code an operation refuses with; undefined when it does not. */
   readonly refusal: (channel: string, input?: unknown) => string | undefined;
-  /** Rows of the file through a second, read-only connection. */
+  /** Rows of the open file: it is encrypted, so no second connection reads it. */
   readonly read: <R = Record<string, unknown>>(
     sql: string,
     ...params: (string | number | null)[]
@@ -58,20 +71,40 @@ const createTestWorld = ({
   company = "Örnek İşletme",
   program = TEST_PROGRAM,
   stylesheet = "",
+  dataKey = sharedKey(),
+  directory: kept,
+  sector,
   ...options
 }: TestWorldOptions = {}): TestWorld => {
-  const directory = mkdtempSync(join(tmpdir(), "engine-practice-management-"));
+  let opened: PracticeWorld | undefined;
+  const directory =
+    kept ?? mkdtempSync(join(tmpdir(), "engine-practice-management-"));
+  const discard = (): void => {
+    if (kept === undefined) rmSync(directory, { recursive: true, force: true });
+  };
   let id = 0;
   const open = (): DataHost => {
-    const host = createPracticeDataHost({ program, stylesheet, ...options });
+    const host = createPracticeDataHost({
+      program,
+      stylesheet,
+      ...options,
+      sector: {
+        ...sector,
+        operations: (world) => {
+          opened = world;
+          return sector?.operations?.(world) ?? {};
+        },
+      },
+    });
     const ready = host.answer(++id, {
       type: "init",
       dataDirectory: join(directory, "data"),
       backupDirectory: join(directory, "backups"),
+      dataKey,
     });
     if (!ready.ok) {
       host.close();
-      rmSync(directory, { recursive: true, force: true });
+      discard();
       throw serviceErrorFrom(ready.error as never);
     }
     return host;
@@ -120,7 +153,7 @@ const createTestWorld = ({
     );
     return given?.ok === false ? given.code : undefined;
   };
-  call(COMPANY_CHANNELS.ensure, { name: company });
+  if (kept === undefined) call(COMPANY_CHANNELS.ensure, { name: company });
   return {
     directory,
     answer,
@@ -129,23 +162,15 @@ const createTestWorld = ({
     read: <R = Record<string, unknown>>(
       sql: string,
       ...params: (string | number | null)[]
-    ): R[] => {
-      const reader = new DatabaseSync(join(directory, "data", "data.sqlite"), {
-        readOnly: true,
-      });
-      try {
-        return reader.prepare(sql).all(...params) as R[];
-      } finally {
-        reader.close();
-      }
-    },
+    ): R[] =>
+      (opened as PracticeWorld).data.db.prepare(sql).all(...params) as R[],
     restart: (): void => {
       host.close();
       host = open();
     },
     close: (): void => {
       host.close();
-      rmSync(directory, { recursive: true, force: true });
+      discard();
     },
   };
 };

@@ -1,8 +1,10 @@
+export { PRACTICE_BRIDGE_CHANNELS } from "./shared/bridge";
 export {
   PRACTICE_CHANNELS,
   PRACTICE_OPERATIONS,
   PRACTICE_OUTPUT_CHANNELS,
 } from "./shared/channels";
+export { practiceError } from "./shared/errors";
 export { MESSAGE_TEXTS, SETTING_DEFAULTS } from "./shared/messages";
 export { MODULE_LIST, MODULE_NEEDS } from "./shared/modules";
 export type { PracticeModule } from "./shared/modules";
@@ -13,6 +15,7 @@ export type {
   PracticeProgramDefinition,
   PracticeProgramSpec,
 } from "./shared/program";
+export { DATABASE_FILE, PRACTICE_RECORD_TYPES } from "./shared/record-types";
 export {
   ALL_RECORDS,
   isExported,
@@ -20,5 +23,17 @@ export {
   RECORDS,
   SERVICE_RECORDS,
 } from "./shared/records";
+export {
+  ANIMAL,
+  CLIENT,
+  COVERAGE,
+  DOSSIER,
+  GROUP,
+  INSTITUTION,
+  INSTITUTION_KINDS,
+  OWNER,
+  RELATION,
+  RELATION_KINDS,
+} from "./shared/records/party";
 export { REPORT_GROUPS, REPORTS } from "./shared/reports";
 export { ENGINE_TERMS } from "./shared/terms";

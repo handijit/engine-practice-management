@@ -23,3 +23,39 @@ export const settings = async (page: Page, section: string): Promise<void> => {
     .getByRole("button", { name: section, exact: true })
     .click();
 };
+
+type Desktop = {
+  readonly desktop: {
+    readonly invoke: Readonly<
+      Record<string, (input?: unknown) => Promise<unknown>>
+    >;
+  };
+};
+
+/** One of main's channels, called as the page calls it. */
+export const bridge = <T>(
+  page: Page,
+  channel: string,
+  input?: unknown
+): Promise<T> =>
+  page.evaluate(
+    ([name, value]) =>
+      (globalThis as unknown as Desktop).desktop.invoke[name]?.(value),
+    [channel, input] as const
+  ) as Promise<T>;
+
+/** An operation of the data process; a refusal fails the test with its sentence. */
+export const op = async <T = Record<string, unknown>>(
+  page: Page,
+  channel: string,
+  input?: unknown
+): Promise<T> => {
+  const answer = await bridge<{
+    ok?: boolean;
+    row?: unknown;
+    value?: unknown;
+  } | null>(page, "program:invoke", { channel, input });
+  if (answer?.ok === false)
+    throw new Error(`${channel}: ${JSON.stringify(answer)}`);
+  return (answer?.row ?? answer?.value ?? answer) as T;
+};
