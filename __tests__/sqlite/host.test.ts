@@ -124,6 +124,24 @@ describe("the data process", () => {
     expect(world.refusal("dashboard.report.list")).toBe("ENGINE_MODULE_OFF");
   });
 
+  it("starts a day once, with nobody to call in a program without calls", () => {
+    let now = Date.parse("2026-12-22T09:00:00Z");
+    const world = open({
+      now: () => now,
+      program: definePracticeProgram({
+        id: "az",
+        name: "Az",
+        glyph: "program-frame",
+        modules: MODULE_LIST.filter((module) => module !== "followups"),
+      }),
+    });
+    for (const today of ["2026-12-22", "2026-12-22", "2026-12-23"]) {
+      if (today === "2026-12-23") now += 86_400_000;
+      expect(world.call("shell.day.start")).toEqual({ today });
+    }
+    expect(world.read("SELECT id FROM reminder_followup")).toEqual([]);
+  });
+
   it("takes a sector's tables and operations", () => {
     const world = open({
       sector: {
