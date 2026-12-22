@@ -267,6 +267,8 @@ const TABLES = {
       kind: required,
       discipline: text,
       started_at: instant,
+      // The practice's day it began on: an instant's own day is another one at night.
+      seen_on: day,
       closed_at: optionalInstant,
       locked_at: optionalInstant,
       complaint: text,
@@ -274,11 +276,15 @@ const TABLES = {
       private_note: text,
       shareable_summary: text,
       next_control_on: optionalDay,
+      // What was done, as the closing step said it: the reopening gives it back.
+      services_json: list,
       status: choice(["open", "closed", "cancelled"]),
     },
     index: [
       ["client_id", "started_at"],
       ["staff_id", "started_at"],
+      ["appointment_id"],
+      ["seen_on"],
     ],
   },
   encounter_addendum: {

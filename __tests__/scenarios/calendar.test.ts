@@ -43,7 +43,7 @@ const openClinic = (options: Parameters<typeof openPractice>[0] = {}) => {
   return { ...practice, doctor, room, service, ayse, book, open };
 };
 const refused = (practice: Practice, channel: string, input: unknown): string =>
-  practice.refusal(channel, input as never);
+  practice.refusal(channel, input as never) as string;
 
 describe("an appointment", () => {
   test("holds its people and places, by the service's time", () => {

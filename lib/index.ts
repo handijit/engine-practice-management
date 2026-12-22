@@ -73,6 +73,7 @@ export {
   WAITLIST,
   WAITLIST_STATUSES,
 } from "./shared/records/calendar";
+export { ENCOUNTER, ENCOUNTER_STATUSES } from "./shared/records/encounters";
 export {
   CONSENT_CHANNELS,
   CONSENT_NOTICE,

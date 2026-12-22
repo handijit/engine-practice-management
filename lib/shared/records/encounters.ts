@@ -1,0 +1,80 @@
+import { defineRecord } from "@handijitcom/engine-kit";
+import type { FieldMap } from "@handijitcom/engine-kit";
+
+import { CLIENT_REF, STAFF_REF } from "./refs";
+
+const ENCOUNTER_STATUSES = Object.freeze([
+  { value: "open", label: "Açık" },
+  { value: "closed", label: "Kapandı" },
+  { value: "cancelled", label: "İptal" },
+] as const);
+
+/**
+ * Görüşme (`encounters.encounter`): read as a list; the operations write it. The private note is
+ * not among its fields: no list, search, export or report can show it (engine document 3.4/6).
+ */
+const ENCOUNTER = defineRecord({
+  id: "encounter",
+  module: "encounters",
+  class: "main",
+  channel: "encounters.encounter",
+  terms: { one: "encounter", many: "encounter.plural" },
+  fields: {
+    date: { kind: "date", label: "Tarih", readOnly: true },
+    client: { ...CLIENT_REF, readOnly: true },
+    staff: { ...STAFF_REF, readOnly: true },
+    encounter_kind: { kind: "text", label: "Tür", readOnly: true },
+    diagnoses: {
+      kind: "text",
+      label: { term: "diagnosisCode" },
+      readOnly: true,
+    },
+    summary: { kind: "text", label: "Paylaşılacak özet", readOnly: true },
+    next_control_on: { kind: "date", label: "Sonraki kontrol", readOnly: true },
+    encounter_status: {
+      kind: "choice",
+      label: "Durum",
+      options: ENCOUNTER_STATUSES,
+      readOnly: true,
+    },
+  } as FieldMap,
+  title: "client",
+  list: {
+    columns: [
+      { field: "date" },
+      { field: "client", sortable: false },
+      { field: "staff", sortable: false, priority: 1 },
+      { field: "encounter_kind", sortable: false, priority: 2 },
+      { field: "diagnoses", sortable: false, priority: 3 },
+      { field: "encounter_status", sortable: false },
+    ],
+    defaultSort: { field: "date", direction: "desc" },
+    filters: [
+      { id: "date", label: "Tarih", field: "date", kind: "date-range" },
+      { id: "client", label: { term: "client" }, field: "client", kind: "ref" },
+      { id: "staff", label: { term: "staff" }, field: "staff", kind: "ref" },
+      {
+        id: "status",
+        label: "Durum",
+        field: "encounter_status",
+        kind: "choice",
+      },
+    ],
+  },
+  import: false,
+  export: {
+    columns: [
+      "date",
+      "client",
+      "staff",
+      "encounter_kind",
+      "diagnoses",
+      "summary",
+      "next_control_on",
+      "encounter_status",
+    ],
+  },
+  print: false,
+});
+
+export { ENCOUNTER, ENCOUNTER_STATUSES };

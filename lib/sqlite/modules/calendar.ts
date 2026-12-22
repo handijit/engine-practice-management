@@ -2,7 +2,7 @@ import { createStore } from "@handijitcom/data/sqlite";
 import { addDays, addMonths, getIsoWeekday } from "@handijitcom/date";
 import type { WorkingCalendar } from "@handijitcom/domain-scheduling";
 import { SCHEDULING_TABLES } from "@handijitcom/domain-scheduling/sqlite";
-import { EngineError } from "@handijitcom/engine-kit";
+import type { EngineError } from "@handijitcom/engine-kit";
 import type { RecordService } from "@handijitcom/engine-kit";
 import {
   allOf,

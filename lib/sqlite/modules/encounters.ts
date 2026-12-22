@@ -1,0 +1,428 @@
+import { DYNAMIC_FORM_TABLES } from "@handijitcom/domain-dynamic-form/sqlite";
+import {
+  operation,
+  operationTable,
+  rangeClause,
+  tableRecord,
+} from "@handijitcom/engine-kit/sqlite";
+import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import type { RecordService } from "@handijitcom/engine-kit";
+import {
+  ENCOUNTER,
+  ENCOUNTER_STATUSES,
+  practiceError,
+} from "@handijitcom/engine-practice-management";
+import { z } from "zod";
+
+import { needFile } from "../client";
+import { ENCOUNTER_TYPE } from "../encounters";
+import type { PracticeEncounters } from "../encounters";
+import { day, id, reason } from "../input";
+import { PRACTICE_TABLE } from "../schema";
+import type { PracticeWorld } from "../world";
+
+const wallTime = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Gün ve saat seçin.");
+const long = z.string().max(20_000);
+const short = z.string().trim().max(200);
+
+const DIAGNOSES = `(SELECT group_concat(text, ', ') FROM (SELECT CASE d.code WHEN '' THEN d.text
+    ELSE d.code || ' ' || d.text END AS text FROM practice_diagnosis d
+  WHERE d.encounter_id = t.id AND d.deleted_at IS NULL ORDER BY d.rank, d.created_at, d.id))`;
+
+/** The encounters as a list shows them, without the private note. */
+const encounterRecord = ({ data }: PracticeWorld): RecordService => {
+  const refuse = (): never => {
+    throw practiceError("WRONG_STATUS", "Görüşme kendi sayfasından yazılır.");
+  };
+  return {
+    ...tableRecord(data, {
+      table: PRACTICE_TABLE.encounter,
+      joins: "JOIN practice_client c ON c.id = t.client_id",
+      select: `t.seen_on AS date, t.client_id AS client,
+        t.staff_id AS staff, t.kind AS encounter_kind, ${DIAGNOSES} AS diagnoses,
+        NULLIF(t.shareable_summary, '') AS summary, t.next_control_on AS next_control_on,
+        t.status AS encounter_status`,
+      search: "c.search",
+      name: "t.started_at",
+      sorts: { date: "t.started_at" },
+      filters: {
+        client: "t.client_id",
+        staff: "t.staff_id",
+        status: "t.status",
+        date: (value) => rangeClause("t.seen_on", value),
+      },
+      write: refuse,
+    }),
+    remove: refuse,
+    restore: refuse,
+  };
+};
+
+/** `encounters`: what was seen, said and done, and its lock a day after it is closed. */
+const encountersModule = (
+  world: PracticeWorld,
+  encounters: PracticeEncounters
+): OperationTable => {
+  const { bridge, clock, data, hooks, operations, program, services } = world;
+  const all = <Row>(sql: string, ...params: (string | number)[]): Row[] =>
+    data.db.prepare(sql).all(...params) as Row[];
+  const nameOfStaff = (staffId: string): string =>
+    services.employee.staff.get(staffId as never)?.name ?? "";
+
+  const partsOf = (encounterId: string) => ({
+    diagnoses: all(
+      `SELECT id, code_system AS system, code, text, rank, chronic_group AS chronicGroup
+       FROM practice_diagnosis WHERE encounter_id = ? AND deleted_at IS NULL
+       ORDER BY rank, created_at, id`,
+      encounterId
+    ),
+    medications: all(
+      `SELECT id, name, dose, usage, duration, weight_kg AS weight
+       FROM practice_medication WHERE encounter_id = ? AND deleted_at IS NULL
+       ORDER BY created_at, id`,
+      encounterId
+    ),
+    measurements: all<{ is_outside: number }>(
+      `SELECT m.id AS id, m.version AS version, m.measure_type_id AS type, t.name AS name,
+         t.unit AS unit, m.qualifier AS qualifier, m.value AS value, m.out_of_range AS is_outside
+       FROM practice_measurement m JOIN practice_measure_type t ON t.id = m.measure_type_id
+       WHERE m.encounter_id = ? AND m.deleted_at IS NULL ORDER BY t.name_sort, m.qualifier, m.id`,
+      encounterId
+    ).map((row) => ({ ...row, is_outside: row.is_outside === 1 })),
+    addenda: all<{ staff: string }>(
+      `SELECT id, text, reason, staff_id AS staff, created_at AS at
+       FROM practice_encounter_addendum WHERE encounter_id = ? ORDER BY created_at, id`,
+      encounterId
+    ).map((row) => ({ ...row, staffName: nameOfStaff(row.staff) })),
+  });
+
+  hooks.timeline.push({
+    kind: "encounter",
+    label: program.term("encounter"),
+    find: (clientId, { before, limit }) =>
+      all<{ id: string; at: string; kind: string; diagnoses: string | null }>(
+        `SELECT t.id AS id, t.started_at AS at, t.kind AS kind, ${DIAGNOSES} AS diagnoses
+         FROM practice_encounter t WHERE t.client_id = ? AND t.started_at < ?
+           AND t.status <> 'cancelled' AND t.deleted_at IS NULL
+         ORDER BY t.started_at DESC, t.id DESC LIMIT ?`,
+        clientId,
+        before,
+        limit
+      ).map(({ kind, diagnoses, ...entry }) => ({
+        ...entry,
+        kind: "encounter",
+        title: kind,
+        detail: diagnoses ?? "",
+      })),
+  });
+  hooks.clientSummary.push((clientId) => ({
+    openEncounters: all(
+      `SELECT id, kind, started_at AS startedAt FROM practice_encounter
+       WHERE client_id = ? AND status = 'open' AND deleted_at IS NULL ORDER BY started_at DESC`,
+      clientId
+    ),
+    nextControlOn:
+      all<{ on: string }>(
+        `SELECT next_control_on AS "on" FROM practice_encounter
+         WHERE client_id = ? AND status = 'closed' AND deleted_at IS NULL
+         ORDER BY started_at DESC LIMIT 1`,
+        clientId
+      )[0]?.on ?? null,
+  }));
+  hooks.disposalHolds.push((clientId) =>
+    all(
+      "SELECT 1 FROM practice_encounter WHERE client_id = ? AND status = 'open' AND deleted_at IS NULL LIMIT 1",
+      clientId
+    ).length === 0
+      ? null
+      : `Kapanmamış ${program.term("encounter").toLocaleLowerCase("tr")} var.`
+  );
+  hooks.disposalGroups.push(({ ids }) => {
+    const responses = all<{ id: string }>(
+      `SELECT id FROM dynamicform_response WHERE owner_type = '${ENCOUNTER_TYPE}'
+        AND owner_id IN (SELECT value FROM json_each(?)) AND target_id NOT IN
+        (SELECT value FROM json_each(?))`,
+      JSON.stringify(ids),
+      JSON.stringify(ids)
+    ).map((row) => row.id);
+    return responses.length === 0
+      ? []
+      : [
+          {
+            table: DYNAMIC_FORM_TABLES.response,
+            ids: responses,
+            action: "delete",
+          },
+        ];
+  });
+  // What a person asks of their file is theirs; the private note is the professional's own.
+  hooks.dossier.push((clientId) => [
+    {
+      name: program.term("encounter.plural"),
+      columns: [
+        { header: "Tarih", kind: "datetime" },
+        { header: "Tür" },
+        { header: program.term("staff"), width: 24 },
+        { header: "Yakınma", width: 40 },
+        { header: "Bulgu", width: 50 },
+        { header: program.term("diagnosisCode"), width: 40 },
+        { header: "Özet", width: 50 },
+      ],
+      rows: all<{
+        at: string;
+        kind: string;
+        staff: string;
+        complaint: string;
+        findings: string;
+        diagnoses: string | null;
+        summary: string;
+      }>(
+        `SELECT t.started_at AS at, t.kind AS kind, t.staff_id AS staff, t.complaint AS complaint,
+           t.findings AS findings, ${DIAGNOSES} AS diagnoses, t.shareable_summary AS summary
+         FROM practice_encounter t WHERE t.client_id = ? AND t.status <> 'cancelled'
+           AND t.deleted_at IS NULL ORDER BY t.started_at`,
+        clientId
+      ).map((row) => [
+        new Date(row.at),
+        row.kind,
+        nameOfStaff(row.staff),
+        row.complaint,
+        row.findings,
+        row.diagnoses,
+        row.summary,
+      ]),
+    },
+    {
+      name: "İlaçlar",
+      columns: [
+        { header: "Tarih", kind: "date" },
+        { header: "İlaç", width: 30 },
+        { header: "Doz" },
+        { header: "Kullanım", width: 30 },
+        { header: "Süre" },
+      ],
+      rows: all<{
+        on: string;
+        name: string;
+        dose: string;
+        usage: string;
+        duration: string;
+      }>(
+        `SELECT t.seen_on AS "on", m.name AS name, m.dose AS dose, m.usage AS usage,
+           m.duration AS duration
+         FROM practice_medication m JOIN practice_encounter t ON t.id = m.encounter_id
+         WHERE t.client_id = ? AND t.status <> 'cancelled' AND m.deleted_at IS NULL
+         ORDER BY t.started_at, m.created_at`,
+        clientId
+      ).map((row) => [
+        new Date(`${row.on}T00:00:00Z`),
+        row.name,
+        row.dose,
+        row.usage,
+        row.duration,
+      ]),
+    },
+  ]);
+
+  return {
+    ...bridge(ENCOUNTER, encounterRecord(world)),
+    ...operationTable(operations, "encounters", {
+      "encounters.get": operation({
+        input: z.object({ encounter: id }),
+        run: ({ encounter }) => {
+          const row = encounters.need(encounter);
+          const file = needFile(world, row.client_id);
+          return {
+            id: row.id,
+            version: row.version,
+            client: row.client_id,
+            clientName: file.display_name,
+            group: row.group_id,
+            staff: row.staff_id,
+            staffName: nameOfStaff(row.staff_id),
+            appointment: row.appointment_id,
+            kind: row.kind,
+            discipline: row.discipline,
+            startedAt: row.started_at,
+            day: row.seen_on,
+            closedAt: row.closed_at,
+            lockedAt: row.locked_at,
+            isLocked: row.locked_at !== null && row.locked_at <= clock.now(),
+            complaint: row.complaint,
+            findings: row.findings,
+            privateNote: row.private_note,
+            summary: row.shareable_summary,
+            nextControlOn: row.next_control_on,
+            services: encounters.servicesOf(row),
+            status: row.status,
+            statusLabel: (
+              ENCOUNTER_STATUSES.find(({ value }) => value === row.status) as {
+                label: string;
+              }
+            ).label,
+            responses: services.forms.responses.list({
+              owner: { type: ENCOUNTER_TYPE, id: row.id },
+              limit: 100,
+            }),
+            ...partsOf(row.id),
+          };
+        },
+      }),
+      "encounters.open": operation({
+        input: z.object({
+          client: id.nullable().optional(),
+          staff: id.nullable().optional(),
+          kind: short.min(1, "Türünü seçin."),
+          discipline: short.optional(),
+          appointment: id.nullable().optional(),
+          reception: id.nullable().optional(),
+          startedAt: z.iso.datetime().optional(),
+        }),
+        undo: "Görüşme açıldı",
+        run: (what) => ({ ids: encounters.open(what) }),
+      }),
+      "encounters.save": operation({
+        input: z.object({
+          encounter: id,
+          version: z.number().int().min(1),
+          kind: short.min(1, "Türünü seçin.").optional(),
+          discipline: short.optional(),
+          complaint: long.optional(),
+          findings: long.optional(),
+          privateNote: long.optional(),
+          summary: long.optional(),
+          nextControlOn: day.nullable().optional(),
+          diagnoses: z
+            .array(
+              z.object({
+                system: z.enum(["free", "icd10"]).default("free"),
+                code: short.default(""),
+                text: short.min(1, "Tanıyı yazın."),
+                rank: z.enum(["primary", "secondary"]).default("primary"),
+                chronicGroup: short.default(""),
+              })
+            )
+            .max(30)
+            .optional(),
+          medications: z
+            .array(
+              z.object({
+                name: short.min(1, "İlacın adını yazın."),
+                dose: short.default(""),
+                usage: short.default(""),
+                duration: short.default(""),
+                weight: z.number().int().min(1).nullable().default(null),
+              })
+            )
+            .max(50)
+            .optional(),
+          measurements: z
+            .array(
+              z.object({
+                id: id.optional(),
+                version: z.number().int().min(1).optional(),
+                type: id,
+                qualifier: short.default(""),
+                value: z.number().int(),
+              })
+            )
+            .max(200)
+            .optional(),
+        }),
+        undo: "Görüşme kaydedildi",
+        run: ({ encounter, version, ...what }) => ({
+          version: encounters.save(encounter, version, what),
+        }),
+      }),
+      "encounters.shared.save": operation({
+        input: z.object({ encounter: id, findings: long }),
+        undo: "Ortak not kaydedildi",
+        run: ({ encounter, findings }) => {
+          encounters.saveShared(encounter, findings);
+          return { id: encounter };
+        },
+      }),
+      "encounters.close": operation({
+        input: z.object({
+          encounter: id,
+          services: z
+            .array(
+              z.object({
+                service: id,
+                quantity: z.number().int().min(1).max(999).default(1),
+                price: z
+                  .number()
+                  .int()
+                  .min(0)
+                  .max(100_000_000_000)
+                  .nullable()
+                  .optional(),
+                planItem: id.nullable().optional(),
+              })
+            )
+            .max(50)
+            .default([]),
+          supplies: z
+            .array(
+              z.object({
+                product: id,
+                quantity: z.number().int().min(1, "Miktar yazın."),
+                lot: id.nullable().optional(),
+              })
+            )
+            .max(100)
+            .default([]),
+          nextControlOn: day.nullable().optional(),
+          next: z
+            .object({
+              service: id,
+              startsAt: wallTime,
+              staff: id.nullable().optional(),
+              resources: z.array(id).max(10).optional(),
+              planItem: id.nullable().optional(),
+              note: z.string().max(1000).optional(),
+              override: z.string().trim().min(1).max(300).nullable().optional(),
+            })
+            .nullable()
+            .optional(),
+        }),
+        write: true,
+        run: ({ encounter, ...what }) => encounters.close(encounter, what),
+      }),
+      "encounters.reopen": operation({
+        input: z.object({ encounter: id, reason }),
+        write: true,
+        run: ({ encounter, reason: why }) => {
+          encounters.reopen(encounter, why);
+          return { id: encounter };
+        },
+      }),
+      "encounters.cancel": operation({
+        input: z.object({ encounter: id, reason }),
+        undo: "Görüşme iptal edildi",
+        run: ({ encounter, reason: why }) => {
+          encounters.cancel(encounter, why);
+          return { id: encounter };
+        },
+      }),
+      "encounters.addendum": operation({
+        input: z.object({
+          encounter: id,
+          staff: id,
+          text: long.trim().min(1, "Notu yazın."),
+          reason: z
+            .string()
+            .trim()
+            .min(3, "Nedenini yazın (en az üç harf).")
+            .max(300),
+        }),
+        write: true,
+        run: (what) => ({ id: encounters.addendum(what) }),
+      }),
+    }),
+  };
+};
+
+export { encountersModule };

@@ -14,11 +14,14 @@ import type {
 import { createAccounts } from "./account";
 import { PRACTICE_MIGRATION_CHAIN } from "./chain";
 import { createCalendar } from "./calendar";
+import { createEncounters } from "./encounters";
+import { createWriteGuard } from "./locks";
 import { attachmentsModule } from "./modules/attachments";
 import { calendarModule } from "./modules/calendar";
 import { consentModule } from "./modules/consent";
 import { coreModule } from "./modules/core";
 import { dashboardModule } from "./modules/dashboard";
+import { encountersModule } from "./modules/encounters";
 import { formsModule } from "./modules/forms";
 import { partyModule } from "./modules/party";
 import { plansModule } from "./modules/plans";
@@ -29,6 +32,8 @@ import { shellModule } from "./modules/shell";
 import { staffModule } from "./modules/staff";
 import { transferModule } from "./modules/transfer";
 import { registerOutputs } from "./outputs";
+import { createPlans } from "./plans";
+import { createRights } from "./rights";
 import { ENGINE } from "./schema";
 import { createWorld } from "./world";
 import type { PracticeWorld } from "./world";
@@ -72,6 +77,7 @@ const createPracticeDataHost = ({
     },
     modules: PRACTICE_MIGRATION_CHAIN,
     records: RECORDS,
+    beforeWrite: createWriteGuard(now ?? Date.now),
     isModuleOn: program.isModuleOn,
     text: program.text,
     ...(now === undefined ? {} : { now }),
@@ -81,7 +87,13 @@ const createPracticeDataHost = ({
     operations: (engine) => {
       const world = createWorld(engine, { program, stylesheet });
       const accounts = createAccounts(world);
+      const plans = createPlans(world);
       const calendar = createCalendar(world);
+      const encounters = createEncounters(world, {
+        calendar,
+        plans,
+        rights: createRights(world.services),
+      });
       const operations = {
         ...coreModule(world),
         ...attachmentsModule(world),
@@ -90,8 +102,9 @@ const createPracticeDataHost = ({
         ...formsModule(world),
         ...staffModule(world),
         ...servicesModule(world),
-        ...plansModule(world),
+        ...plansModule(world, plans),
         ...calendarModule(world, calendar),
+        ...encountersModule(world, encounters),
         ...retentionModule(world),
         ...shellModule(world),
         ...dashboardModule(world),

@@ -25,7 +25,7 @@ import { z } from "zod";
 
 import { needFile } from "../client";
 import { day, id, reason } from "../input";
-import { createPlans, itemTotal, stagesOf } from "../plans";
+import { itemTotal, stagesOf } from "../plans";
 import type { PlanItemRow, PlanRow, PracticePlans } from "../plans";
 import { kindOf, serviceOf } from "../rights";
 import { PRACTICE_TABLE } from "../schema";
@@ -341,10 +341,12 @@ const labelOf = (
   (options.find((option) => option.value === value) as { label: string }).label;
 
 /** `plans`: what is going to be done for a file, and the sessions it has a right to. */
-const plansModule = (world: PracticeWorld): OperationTable => {
+const plansModule = (
+  world: PracticeWorld,
+  plans: PracticePlans
+): OperationTable => {
   const { bridge, clock, data, hooks, operations, program, services } = world;
   const { entitlement } = services;
-  const plans = createPlans(world);
   const prices = createPrices(world);
   const packages = createStore(data, PRACTICE_TABLE.package);
   const ownerOf = (clientId: string) => ({

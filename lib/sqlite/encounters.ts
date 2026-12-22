@@ -1,0 +1,530 @@
+import type { Row } from "@handijitcom/data";
+import { createStore } from "@handijitcom/data/sqlite";
+import { instantToZonedTime } from "@handijitcom/date";
+import { practiceError } from "@handijitcom/engine-practice-management";
+import { replaceChildren } from "@handijitcom/engine-kit/sqlite";
+
+import type { Booking, PracticeCalendar } from "./calendar";
+import { needFile } from "./client";
+import { createMeasurements } from "./measurements";
+import type { MeasuredValue } from "./measurements";
+import type { PracticePlans } from "./plans";
+import type { PracticeRights } from "./rights";
+import { PRACTICE_TABLE } from "./schema";
+import type { PracticeWorld } from "./world";
+
+const ENCOUNTER_TYPE = "practice.encounter";
+const DAY_MS = 86_400_000;
+
+/** A service done in an encounter, as the closing step says it. */
+type DoneService = {
+  readonly service: string;
+  readonly quantity: number;
+  /** In kuruş, for one; the price list's when it is not said. */
+  readonly price?: number | null | undefined;
+  /** The plan's item it does: the item's own price is charged when it is done. */
+  readonly planItem?: string | null | undefined;
+};
+type UsedSupply = {
+  readonly product: string;
+  /** At 1/10 000. */
+  readonly quantity: number;
+  readonly lot?: string | null | undefined;
+};
+
+/** What was done, as the encounter keeps it for its reopening. */
+type KeptService = {
+  readonly service: string;
+  readonly quantity: number;
+  readonly price: number | null;
+  readonly planItem: string | null;
+  /** How many of them a right of the file covered. */
+  readonly covered: number;
+};
+
+type EncounterRow = {
+  readonly id: string;
+  readonly version: number;
+  readonly client_id: string;
+  readonly group_id: string | null;
+  readonly staff_id: string;
+  readonly appointment_id: string | null;
+  readonly reception_id: string | null;
+  readonly kind: string;
+  readonly discipline: string;
+  readonly started_at: string;
+  readonly seen_on: string;
+  readonly closed_at: string | null;
+  readonly locked_at: string | null;
+  readonly complaint: string;
+  readonly findings: string;
+  readonly private_note: string;
+  readonly shareable_summary: string;
+  readonly next_control_on: string | null;
+  readonly services_json: string;
+  readonly status: "cancelled" | "closed" | "open";
+};
+
+type EncounterText = {
+  readonly kind?: string | undefined;
+  readonly discipline?: string | undefined;
+  readonly complaint?: string | undefined;
+  readonly findings?: string | undefined;
+  readonly privateNote?: string | undefined;
+  readonly summary?: string | undefined;
+  readonly nextControlOn?: string | null | undefined;
+};
+type Diagnosis = {
+  readonly system: "free" | "icd10";
+  readonly code: string;
+  readonly text: string;
+  readonly rank: "primary" | "secondary";
+  readonly chronicGroup: string;
+};
+type Medication = {
+  readonly name: string;
+  readonly dose: string;
+  readonly usage: string;
+  readonly duration: string;
+  readonly weight: number | null;
+};
+
+type PracticeEncounters = {
+  readonly need: (id: string) => EncounterRow;
+  readonly servicesOf: (row: EncounterRow) => readonly KeptService[];
+  readonly open: (what: {
+    readonly client?: string | null | undefined;
+    readonly staff?: string | null | undefined;
+    readonly kind: string;
+    readonly discipline?: string | undefined;
+    readonly appointment?: string | null | undefined;
+    readonly reception?: string | null | undefined;
+    readonly startedAt?: string | undefined;
+  }) => string[];
+  readonly save: (
+    id: string,
+    version: number,
+    what: EncounterText & {
+      readonly diagnoses?: readonly Diagnosis[] | undefined;
+      readonly medications?: readonly Medication[] | undefined;
+      readonly measurements?: readonly MeasuredValue[] | undefined;
+    }
+  ) => number;
+  /** Writes what is common to a group's session on each of its open encounters. */
+  readonly saveShared: (id: string, findings: string) => void;
+  readonly close: (
+    id: string,
+    what: {
+      readonly services: readonly DoneService[];
+      readonly supplies: readonly UsedSupply[];
+      readonly nextControlOn?: string | null | undefined;
+      readonly next?: Omit<Booking, "client" | "group"> | null | undefined;
+    }
+  ) => { readonly appointment: string | null };
+  readonly reopen: (id: string, reason: string) => void;
+  readonly cancel: (id: string, reason: string) => void;
+  readonly addendum: (what: {
+    readonly encounter: string;
+    readonly staff: string;
+    readonly text: string;
+    readonly reason: string;
+  }) => string;
+};
+
+const createEncounters = (
+  world: Pick<
+    PracticeWorld,
+    "clock" | "data" | "hooks" | "program" | "services"
+  >,
+  {
+    calendar,
+    plans,
+    rights,
+  }: {
+    readonly calendar: PracticeCalendar;
+    readonly plans: PracticePlans;
+    readonly rights: PracticeRights;
+  }
+): PracticeEncounters => {
+  const { clock, data, hooks, services } = world;
+  const table = createStore(data, PRACTICE_TABLE.encounter);
+  const addenda = createStore(data, PRACTICE_TABLE.encounter_addendum);
+  const measurements = createMeasurements(world);
+  const nowIso = (): string => clock.now();
+
+  const need = (id: string): EncounterRow => {
+    const row = table.get(id);
+    if (row === undefined)
+      throw practiceError("NOT_FOUND", "Görüşme bulunamadı.");
+    return row as unknown as EncounterRow;
+  };
+  const needOpen = (id: string): EncounterRow => {
+    const row = need(id);
+    if (row.status === "cancelled")
+      throw practiceError("WRONG_STATUS", "Bu görüşme iptal edilmiş.");
+    if (row.status === "closed")
+      throw row.locked_at !== null && row.locked_at <= clock.now()
+        ? practiceError(
+            "LOCKED",
+            "Kapanalı 24 saat geçti; bu görüşme değişmez. Ek not yazın."
+          )
+        : practiceError(
+            "WRONG_STATUS",
+            "Görüşme kapandı; değiştirmek için yeniden açın."
+          );
+    return row;
+  };
+  const servicesOf = ({ services_json: kept }: EncounterRow): KeptService[] =>
+    JSON.parse(kept) as KeptService[];
+  const sourceOf = (id: string) => ({ type: ENCOUNTER_TYPE, id });
+
+  const needStaff = (staffId: string | null | undefined): string => {
+    if (staffId == null)
+      throw practiceError(
+        "INVALID",
+        `${world.program.term("staff")} seçin.`,
+        "staff"
+      );
+    calendar.resourceOf(staffId);
+    return staffId;
+  };
+
+  /** The branch of the appointment's service: which forms its closing asks for. */
+  const disciplineOf = (service: string | undefined): string =>
+    service === undefined
+      ? ""
+      : (
+          data.db
+            .prepare(
+              "SELECT discipline AS name FROM practice_service WHERE id = ?"
+            )
+            .get(service) as { name: string }
+        ).name;
+
+  const open: PracticeEncounters["open"] = ({
+    client = null,
+    staff = null,
+    kind,
+    discipline,
+    appointment = null,
+    reception = null,
+    startedAt = nowIso(),
+  }) => {
+    if (startedAt > clock.now())
+      throw practiceError("INVALID", "İleri bir saat yazılamaz.", "startedAt");
+    const visit = appointment === null ? null : calendar.visit(appointment);
+    const held =
+      visit?.resources
+        .map(({ resourceId }) => services.scheduling.resources.get(resourceId))
+        .find((resource) => resource.kind === "person")?.subjectId ?? null;
+    const common = {
+      staff_id: needStaff(staff ?? held),
+      kind,
+      discipline: discipline ?? disciplineOf(visit?.service),
+      appointment_id: appointment,
+      reception_id: reception,
+      started_at: startedAt,
+      seen_on: instantToZonedTime(new Date(startedAt)).date,
+      status: "open",
+    };
+    const openFor = (clientId: string, groupId: string | null): string => {
+      needFile({ data }, clientId);
+      const known =
+        appointment === null
+          ? []
+          : table.list({
+              where:
+                "appointment_id = ? AND client_id = ? AND status <> 'cancelled'",
+              params: [appointment, clientId],
+            });
+      return known.length > 0
+        ? ((known[0] as Row)["id"] as string)
+        : (table.insert({ ...common, client_id: clientId, group_id: groupId })[
+            "id"
+          ] as string);
+    };
+    if (visit === null) {
+      if (client === null)
+        throw practiceError("INVALID", "Dosya seçin.", "client");
+      return [openFor(client, null)];
+    }
+    if (visit.status === "cancelled" || visit.status === "no_show")
+      throw practiceError(
+        "WRONG_STATUS",
+        "Gelinmemiş ya da iptal edilmiş randevudan görüşme açılmaz."
+      );
+    if (visit.group === null) {
+      if (visit.status === "planned" || visit.status === "confirmed")
+        calendar.arrive(visit.id);
+      return [openFor(visit.client as string, null)];
+    }
+    // Everyone of the group who was not marked absent has an encounter of their own.
+    const absent = new Set(
+      services.scheduling.attendance
+        .list(visit.sourceId)
+        .filter(({ status }) => status === "absent" || status === "excused")
+        .map(({ contactId }) => contactId)
+    );
+    return calendar
+      .membersOf(visit.group)
+      .filter(({ contact }) => !absent.has(contact))
+      .map((member) => {
+        calendar.arrive(visit.id, member.client);
+        return openFor(member.client, visit.group);
+      });
+  };
+
+  const textOf = (
+    row: EncounterRow,
+    {
+      kind = row.kind,
+      discipline = row.discipline,
+      complaint = row.complaint,
+      findings = row.findings,
+      privateNote = row.private_note,
+      summary = row.shareable_summary,
+      nextControlOn = row.next_control_on,
+    }: EncounterText
+  ): Row => ({
+    kind,
+    discipline,
+    complaint,
+    findings,
+    private_note: privateNote,
+    shareable_summary: summary,
+    next_control_on: nextControlOn,
+  });
+
+  const save: PracticeEncounters["save"] = (
+    id,
+    version,
+    { diagnoses, medications, measurements: measured, ...text }
+  ) => {
+    const row = needOpen(id);
+    const saved = table.update(id, version, textOf(row, text));
+    if (diagnoses !== undefined)
+      replaceChildren(
+        data,
+        PRACTICE_TABLE.diagnosis,
+        { encounter_id: id },
+        ["code_system", "code", "text"],
+        diagnoses.map((each) => ({
+          code_system: each.system,
+          code: each.code,
+          text: each.text,
+          rank: each.rank,
+          chronic_group: each.chronicGroup,
+        }))
+      );
+    if (medications !== undefined)
+      replaceChildren(
+        data,
+        PRACTICE_TABLE.medication,
+        { encounter_id: id },
+        ["name", "dose", "usage", "duration"],
+        medications.map(({ weight, ...each }) => ({
+          ...each,
+          weight_kg: weight,
+        }))
+      );
+    if (measured !== undefined && measured.length > 0)
+      measurements.save({
+        client: row.client_id,
+        on: row.seen_on,
+        encounter: id,
+        items: measured,
+      });
+    return saved["version"] as number;
+  };
+
+  const saveShared: PracticeEncounters["saveShared"] = (id, findings) => {
+    const { appointment_id: appointment, group_id: group } = needOpen(id);
+    if (group === null || appointment === null)
+      throw practiceError("INVALID", "Ortak not grup görüşmesine yazılır.");
+    for (const each of table.list({
+      where: "appointment_id = ? AND status = 'open'",
+      params: [appointment],
+    }))
+      table.update(each["id"] as string, each["version"] as number, {
+        findings,
+      });
+  };
+
+  /** The forms the practice made a condition of closing, that are not filled yet. */
+  const missingForms = (row: EncounterRow): string[] =>
+    (
+      data.db
+        .prepare(
+          `SELECT t.name AS name FROM practice_form_profile f
+           JOIN dynamicform_template t ON t.id = f.template_id AND t.deleted_at IS NULL
+             AND t.status = 'active'
+           WHERE f.required_at_close = 1 AND f.deleted_at IS NULL
+             AND (t.owner_kind IS NULL OR t.owner_kind = '' OR t.owner_kind = ?)
+             AND NOT EXISTS (SELECT 1 FROM dynamicform_response r WHERE r.template_id = t.id
+               AND r.owner_type = '${ENCOUNTER_TYPE}' AND r.owner_id = ? AND r.deleted_at IS NULL
+               AND r.completed_at IS NOT NULL)
+           ORDER BY t.name_sort`
+        )
+        .all(`b_${row.discipline.replaceAll("-", "_")}`, row.id) as {
+        name: string;
+      }[]
+    ).map(({ name }) => name);
+
+  const close: PracticeEncounters["close"] = (
+    id,
+    { services: done, supplies, nextControlOn, next = null }
+  ) => {
+    const row = needOpen(id);
+    const missing = missingForms(row);
+    if (missing.length > 0)
+      throw practiceError(
+        "BLOCKED",
+        `Kapatmadan önce doldurun: ${missing.join(", ")}.`
+      );
+    const on = row.seen_on;
+    if (nextControlOn != null && nextControlOn <= on)
+      throw practiceError(
+        "INVALID",
+        "Kontrol günü görüşmeden sonra olmalı.",
+        "nextControlOn"
+      );
+    if (new Set(done.map(({ service }) => service)).size < done.length)
+      throw practiceError(
+        "INVALID",
+        "Bir hizmet iki kez yazılmış; adedini artırın.",
+        "services"
+      );
+    const kept = done.map(
+      ({ service, quantity, price = null, planItem = null }): KeptService => ({
+        service,
+        quantity,
+        price,
+        planItem,
+        // A plan's item has its own price; a right is not spent on it.
+        covered:
+          planItem === null
+            ? rights.use({
+                client: row.client_id,
+                service,
+                quantity,
+                on,
+                source: sourceOf(id),
+              })
+            : 0,
+      })
+    );
+    const closedAt = nowIso();
+    table.update(id, row.version, {
+      status: "closed",
+      closed_at: closedAt,
+      locked_at: new Date(Date.parse(closedAt) + DAY_MS).toISOString(),
+      services_json: kept,
+      ...(nextControlOn === undefined
+        ? {}
+        : { next_control_on: nextControlOn }),
+    });
+    for (const { planItem } of kept)
+      if (planItem !== null) plans.advance(planItem, row.staff_id);
+    if (row.appointment_id !== null) {
+      const others = table.count({
+        where: "appointment_id = ? AND status = 'open'",
+        params: [row.appointment_id],
+      });
+      if (others === 0) calendar.finish(row.appointment_id);
+    }
+    hooks.events.emit({
+      type: "practice.encounter.closed",
+      encounterId: id,
+      clientId: row.client_id,
+      staffId: row.staff_id,
+      receptionId: row.reception_id,
+      on,
+      services: kept,
+      supplies: supplies.map(({ product, quantity, lot = null }) => ({
+        product,
+        quantity,
+        lot,
+      })),
+      nextControlOn: need(id).next_control_on,
+    });
+    return {
+      appointment:
+        next === null
+          ? null
+          : calendar.book({ ...next, client: row.client_id }),
+    };
+  };
+
+  const reopen: PracticeEncounters["reopen"] = (id, reason) => {
+    const row = need(id);
+    if (row.status !== "closed")
+      throw practiceError("WRONG_STATUS", "Yalnız kapanmış görüşme açılır.");
+    if ((row.locked_at as string) <= clock.now())
+      throw practiceError(
+        "LOCKED",
+        "Kapanalı 24 saat geçti; bu görüşme değişmez. Ek not yazın."
+      );
+    const kept = servicesOf(row);
+    for (const { covered, planItem, service } of kept) {
+      if (covered > 0) rights.giveBack(row.client_id, service, sourceOf(id));
+      if (planItem !== null) plans.retreat(planItem);
+    }
+    table.update(
+      id,
+      row.version,
+      { status: "open", closed_at: null, locked_at: null },
+      { reason }
+    );
+    hooks.events.emit({
+      type: "practice.encounter.reopened",
+      encounterId: id,
+      clientId: row.client_id,
+      reason,
+    });
+  };
+
+  const cancel: PracticeEncounters["cancel"] = (id, reason) => {
+    const row = needOpen(id);
+    table.update(id, row.version, { status: "cancelled" }, { reason });
+  };
+
+  const addendum: PracticeEncounters["addendum"] = ({
+    encounter,
+    staff,
+    text,
+    reason,
+  }) => {
+    if (need(encounter).status !== "closed")
+      throw practiceError(
+        "WRONG_STATUS",
+        "Ek not kapanmış görüşmeye yazılır; açık görüşmeyi doğrudan düzenleyin."
+      );
+    return addenda.insert({
+      encounter_id: encounter,
+      staff_id: needStaff(staff),
+      text,
+      reason,
+    })["id"] as string;
+  };
+
+  return {
+    need,
+    servicesOf,
+    open,
+    save,
+    saveShared,
+    close,
+    reopen,
+    cancel,
+    addendum,
+  };
+};
+
+export type {
+  DoneService,
+  EncounterRow,
+  KeptService,
+  PracticeEncounters,
+  UsedSupply,
+};
+export { createEncounters, ENCOUNTER_TYPE };

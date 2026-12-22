@@ -75,6 +75,9 @@ const ENGINE_TERMS = createTerms({
   waitlist: "Bekleme isteği",
   "waitlist.plural": "Bekleme listesi",
   "waitlist.acc": "bekleme isteğini",
+  encounter: "Görüşme",
+  "encounter.plural": "Görüşmeler",
+  "encounter.acc": "görüşmeyi",
   // The places an appointment takes.
   room: "Oda",
   unit: "Ünit",
