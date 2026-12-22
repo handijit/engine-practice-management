@@ -15,7 +15,11 @@ export type {
   PracticeProgramDefinition,
   PracticeProgramSpec,
 } from "./shared/program";
-export { DATABASE_FILE, PRACTICE_RECORD_TYPES } from "./shared/record-types";
+export {
+  ANONYMOUS_NAMES,
+  DATABASE_FILE,
+  PRACTICE_RECORD_TYPES,
+} from "./shared/record-types";
 export {
   ALL_RECORDS,
   isExported,
@@ -35,5 +39,6 @@ export {
   RELATION,
   RELATION_KINDS,
 } from "./shared/records/party";
+export { EMPLOYEE, SKILL, WEEKDAYS } from "./shared/records/staff";
 export { REPORT_GROUPS, REPORTS } from "./shared/reports";
 export { ENGINE_TERMS } from "./shared/terms";

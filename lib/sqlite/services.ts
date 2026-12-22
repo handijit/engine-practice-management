@@ -17,7 +17,11 @@ import type { PartyStore } from "@handijitcom/domain-party/sqlite";
 import { createProductService } from "@handijitcom/domain-product/sqlite";
 import { createFollowupService } from "@handijitcom/domain-reminder/sqlite";
 import type { FollowupService } from "@handijitcom/domain-reminder/sqlite";
-import { createSchedulingService } from "@handijitcom/domain-scheduling/sqlite";
+import {
+  createSchedulingService,
+  staffResources,
+} from "@handijitcom/domain-scheduling/sqlite";
+import type { StaffResources } from "@handijitcom/domain-scheduling/sqlite";
 import { createStockService } from "@handijitcom/domain-stock/sqlite";
 import { createTreasuryService } from "@handijitcom/domain-treasury/sqlite";
 import type { TreasuryService } from "@handijitcom/domain-treasury/sqlite";
@@ -57,6 +61,8 @@ type PracticeServices = {
   readonly products: ReturnType<typeof createProductService>;
   readonly stock: ReturnType<typeof createStockService>;
   readonly scheduling: ReturnType<typeof createSchedulingService>;
+  /** The staff in the calendar, each a resource with their hours. */
+  readonly plan: StaffResources;
   readonly entitlement: ReturnType<typeof createEntitlementService>;
   readonly commission: ReturnType<typeof createCommissionService>;
   /** The person's file on a card, with the card's own account; null without one. */
@@ -148,9 +154,45 @@ const createServices = (
     hooks.events.emit({ type: "practice.client.merged", fromId, toId });
   };
 
+  /**
+   * Who pays for the one file: the relative the kept one names, else the other's. Only one
+   * relative pays and one is called first; the marks of the others go.
+   */
+  const mergePayers = (going: ClientKeys, kept: ClientKeys): void => {
+    const file = clients.require(kept.clientId);
+    const theirs = clients.require(going.clientId)["account_id"] as string;
+    const isOwn = file["account_id"] === kept.accountId;
+    const accountId =
+      isOwn && theirs !== going.accountId
+        ? theirs
+        : (file["account_id"] as string);
+    clients.update(kept.clientId, file["version"] as number, {
+      account_id: accountId,
+    });
+    const payer = party.accounts.get(accountId as AccountId)?.contactId;
+    let hasPrimary = false;
+    for (const link of [kept, going].flatMap(({ contactId }) =>
+      party.links.list(contactId as never)
+    )) {
+      const isPayer = link.isPayer && link.relatedId === payer;
+      const isPrimary = link.isPrimary && !hasPrimary;
+      hasPrimary ||= link.isPrimary;
+      if (isPayer !== link.isPayer || isPrimary !== link.isPrimary)
+        party.links.save({
+          id: link.id,
+          version: link.version,
+          contactId: link.contactId,
+          relatedId: link.relatedId,
+          isPayer,
+          isPrimary,
+        });
+    }
+  };
+
   const mergeContacts = (from: string, to: string): void => {
     const going = clientOf(from);
     const kept = clientOf(to);
+    if (going !== null && kept !== null) mergePayers(going, kept);
     if (going !== null && kept !== null)
       mergeFiles(going.clientId, kept.clientId);
     // An owner's animals, or the one file there is.
@@ -272,6 +314,9 @@ const createServices = (
     products,
     stock,
     scheduling,
+    plan: staffResources(data, scheduling, {
+      subjectType: PRACTICE_RECORD_TYPES.staff,
+    }),
     entitlement,
     commission,
     clientOf,

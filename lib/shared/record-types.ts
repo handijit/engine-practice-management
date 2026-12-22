@@ -10,6 +10,13 @@ const PRACTICE_RECORD_TYPES = Object.freeze({
   client: "practice.client",
   contact: "party.contact",
   account: "party.account",
+  staff: "employee.staff",
 } as const);
 
-export { DATABASE_FILE, PRACTICE_RECORD_TYPES };
+/** What a destroyed person's figures stand under. */
+const ANONYMOUS_NAMES = Object.freeze({
+  person: "Anonim kişi",
+  animal: "Anonim hayvan",
+} as const);
+
+export { ANONYMOUS_NAMES, DATABASE_FILE, PRACTICE_RECORD_TYPES };

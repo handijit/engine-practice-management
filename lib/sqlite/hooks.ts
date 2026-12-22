@@ -1,4 +1,8 @@
 import type { StatementSource } from "@handijitcom/domain-party";
+import type {
+  DisposalGroup,
+  DisposalMethod,
+} from "@handijitcom/domain-privacy";
 import type { EventBus } from "@handijitcom/engine-kit";
 
 /** A person's file with the card and the account that pay for it. */
@@ -45,6 +49,14 @@ type StaffWork = {
   readonly count: number;
 };
 
+/** What a destruction is about to take: cards, files, and the id of every row that goes. */
+type DestroyedFiles = {
+  readonly contacts: readonly string[];
+  readonly files: readonly string[];
+  readonly ids: readonly string[];
+  readonly method: DisposalMethod;
+};
+
 /**
  * The places a later module or a sector adds to an earlier one (engine document section 2): each
  * a list the earlier module reads when it answers.
@@ -58,9 +70,11 @@ type PracticeHooks = {
   ) => Readonly<Record<string, unknown>>)[];
   readonly staffWork: {
     readonly preview: (staffId: string, leftOn: string) => readonly StaffWork[];
+    /** The work follows its file (`targetOf`); what has no file is shared among `targets`. */
     readonly handover: (
       staffId: string,
-      targetId: string,
+      targets: readonly string[],
+      targetOf: ReadonlyMap<string, string>,
       leftOn: string
     ) => void;
   }[];
@@ -70,6 +84,10 @@ type PracticeHooks = {
   readonly statementSources: Map<string, StatementSource>;
   /** Why a file must not be destroyed yet (an open plan); null when nothing holds it. */
   readonly disposalHolds: ((clientId: string) => string | null)[];
+  /** The rows of other packages that go with a file, or stay without it. */
+  readonly disposalGroups: ((
+    destroyed: DestroyedFiles
+  ) => readonly DisposalGroup[])[];
 };
 
 const createHooks = (events: EventBus): PracticeHooks => ({
@@ -80,10 +98,12 @@ const createHooks = (events: EventBus): PracticeHooks => ({
   fileUses: [],
   statementSources: new Map(),
   disposalHolds: [],
+  disposalGroups: [],
 });
 
 export type {
   ClientKeys,
+  DestroyedFiles,
   PracticeEvent,
   PracticeHooks,
   StaffWork,

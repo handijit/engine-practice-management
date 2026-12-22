@@ -60,7 +60,7 @@ const createFileNumbers = ({
   const holder = (key: string) =>
     store.list({ where: "file_no_key = ?", params: [key], limit: 1 })[0];
   return {
-    columns: (given, previous) => {
+    columns: (given, previous): Readonly<Record<string, string>> => {
       const wanted = typeof given === "string" ? given.trim() : "";
       if (wanted === "") {
         if (previous !== null) return {};

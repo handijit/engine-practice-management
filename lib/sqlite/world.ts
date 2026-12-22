@@ -28,6 +28,8 @@ import type {
 import { createHooks } from "./hooks";
 import type { PracticeHooks } from "./hooks";
 import { SETTING_TABLE } from "./schema";
+import { createPrivacy } from "./privacy";
+import type { PrivacyService } from "./privacy";
 import { createServices } from "./services";
 import type { PracticeServices } from "./services";
 
@@ -48,6 +50,8 @@ type PracticeWorld = EngineWorld & {
   readonly outputs: Outputs;
   /** The domain packages' services. */
   readonly services: PracticeServices;
+  /** Notices, consents, retention rules and destruction. */
+  readonly privacy: PrivacyService;
   /** What the later modules and the sector add to the earlier ones. */
   readonly hooks: PracticeHooks;
   /**
@@ -73,6 +77,7 @@ const createWorld = (
   const { context, undo } = engine;
   const { data, transaction } = context;
   const hooks = createHooks(context.events);
+  const services = createServices(context, hooks);
   const records = new Map<string, RecordService>();
   const operations: OperationWorld = {
     isModuleOn: program.isModuleOn,
@@ -96,7 +101,8 @@ const createWorld = (
       stylesheet,
     }),
     hooks,
-    services: createServices(context, hooks),
+    services,
+    privacy: createPrivacy(engine, services, hooks),
     bridge: (definition, service) => {
       records.set(definition.id, service);
       return serviceRecordOps(definition, service, {

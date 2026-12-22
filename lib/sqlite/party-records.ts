@@ -1,3 +1,4 @@
+import { DATA_TEXTS, DataError } from "@handijitcom/data";
 import { createStore } from "@handijitcom/data/sqlite";
 import type {
   Contact,
@@ -19,6 +20,7 @@ import {
   fieldOf,
   inClause,
   readPage,
+  searchClause,
 } from "@handijitcom/engine-kit/sqlite";
 import { sortKeyTr } from "@handijitcom/tr";
 
@@ -354,14 +356,7 @@ const relationRecord = ({ data, services }: PracticeWorld): RecordService => {
         from,
         where: allOf([
           { sql: "l.deleted_at IS NULL", params: [] },
-          ...(search.trim() === ""
-            ? []
-            : [
-                {
-                  sql: "r.name_sort LIKE '%' || ? || '%'",
-                  params: [sortKeyTr(search.trim())],
-                },
-              ]),
+          searchClause("r.search", search),
           inClause("f.id", filters["client"] ?? []),
         ]),
         orderBy: `${sort.field === "relation_kind" ? `l.kind ${direction}, r.name_sort` : `r.name_sort ${direction}`}, l.id`,
@@ -375,9 +370,10 @@ const relationRecord = ({ data, services }: PracticeWorld): RecordService => {
       const previous = before as RelationRow | null;
       const value = fieldOf(values, previous);
       if (previous !== null && previous.version !== version)
-        throw practiceError(
-          "CONFLICT",
-          "Yakın bu arada değişti; sayfayı yenileyip yeniden deneyin."
+        throw new DataError(
+          DATA_TEXTS.store.versionConflict,
+          "VERSION_CONFLICT",
+          { details: { currentVersion: previous.version } }
         );
       const clientId = value("client") as string;
       const file = files.require(clientId);

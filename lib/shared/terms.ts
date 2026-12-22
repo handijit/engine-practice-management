@@ -34,6 +34,10 @@ const ENGINE_TERMS = createTerms({
   staff: "Uzman",
   "staff.plural": "Uzmanlar",
   "staff.acc": "uzmanı",
+  "staff.gen": "uzmanın",
+  branch: "Branş",
+  "branch.plural": "Branşlar",
+  "branch.acc": "branşı",
 });
 
 export { ENGINE_TERMS };

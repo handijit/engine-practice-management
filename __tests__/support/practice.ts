@@ -61,6 +61,9 @@ const openPractice = (options: TestWorldOptions = {}) => {
     add("party.animal", { name, owner: of.id, ...more });
   const institution = (name: string, more: Values = {}): Row =>
     add("party.institution", { name, kind: "insurance", ...more });
+  /** A person who works here. */
+  const employee = (name: string, more: Values = {}): Row =>
+    add("staff.employee", { name, ...more });
   const file = (id: string) =>
     call<{
       client: Row;
@@ -88,6 +91,7 @@ const openPractice = (options: TestWorldOptions = {}) => {
     owner,
     animal,
     institution,
+    employee,
     file,
     phone,
   };

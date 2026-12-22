@@ -32,7 +32,8 @@ const projects = preset.test?.projects?.map((project) =>
       mergeConfig(project, {
         test: { setupFiles: [DOM_SETUP], testTimeout: 30_000 },
       })
-    : project
+    : // Every scenario opens an encrypted file of its own and migrates it.
+      mergeConfig(project as object, { test: { testTimeout: 30_000 } })
 );
 
 export default mergeConfig(

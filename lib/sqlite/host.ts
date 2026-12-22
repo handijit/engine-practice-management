@@ -20,6 +20,7 @@ import { dashboardModule } from "./modules/dashboard";
 import { partyModule } from "./modules/party";
 import { sampleModule } from "./modules/sample";
 import { shellModule } from "./modules/shell";
+import { staffModule } from "./modules/staff";
 import { transferModule } from "./modules/transfer";
 import { ENGINE } from "./schema";
 import { createWorld } from "./world";
@@ -70,6 +71,7 @@ const createPracticeDataHost = ({
         ...coreModule(world),
         ...attachmentsModule(world),
         ...partyModule(world, createAccounts(world)),
+        ...staffModule(world),
         ...shellModule(world),
         ...dashboardModule(world),
         ...transferModule(world),

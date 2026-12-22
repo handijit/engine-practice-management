@@ -1,0 +1,246 @@
+import { findText } from "@handijitcom/domain-privacy/testing";
+import { describe, expect, it } from "vitest";
+
+import { openPractice, tl } from "../support/practice";
+import type { Practice, Row } from "../support/practice";
+
+/** A document of a file, as main's half of domain-attachment records it. */
+const attach = (clinic: Practice, clientId: string, title: string): string => {
+  const { attachments } = clinic.engine().services;
+  attachments.putFile({
+    hash: "a".repeat(64),
+    storedName: `${"a".repeat(64)}.jpg`,
+    size: 10,
+    mime: "image/jpeg",
+    extension: "jpg",
+    kind: "image",
+    width: null,
+    height: null,
+    thumbnail: null,
+  } as never);
+  return attachments.createDocument({
+    entity: { type: "practice.client", id: clientId },
+    title,
+    file: { hash: "a".repeat(64), fileName: `${title}.jpg` },
+  } as never).id;
+};
+
+const execute = async (
+  clinic: Practice,
+  client: Row,
+  method: "delete" | "anonymize",
+  subject = "party.contact"
+) =>
+  (
+    await clinic.engine().privacy.disposal.execute({
+      reason: "request",
+      items: [
+        {
+          subject,
+          id: (subject === "party.contact"
+            ? client["contact_id"]
+            : client.id) as string,
+          method,
+        },
+      ],
+    })
+  ).items[0];
+
+describe("a person destroyed", () => {
+  it("leaves none of their words, nor of the relative only they had", async () => {
+    const clinic = openPractice();
+    const { data, privacy } = clinic.engine();
+    const institution = clinic.institution("Güven Sigorta");
+    const client = clinic.client("Zeynep Karadağ", {
+      tax_number: "10000000146",
+      email: "zeynep@ornek.com",
+      address: "Nar Sokak 5",
+      alert_note: "Penisilin alerjisi",
+      birth_date: "1990-01-01",
+    });
+    clinic.add("party.relation", {
+      client: client.id,
+      name: "Hüseyin Karadağ",
+      phone: "0532 999 88 77",
+      relation_kind: "spouse",
+    });
+    clinic.add("party.coverage", {
+      client: client.id,
+      institution: institution["account_id"],
+      policy_no: "POL-7788",
+    });
+    attach(clinic, client.id, "Akciğer grafisi");
+    const { revision } = privacy.notices.publish("Metin", {
+      code: "photo",
+      kind: "consent",
+    });
+    privacy.consents.record({
+      contactId: client["contact_id"] as string,
+      revisionId: revision.id,
+      channel: "signature",
+      note: "Dergide yayımlanır",
+    });
+    const words = [
+      "Zeynep",
+      "Karadağ",
+      "karadag",
+      "Hüseyin",
+      "5329998877",
+      "10000000146",
+      "Nar Sokak",
+      "Penisilin",
+      "POL-7788",
+      "Akciğer",
+      "Dergide",
+    ];
+    expect(findText(data.db, ...words)).not.toEqual([]);
+    expect(await execute(clinic, client, "delete")).toMatchObject({
+      outcome: "done",
+    });
+    expect(findText(data.db, ...words)).toEqual([]);
+    expect(clinic.get("party.institution", institution.id)["name"]).toBe(
+      "Güven Sigorta"
+    );
+  });
+
+  it("who owes, or was ever charged, is not deleted; made anonymous the figures stay", async () => {
+    const clinic = openPractice();
+    const client = clinic.client("Zeynep Karadağ", {
+      opening_balance: tl(400),
+    });
+    expect(await execute(clinic, client, "delete")).toMatchObject({
+      outcome: "blocked",
+      causes: expect.arrayContaining([
+        expect.objectContaining({ code: "open_account" }),
+        expect.objectContaining({ code: "has_money" }),
+      ]) as unknown,
+    });
+    const { party } = clinic.engine().services;
+    party.ledger.post({
+      accountId: client["account_id"],
+      date: "2026-12-22",
+      kind: "collection",
+      side: "credit",
+      amount: tl(400),
+      currency: "TRY",
+    } as never);
+    expect(await execute(clinic, client, "delete")).toMatchObject({
+      outcome: "blocked",
+      causes: expect.arrayContaining([
+        expect.objectContaining({ code: "has_money" }),
+      ]) as unknown,
+    });
+    expect(await execute(clinic, client, "anonymize")).toMatchObject({
+      outcome: "done",
+    });
+    const { data } = clinic.engine();
+    expect(findText(data.db, "Zeynep", "Karadağ")).toEqual([]);
+    expect(clinic.get("party.client", client.id)).toMatchObject({
+      name: "Anonim kişi",
+      phone: null,
+      client_status: "passive",
+    });
+    expect(
+      clinic.call("party.account.statement", { account: client["account_id"] })
+    ).toMatchObject({ debitTotal: tl(400), creditTotal: tl(400) });
+  });
+
+  it("takes the card that was merged into theirs along", async () => {
+    const clinic = openPractice();
+    const [kept, going] = [
+      clinic.client("Ali Can", { alert_note: "Astım" }),
+      clinic.client("Ali Canan"),
+    ];
+    clinic.call("party.duplicates.merge", {
+      keep: kept.id,
+      merge: going.id,
+      version: going.version,
+    });
+    expect(await execute(clinic, kept, "delete")).toMatchObject({
+      outcome: "done",
+    });
+    expect(findText(clinic.engine().data.db, "Canan", "Astım")).toEqual([]);
+  });
+
+  it("a relative of someone else's file is held until that bond goes", async () => {
+    const clinic = openPractice();
+    const child = clinic.client("Efe Can");
+    const parent = clinic.client("Ali Can", { phone: "0532 555 44 33" });
+    clinic.add("party.relation", {
+      client: child.id,
+      name: "Ali Can",
+      phone: "0532 555 44 33",
+      relation_kind: "parent",
+    });
+    expect(await execute(clinic, parent, "delete")).toMatchObject({
+      outcome: "blocked",
+      causes: [{ code: "relative" }],
+    });
+  });
+
+  it("a later module holds a file and adds its own rows", async () => {
+    const clinic = openPractice();
+    const client = clinic.client("Ali Can");
+    const { hooks } = clinic.engine();
+    const asked: unknown[] = [];
+    hooks.disposalGroups.push(({ files, method }) => {
+      asked.push({ files, method });
+      return [];
+    });
+    hooks.disposalHolds.push(() => "Süren planı var.");
+    hooks.disposalHolds.push(() => null);
+    expect(await execute(clinic, client, "delete")).toMatchObject({
+      outcome: "blocked",
+      causes: [{ code: "in_progress" }],
+    });
+    expect(asked).toContainEqual({ files: [client.id], method: "delete" });
+  });
+});
+
+describe("an animal destroyed", () => {
+  it("goes by itself; its owner and their other animals stay", async () => {
+    const clinic = openPractice();
+    const owner = clinic.owner("Ece Er");
+    const [cat, dog] = [
+      clinic.animal("Boncuk", owner, { alert_note: "Isırır" }),
+      clinic.animal("Karabaş", owner),
+    ];
+    attach(clinic, cat.id, "Boncuk kan tahlili");
+    expect(
+      await execute(clinic, cat, "delete", "practice.client")
+    ).toMatchObject({ outcome: "done" });
+    expect(findText(clinic.engine().data.db, "Boncuk", "Isırır")).toEqual([]);
+    expect(
+      await execute(clinic, dog, "anonymize", "practice.client")
+    ).toMatchObject({ outcome: "done" });
+    expect(clinic.get("party.animal", dog.id)["name"]).toBe("Anonim hayvan");
+    expect(clinic.get("party.owner", owner.id)["name"]).toBe("Ece Er");
+  });
+
+  it("goes with its owner", async () => {
+    const clinic = openPractice();
+    const owner = clinic.owner("Ece Er");
+    clinic.animal("Boncuk", owner);
+    expect(
+      await clinic.engine().privacy.disposal.execute({
+        reason: "request",
+        items: [
+          { subject: "party.contact", id: owner.id, method: "anonymize" },
+        ],
+      })
+    ).toMatchObject({ items: [{ outcome: "done" }] });
+    expect(findText(clinic.engine().data.db, "Boncuk", "Ece Er")).toEqual([]);
+  });
+
+  it("a person's file is not destroyed without the person", async () => {
+    const clinic = openPractice();
+    expect(
+      await execute(
+        clinic,
+        clinic.client("Ali Can"),
+        "delete",
+        "practice.client"
+      )
+    ).toMatchObject({ outcome: "blocked", causes: [{ code: "person_file" }] });
+  });
+});
