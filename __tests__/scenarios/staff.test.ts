@@ -86,6 +86,7 @@ describe("S12: a person who leaves", () => {
         { key: "clients", label: "Danışanlar", count: 5 },
         { key: "plans", count: 0 },
         { key: "appointments", label: "Gelecek randevular", count: 0 },
+        { key: "followups", label: "Açık takip", count: 0 },
       ],
       clients: { length: 5 },
     });

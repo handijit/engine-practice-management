@@ -343,10 +343,9 @@ describe("closing an encounter", () => {
     );
     clinic.call("forms.profile.save", {
       template: form,
-      version: clinic.call<{ version: number | null }>(
-        "forms.profile.get",
-        { template: form }
-      ).version,
+      version: clinic.call<{ version: number | null }>("forms.profile.get", {
+        template: form,
+      }).version,
       requiredAtClose: true,
       scores: [],
     });

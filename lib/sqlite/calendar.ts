@@ -65,6 +65,8 @@ type Booking = {
   readonly note?: string | undefined;
   /** The request of the waiting list it answers. */
   readonly waitlist?: string | null | undefined;
+  /** The row of Takip it answers. */
+  readonly followup?: string | null | undefined;
   /** Why it is written over a conflict; refused with the conflicts without it. */
   readonly override?: string | null | undefined;
 };
@@ -422,6 +424,7 @@ const createCalendar = ({
     address = "",
     note = "",
     waitlist = null,
+    followup = null,
     override = null,
   }) => {
     if ((client === null) === (group === null))
@@ -487,6 +490,9 @@ const createCalendar = ({
       // Another hour is another promise: it is confirmed again.
       confirmed_at:
         previous?.startsAt === startsAt ? previous.confirmedAt : null,
+      ...(previous === null || previous.startsAt === startsAt
+        ? {}
+        : { reminded_json: {} }),
     };
     const id = (
       previous === null
@@ -513,6 +519,7 @@ const createCalendar = ({
             ? membersOf(group as string).map((member) => member.client)
             : [client],
         startsAt,
+        followup,
       });
     return id;
   };

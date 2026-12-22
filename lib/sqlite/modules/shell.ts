@@ -1,4 +1,7 @@
-import { ALL_RECORDS } from "@handijitcom/engine-practice-management";
+import {
+  ALL_RECORDS,
+  FOLLOWUP_RULE,
+} from "@handijitcom/engine-practice-management";
 import { firstRunOps, searchOps } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 
@@ -15,6 +18,8 @@ const shellModule = (world: PracticeWorld): OperationTable => {
       hasRecords: () =>
         ALL_RECORDS.some(
           (record) =>
+            // A new file has the program's own rules.
+            record.id !== FOLLOWUP_RULE.id &&
             program.isModuleOn(record.module) &&
             world.record(record.id).list({
               search: "",

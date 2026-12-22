@@ -22,7 +22,9 @@ import { consentModule } from "./modules/consent";
 import { coreModule } from "./modules/core";
 import { dashboardModule } from "./modules/dashboard";
 import { encountersModule } from "./modules/encounters";
+import { followupsModule } from "./modules/followups";
 import { formsModule } from "./modules/forms";
+import { messagingModule } from "./modules/messaging";
 import { partyModule } from "./modules/party";
 import { plansModule } from "./modules/plans";
 import { retentionModule } from "./modules/retention";
@@ -105,6 +107,8 @@ const createPracticeDataHost = ({
         ...plansModule(world, plans),
         ...calendarModule(world, calendar),
         ...encountersModule(world, encounters),
+        ...messagingModule(world),
+        ...followupsModule(world),
         ...retentionModule(world),
         ...shellModule(world),
         ...dashboardModule(world),

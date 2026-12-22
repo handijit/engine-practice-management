@@ -25,8 +25,8 @@ table of section 3.1 and every domain package's is in the first migration.
 
 ## Open
 
-- Modules `calendar`, `plans`, `encounters`, `messaging`, `followups`, `quotes`, `billing`, `commission`, `stock`,
-  `labwork`, `reception`, and the whole menu. The next is `calendar`, after `plans`' tables.
+- Data side written, screens to come: `plans`, `calendar`, `encounters`, `messaging`, `followups`.
+- To write: `quotes`, `billing` (next), `commission`, `stock`, `labwork`, `reception`, and the whole menu.
 - `account-statement` is `party`'s output; `billing` adds how its documents are named (`statementSources`).
 - A module that locks a day or a period (`billing`, `encounters`) gives the lock to `beforeWrite` of
   `createEngineDataHost` too, or "Geri al" changes a locked record; a test proves the refusal.

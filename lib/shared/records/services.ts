@@ -71,6 +71,14 @@ const SERVICE = defineRecord({
       display: "name",
       table: "employee_skill",
     },
+    followup_rule: {
+      kind: "ref",
+      label: { term: "followupRule" },
+      record: "followup_rule",
+      display: "name",
+      table: "reminder_followup_rule",
+      help: "Hizmet yapıldıktan sonra ne zaman aranacağı; kuralı Takip › Kurallar'da yazılır.",
+    },
     checklist: {
       kind: "rows",
       label: "Gereken belgeler",

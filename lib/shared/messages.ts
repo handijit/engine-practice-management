@@ -8,11 +8,45 @@ type MessageText = {
   readonly marks: readonly string[];
 };
 
+/** What a text about an appointment fills; none names a service, a finding or a diagnosis. */
+const VISIT = ["tarih", "saat", "uzman"];
+
 /**
  * The program's ready texts (ORTAK section 13: the program sends nothing, the user presses Send
  * in WhatsApp). Every text also has {müşteri}, {firma} and {telefon}.
  */
-const MESSAGE_TEXTS: readonly MessageText[] = Object.freeze([]);
+const MESSAGE_TEXTS: readonly MessageText[] = Object.freeze([
+  {
+    kind: "appointment",
+    label: "Randevu teyidi",
+    setting: "messaging.text.appointment",
+    marks: VISIT,
+  },
+  {
+    kind: "appointmentReminder",
+    label: "Randevu hatırlatması",
+    setting: "messaging.text.appointmentReminder",
+    marks: VISIT,
+  },
+  {
+    kind: "followup",
+    label: "Kontrol zamanı",
+    setting: "messaging.text.followup",
+    marks: ["tarih"],
+  },
+  {
+    kind: "waitlist",
+    label: "Boşalan saat",
+    setting: "messaging.text.waitlist",
+    marks: ["tarih", "saat"],
+  },
+  {
+    kind: "documentExpiry",
+    label: "Belge bitişi",
+    setting: "messaging.text.documentExpiry",
+    marks: ["belge", "tarih"],
+  },
+]);
 
 /** Every setting's value until the user changes it. */
 const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
@@ -21,6 +55,16 @@ const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
   "consent.healthProfession": true,
   // An appointment given up fewer hours before is a late one.
   "calendar.cancelHours": 24,
+  "messaging.text.appointment":
+    "Merhaba {müşteri}, {tarih} günü saat {saat} için randevunuz oluşturuldu. Uzmanınız: {uzman}. {firma} {telefon}",
+  "messaging.text.appointmentReminder":
+    "Merhaba {müşteri}, {tarih} günü saat {saat} randevunuzu hatırlatırız. Gelemeyecekseniz bize yazın. {firma} {telefon}",
+  "messaging.text.followup":
+    "Merhaba {müşteri}, {tarih} için planlanan kontrolünüzün zamanı geldi. Uygun gününüzü yazarsanız randevu verelim. {firma} {telefon}",
+  "messaging.text.waitlist":
+    "Merhaba {müşteri}, {tarih} günü saat {saat} için yer açıldı. Gelmek isterseniz bize yazın. {firma} {telefon}",
+  "messaging.text.documentExpiry":
+    "Merhaba {müşteri}, {belge} belgenizin süresi {tarih} günü bitiyor. Yenilediğinizde bize iletin. {firma} {telefon}",
 });
 
 export type { MessageText };

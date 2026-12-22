@@ -1,0 +1,91 @@
+/** Why somebody is called again (engine document section 3.2), in the words of Takip. */
+type FollowupKind = {
+  readonly id: string;
+  readonly label: string;
+  /** What its rule is measured in, as its form asks. */
+  readonly rule: string;
+  /** The measure of a new file. */
+  readonly value: number;
+};
+
+/** The kinds with one measure: the program looks for whom they find. */
+const FOLLOWUP_KINDS = Object.freeze([
+  {
+    id: "control",
+    label: "Kontrol zamanı",
+    rule: "Kontrol gününden kaç gün önce",
+    value: 3,
+  },
+  {
+    id: "plan_item_postponed",
+    label: "Yarım plan",
+    rule: "Hatırlatma gününden kaç gün önce",
+    value: 0,
+  },
+  {
+    id: "no_visit",
+    label: "Uzun süredir gelmeyen",
+    rule: "Son gelişinden kaç gün sonra",
+    value: 180,
+  },
+  {
+    id: "document_expiry",
+    label: "Belge bitişi",
+    rule: "Belgenin bitişinden kaç gün önce",
+    value: 30,
+  },
+  {
+    id: "entitlement_low",
+    label: "Hakkı azalan",
+    rule: "Kaç seans kalınca",
+    value: 2,
+  },
+  {
+    id: "absence",
+    label: "Devamsızlık",
+    rule: "Üst üste kaç kez gelmeyince",
+    value: 2,
+  },
+] as const satisfies readonly FollowupKind[]);
+
+/** The kinds a practice writes its own rules of: days after something was done. */
+const STEP_KINDS = Object.freeze([
+  { id: "service_done", label: "Yapılan hizmetten sonra" },
+  { id: "diagnosis_group", label: "Tanı grubuna göre" },
+] as const);
+
+/** One that a person wrote by hand, for a reason of their own. */
+const MANUAL_FOLLOWUP = Object.freeze({ id: "manual", label: "Elle eklenen" });
+
+type ValueKind = (typeof FOLLOWUP_KINDS)[number]["id"];
+type StepKind = (typeof STEP_KINDS)[number]["id"];
+
+const FOLLOWUP_STATUSES = Object.freeze([
+  { value: "open", label: "Aranacak" },
+  { value: "contacted", label: "Arandı" },
+  { value: "retry", label: "Tekrar ara" },
+  { value: "booked", label: "Randevu verildi" },
+  { value: "dismissed", label: "İstemiyor" },
+  { value: "closed", label: "Kapandı" },
+] as const);
+
+/** The tabs of Takip and what each lists; a kind without a tab is in "Tümü". */
+const FOLLOWUP_TABS = Object.freeze([
+  {
+    id: "control",
+    label: "Kontrol zamanı",
+    kinds: ["control", "service_done", "diagnosis_group"],
+  },
+  { id: "plan", label: "Yarım plan", kinds: ["plan_item_postponed"] },
+  { id: "lapsed", label: "Uzun süredir gelmeyen", kinds: ["no_visit"] },
+  { id: "documents", label: "Belge bitişi", kinds: ["document_expiry"] },
+] as const);
+
+export type { StepKind, ValueKind };
+export {
+  FOLLOWUP_KINDS,
+  FOLLOWUP_STATUSES,
+  FOLLOWUP_TABS,
+  MANUAL_FOLLOWUP,
+  STEP_KINDS,
+};

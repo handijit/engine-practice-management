@@ -33,7 +33,7 @@ import { PRACTICE_TABLE } from "../schema";
 import type { PracticeWorld } from "../world";
 
 /** The end of time in ISO 8601: the newest entries come first. */
-const NOW_OR_LATER = "9999-12-31T23:59:59.999Z";
+const NOW_OR_LATER = "9998-12-31T23:59:59.999Z";
 
 /** `party`: the files, whom they are tied to, who pays, and one file made of two. */
 const partyModule = (

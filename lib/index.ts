@@ -75,6 +75,15 @@ export {
 } from "./shared/records/calendar";
 export { ENCOUNTER, ENCOUNTER_STATUSES } from "./shared/records/encounters";
 export {
+  FOLLOWUP_KINDS,
+  FOLLOWUP_STATUSES,
+  FOLLOWUP_TABS,
+  MANUAL_FOLLOWUP,
+  STEP_KINDS,
+} from "./shared/followups";
+export type { StepKind, ValueKind } from "./shared/followups";
+export { FOLLOWUP_RULE, measureField } from "./shared/records/followups";
+export {
   CONSENT_CHANNELS,
   CONSENT_NOTICE,
   CONSENT_RECORD,

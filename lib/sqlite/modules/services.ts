@@ -115,6 +115,24 @@ const cardRecord = (
   };
 };
 
+/** The rule a service's card names: one that counts days after a service. */
+const stepRule = (
+  { services: { followups } }: PracticeWorld,
+  ruleId: string | null
+): string | null => {
+  if (
+    ruleId !== null &&
+    followups.rules.list().find((rule) => rule.id === ruleId)?.trigger !==
+      "service_done"
+  )
+    throw practiceError(
+      "INVALID",
+      "“Yapılan hizmetten sonra” türünde bir takip kuralı seçin.",
+      "followup_rule"
+    );
+  return ruleId;
+};
+
 const serviceRecord = (world: PracticeWorld): RecordService =>
   cardRecord(world, {
     table: "service",
@@ -123,6 +141,7 @@ const serviceRecord = (world: PracticeWorld): RecordService =>
       duration: row["duration_min"],
       prep_time: row["prep_min"],
       discipline: row["discipline"] === "" ? null : row["discipline"],
+      followup_rule: row["followup_rule_id"],
       checklist: titlesOf(row).map((title) => ({
         title,
       })),
@@ -141,6 +160,10 @@ const serviceRecord = (world: PracticeWorld): RecordService =>
       duration_min: value("duration"),
       prep_min: value("prep_time"),
       discipline: value("discipline") ?? "",
+      followup_rule_id: stepRule(
+        world,
+        value("followup_rule") as string | null
+      ),
       checklist_json: (
         (value("checklist") ?? []) as readonly { title: string }[]
       ).map(({ title }) => title),

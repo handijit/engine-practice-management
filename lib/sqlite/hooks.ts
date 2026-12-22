@@ -74,6 +74,8 @@ type PracticeEvent =
       readonly appointmentId: string;
       readonly clientIds: readonly string[];
       readonly startsAt: string;
+      /** The row of Takip it was given from. */
+      readonly followup: string | null;
     }
   | {
       readonly type: "practice.appointment.moved";

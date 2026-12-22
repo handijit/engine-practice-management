@@ -127,8 +127,9 @@ const encountersModule = (
       all<{ on: string }>(
         `SELECT next_control_on AS "on" FROM practice_encounter
          WHERE client_id = ? AND status = 'closed' AND deleted_at IS NULL
-         ORDER BY started_at DESC LIMIT 1`,
-        clientId
+           AND next_control_on >= ? ORDER BY started_at DESC LIMIT 1`,
+        clientId,
+        clock.today()
       )[0]?.on ?? null,
   }));
   hooks.disposalHolds.push((clientId) =>

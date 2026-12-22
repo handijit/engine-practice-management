@@ -15,8 +15,6 @@ import type { Account, AccountId, Contact } from "@handijitcom/domain-party";
 import { createPartyStore } from "@handijitcom/domain-party/sqlite";
 import type { PartyStore } from "@handijitcom/domain-party/sqlite";
 import { createProductService } from "@handijitcom/domain-product/sqlite";
-import { createFollowupService } from "@handijitcom/domain-reminder/sqlite";
-import type { FollowupService } from "@handijitcom/domain-reminder/sqlite";
 import {
   createSchedulingService,
   staffResources,
@@ -33,6 +31,8 @@ import type { EngineContext } from "@handijitcom/engine-kit/sqlite";
 import { sortKeyTr } from "@handijitcom/tr";
 
 import type { ClientKeys, PracticeHooks } from "./hooks";
+import { createFollowups } from "./followups";
+import type { PracticeFollowups } from "./followups";
 import { PRACTICE_TABLE, PRACTICE_TABLES } from "./schema";
 
 /** The engine's own columns that name a record of `table`. */
@@ -56,7 +56,7 @@ type PracticeServices = {
   readonly treasury: TreasuryService;
   readonly billingSchedule: BillingScheduleService;
   readonly documents: CommercialDocumentService;
-  readonly followups: FollowupService;
+  readonly followups: PracticeFollowups;
   readonly attachments: ReturnType<typeof createAttachmentStore>;
   readonly customFields: ReturnType<typeof createCustomFieldStore>;
   readonly forms: ReturnType<typeof createDynamicFormService>;
@@ -281,7 +281,7 @@ const createServices = (
     contacts: party.contacts,
     onEvent,
   });
-  const followups = createFollowupService({ context: data, triggers: [] });
+  const followups = createFollowups(data);
   const attachments = createAttachmentStore(data);
   const customFields = createCustomFieldStore(data);
   const forms = createDynamicFormService(data, { onEvent });

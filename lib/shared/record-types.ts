@@ -8,6 +8,10 @@ const DATABASE_FILE = "veri.db";
 const PRACTICE_RECORD_TYPES = Object.freeze({
   /** A person's or an animal's file. */
   client: "practice.client",
+  encounter: "practice.encounter",
+  planItem: "practice.plan_item",
+  appointment: "practice.appointment",
+  coverage: "practice.coverage",
   contact: "party.contact",
   account: "party.account",
   staff: "employee.staff",

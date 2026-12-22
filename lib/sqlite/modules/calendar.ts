@@ -1,5 +1,11 @@
 import { createStore } from "@handijitcom/data/sqlite";
-import { addDays, addMonths, getIsoWeekday } from "@handijitcom/date";
+import {
+  addDays,
+  addMonths,
+  getIsoWeekday,
+  instantToZonedTime,
+  zonedTimeToInstant,
+} from "@handijitcom/date";
 import type { WorkingCalendar } from "@handijitcom/domain-scheduling";
 import { SCHEDULING_TABLES } from "@handijitcom/domain-scheduling/sqlite";
 import type { EngineError } from "@handijitcom/engine-kit";
@@ -45,6 +51,11 @@ const wallTime = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Gün ve saat seçin.");
 const timeOfDay = z.string().regex(/^\d{2}:\d{2}$/, "Saat yazın.");
+/** The company's wall time of an instant, as the calendar writes it. */
+const wallOf = (instant: string): string => {
+  const { date, time } = instantToZonedTime(new Date(instant));
+  return `${date}T${time.slice(0, 5)}`;
+};
 const optionalId = id.nullable().optional();
 const minutes = z.number().int().min(5).max(1440).nullable().optional();
 const override = z
@@ -471,13 +482,18 @@ const calendarModule = (
       ofClient(
         clientId,
         "x.starts_at < ?",
-        [before.slice(0, 16)],
+        [wallOf(before)],
         "DESC",
         limit
       ).map((line) => ({
         kind: "appointment",
         id: line.id,
-        at: `${line.startsAt}:00.000Z`,
+        at: new Date(
+          zonedTimeToInstant(
+            line.startsAt.slice(0, 10),
+            line.startsAt.slice(11)
+          )
+        ).toISOString(),
         title: line.serviceName,
         detail: labelOf(line.status),
       })),
@@ -775,6 +791,7 @@ const calendarModule = (
           address: z.string().max(300).optional(),
           note: z.string().max(1000).optional(),
           waitlist: optionalId,
+          followup: optionalId,
           override,
           ...holds,
         }),

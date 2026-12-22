@@ -78,6 +78,12 @@ const ENGINE_TERMS = createTerms({
   encounter: "Görüşme",
   "encounter.plural": "Görüşmeler",
   "encounter.acc": "görüşmeyi",
+  followup: "Takip",
+  "followup.plural": "Takip",
+  "followup.acc": "takibi",
+  followupRule: "Takip kuralı",
+  "followupRule.plural": "Takip kuralları",
+  "followupRule.acc": "takip kuralını",
   // The places an appointment takes.
   room: "Oda",
   unit: "Ünit",
