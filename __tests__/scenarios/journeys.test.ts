@@ -1,4 +1,4 @@
-import type { DataTable } from "@handijitcom/engine-kit";
+import type { DataTable } from "@handijitcom/data";
 import { describe, expect, it } from "vitest";
 
 import { DAY, openPractice, tl } from "../support/practice";

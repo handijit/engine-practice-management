@@ -14,4 +14,7 @@ const reason = z.string().trim().min(1, "Nedenini yazın.").max(300);
 /** A note that may stay empty. */
 const optionalText = z.string().trim().max(300).default("");
 
-export { day, id, kurus, nothing, optionalText, reason };
+/** A note as a row keeps it: nothing where nothing was written. */
+const noteOf = (text: string): string | null => (text === "" ? null : text);
+
+export { day, id, kurus, noteOf, nothing, optionalText, reason };

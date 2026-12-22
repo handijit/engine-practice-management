@@ -13,6 +13,7 @@ import { needFile } from "./client";
 import type { PayMethod, PracticeMoney } from "./money";
 import type { PracticePlans } from "./plans";
 import type { PracticeWorld } from "./world";
+import { noteOf } from "./input";
 
 const { planItem: PLAN_ITEM } = PRACTICE_RECORD_TYPES;
 const ACCRUAL_TYPE = BILLING_SCHEDULE_RECORD_TYPES.accrual;
@@ -164,7 +165,7 @@ const createInstalments = (
       downPayment: terms.downPayment as Kurus,
       count: terms.count,
       firstDue: terms.firstDue,
-      note: note === "" ? null : note,
+      note: noteOf(note),
     };
   };
 

@@ -14,7 +14,6 @@ import {
 } from "@handijitcom/domain-commercial-document/sqlite";
 import type {
   CommercialDocumentService,
-  CustomerWord,
   SalesInvoices,
 } from "@handijitcom/domain-commercial-document/sqlite";
 import { createCommissionService } from "@handijitcom/domain-commission/sqlite";
@@ -97,8 +96,7 @@ type PracticeServices = {
 /** Makes the domain packages' services over the file, each told what the others need. */
 const createServices = (
   { data, events }: EngineContext,
-  hooks: PracticeHooks,
-  customer: CustomerWord
+  hooks: PracticeHooks
 ): PracticeServices => {
   const onEvent = events.emit;
   const clients = createStore(data, PRACTICE_TABLE.client);
@@ -344,7 +342,8 @@ const createServices = (
       contactOf,
       company: () => readCompany(data),
       eInvoice: true,
-      customer,
+      // A person, an owner or an institution: whoever pays.
+      customer: { name: "Ödeyen", of: "ödeyenin" },
     }),
     followups,
     attachments,

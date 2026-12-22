@@ -17,6 +17,7 @@ import {
 import { needFile } from "./client";
 import { PRACTICE_TABLE } from "./schema";
 import type { PracticeWorld } from "./world";
+import { noteOf } from "./input";
 
 type AppointmentStatus =
   "arrived" | "cancelled" | "confirmed" | "done" | "no_show" | "planned";
@@ -219,10 +220,8 @@ const createCalendar = ({
         `${card.name} artık çalışmıyor; başka birini seçin.`,
         "staff"
       );
-    return (
-      plan.ofPerson(staffId) ??
-      plan.save({ personId: staffId, name: card.name })
-    ).id;
+    // Everybody of the staff has a column from the day their card is written.
+    return (plan.ofPerson(staffId) as { id: string }).id;
   };
 
   const serviceOf = (
@@ -349,7 +348,7 @@ const createCalendar = ({
           startsAt,
           durationMin: minutesBetween(startsAt, endsAt),
           resources,
-          note: note === "" ? null : note,
+          note: noteOf(note),
         },
         written(override)
       );
@@ -375,7 +374,7 @@ const createCalendar = ({
         subjectType: PRACTICE_RECORD_TYPES.client,
         subjectId: clientId,
         accountId: needFile({ data }, clientId).account_id,
-        note: note === "" ? null : note,
+        note: noteOf(note),
       },
       written(override)
     ).id;

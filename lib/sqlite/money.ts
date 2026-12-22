@@ -11,6 +11,7 @@ import {
 } from "@handijitcom/engine-practice-management";
 
 import type { PracticeWorld } from "./world";
+import { noteOf } from "./input";
 
 const PAY_METHODS = ["cash", "card", "wire_transfer"] as const;
 type PayMethod = (typeof PAY_METHODS)[number];
@@ -132,7 +133,7 @@ const createMoney = ({
       date: clock.today(),
       method,
       partyAccountId: account as never,
-      description: note === "" ? null : note,
+      description: noteOf(note),
     });
     ledger.settle(account as AccountId);
     return taken;

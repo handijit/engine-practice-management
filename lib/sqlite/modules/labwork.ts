@@ -18,7 +18,7 @@ import { day, id, reason } from "../input";
 import { AWAY, LAB_TYPE } from "../labwork";
 import type { LabWork } from "../labwork";
 import { PRACTICE_TABLE } from "../schema";
-import { namesOf } from "../names";
+import { namesOf, staffNameOf } from "../names";
 import type { PracticeWorld } from "../world";
 import { readOnly } from "./payments";
 
@@ -121,10 +121,7 @@ const labworkModule = (
         ).name,
         // The laboratory needs the work, not whose it is (KVKK art. 4: no more than is needed).
         fileNo: needFile(world, row.client_id).file_no,
-        staff:
-          staff?.id == null
-            ? ""
-            : (services.employee.staff.get(staff.id as never)?.name ?? ""),
+        staff: staffNameOf(world, staff?.id ?? null) ?? "",
         workType: row.work_type,
         shade: row.shade,
         areaLabel: program.term("planArea").toLocaleUpperCase("tr"),

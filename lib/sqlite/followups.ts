@@ -355,15 +355,9 @@ const createFollowups = (data: DataContext): PracticeFollowups => {
     for (const rule of service.rules.list()) {
       if (!rule.isActive) continue;
       const find = finds[rule.trigger as StepKind | ValueKind];
-      for (const candidate of find(rule, on, clientId)) {
-        const row = service.open(rule.id, candidate);
-        // What had passed is found again, as the night's look would find it.
-        if (row?.closeReason === "resolved") {
-          const { id, version } = service.reopen(row.id, row.version);
-          if (candidate.dueOn > on)
-            service.postpone(id, version, candidate.dueOn);
-        }
-      }
+      // What had passed and is found again opens again, as the night's look opens it.
+      for (const candidate of find(rule, on, clientId))
+        service.open(rule.id, candidate);
     }
   };
   return { ...service, look };

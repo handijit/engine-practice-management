@@ -54,7 +54,7 @@ import { act, RowButton, sayError, useEngine } from "../kit";
 import type { Row } from "../kit";
 import { ListScreen, listTab } from "../list";
 import type { CalendarTab, Route } from "../routes";
-import { eventTone, isWaiting, timeOf } from "../visit";
+import { eventTone, isWaiting, timeOf, whenText } from "../visit";
 import type { VisitLine } from "../visit";
 import { VisitDrawer } from "../visit-drawer";
 import { nameColumn } from "./records-page";
@@ -166,6 +166,7 @@ const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
     .flatMap(({ startsAt, endsAt }) => [timeOf(startsAt), timeOf(endsAt)]);
   const move = async (asked: Move, override: string | null): Promise<void> => {
     await call("calendar.move", { ...asked, override });
+    toast.success(`Randevu taşındı: ${whenText(asked.startsAt)}.`);
     load.reload();
   };
   const onMove = (change: CalendarEventChange): void => {

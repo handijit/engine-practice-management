@@ -31,6 +31,7 @@ import {
 } from "../party-records";
 import { PRACTICE_TABLE } from "../schema";
 import type { PracticeWorld } from "../world";
+import { staffNameOf } from "../names";
 
 /** The end of time in ISO 8601: the newest entries come first. */
 const NOW_OR_LATER = "9998-12-31T23:59:59.999Z";
@@ -110,11 +111,10 @@ const partyModule = (
                 : { account: payer.id, name: contactOf(payer.contactId).name },
             accountId,
             account: account.state(accountId),
-            primaryStaff:
-              row["primary_staff"] === null
-                ? null
-                : (services.employee.staff.get(row["primary_staff"] as never)
-                    ?.name ?? null),
+            primaryStaff: staffNameOf(
+              world,
+              row["primary_staff"] as string | null
+            ),
             relations: list(RELATION.id, client),
             coverages: list(COVERAGE.id, client).map((each) => ({
               ...each,

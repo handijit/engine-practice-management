@@ -7,9 +7,9 @@ import {
 } from "@handijitcom/engine-practice-management";
 import { searchClause } from "@handijitcom/engine-kit/sqlite";
 import type { SearchSource } from "@handijitcom/engine-kit/sqlite";
-import { formatPhone } from "@handijitcom/tr";
 
 import type { PracticeWorld } from "./world";
+import { phoneText } from "./names";
 
 /** A row the search found, as its line needs it. */
 type Hit = {
@@ -100,16 +100,14 @@ const searchSources = ({
     orderBy: "c.name_sort, c.id",
   };
   const file = ({ file_no: no, phone }: Hit): string =>
-    line(no, formatPhone(phone) ?? phone);
+    line(no, phoneText(phone));
   const isAnimal = program.clients === "animals";
   return [
     ...(isAnimal
       ? [
           source(ANIMAL, { ...files, param: "animal" }, file),
-          source(
-            OWNER,
-            { ...cards, param: '%"owner"%' },
-            ({ phone }) => formatPhone(phone) ?? phone
+          source(OWNER, { ...cards, param: '%"owner"%' }, ({ phone }) =>
+            phoneText(phone)
           ),
         ]
       : [source(CLIENT, { ...files, param: "person" }, file)]),

@@ -46,7 +46,7 @@ import { needFile } from "../client";
 import { day, id, nothing, reason } from "../input";
 import { PRACTICE_TABLE } from "../schema";
 import { undoable } from "../undoable";
-import { namesOf } from "../names";
+import { namesOf, staffNameOf } from "../names";
 import type { PracticeWorld } from "../world";
 
 const wallTime = z
@@ -400,9 +400,7 @@ const calendarModule = (
       { order, limit }
     );
   const nameOfStaff = (staffId: string | null): string | null =>
-    staffId === null
-      ? null
-      : (services.employee.staff.get(staffId as never)?.name ?? null);
+    staffNameOf(world, staffId);
   const labelOf = (status: string): string =>
     (
       APPOINTMENT_STATUSES.find(({ value }) => value === status) as {
@@ -758,6 +756,34 @@ const calendarModule = (
       "calendar.open": operation({
         input: z.object({ appointment: id }),
         run: ({ appointment }) => detail(appointment),
+      }),
+      /** What Randevu ver opens with: the file's last one, else what is given most often lately. */
+      "calendar.usualService": operation({
+        input: z.object({ client: optionalId }),
+        run: ({ client }) => {
+          const usual = (sql: string, ...params: string[]) =>
+            all<{ id: string; name: string }>(
+              `SELECT p.id AS id, p.name AS name FROM (${sql}) a
+               JOIN product_product p ON p.id = a.service_id AND p.deleted_at IS NULL LIMIT 1`,
+              ...params
+            )[0];
+          return {
+            service:
+              (client == null
+                ? undefined
+                : usual(
+                    `SELECT service_id FROM practice_appointment
+                     WHERE client_id = ? AND deleted_at IS NULL ORDER BY id DESC LIMIT 1`,
+                    client
+                  )) ??
+              usual(
+                `SELECT service_id, COUNT(*) AS times FROM (SELECT service_id FROM practice_appointment
+                   WHERE deleted_at IS NULL ORDER BY id DESC LIMIT 200)
+                 GROUP BY service_id ORDER BY times DESC, service_id`
+              ) ??
+              null,
+          };
+        },
       }),
       "calendar.slots.suggest": operation({
         input: z.object({

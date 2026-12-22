@@ -1,3 +1,7 @@
+import { formatPhone } from "@handijitcom/tr";
+
+import type { PracticeWorld } from "./world";
+
 const NAMED = {
   client: "practice_client n WHERE n.id",
   staff: "employee_staff n WHERE n.id",
@@ -21,4 +25,17 @@ const namesOf = (
     )
     .join("");
 
-export { namesOf };
+/** A person of the staff by their name; null for nobody. The one whose card is gone has none. */
+const staffNameOf = (
+  { services }: Pick<PracticeWorld, "services">,
+  staffId: string | null
+): string | null =>
+  staffId === null
+    ? null
+    : (services.employee.staff.get(staffId as never)?.name ?? null);
+
+/** A phone as it is read; nothing where there is none. */
+const phoneText = (phone: string | null | undefined): string =>
+  formatPhone(phone ?? "") ?? phone ?? "";
+
+export { namesOf, phoneText, staffNameOf };

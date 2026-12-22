@@ -21,7 +21,7 @@ import { RECEPTION_TYPE } from "../reception";
 import type { PracticeReception } from "../reception";
 import { PRACTICE_TABLE } from "../schema";
 import { undoable } from "../undoable";
-import { namesOf } from "../names";
+import { namesOf, staffNameOf } from "../names";
 import type { PracticeWorld } from "../world";
 import { readOnly } from "./payments";
 
@@ -62,7 +62,7 @@ const receptionModule = (
   world: PracticeWorld,
   reception: PracticeReception
 ): OperationTable => {
-  const { bridge, data, operations, outputs, program, services } = world;
+  const { bridge, data, operations, outputs, program } = world;
 
   outputs.register({
     code: "queue-slip",
@@ -86,10 +86,7 @@ const receptionModule = (
         // A slip is left on a chair: the file's number is enough on the bare one (KVKK art. 4).
         fileNo: needFile(world, row.client_id).file_no,
         staffLabel: program.term("staff"),
-        staff:
-          row.staff_id === null
-            ? ""
-            : (services.employee.staff.get(row.staff_id as never)?.name ?? ""),
+        staff: staffNameOf(world, row.staff_id) ?? "",
         lines: withCharges === true ? lines : [],
         total: lines.reduce((sum, { share }) => sum + share, 0),
         hasCharges: withCharges === true && lines.length > 0,

@@ -17,7 +17,6 @@ import {
   PRESCRIPTION_NOTE,
   SESSION_SHEET,
 } from "@handijitcom/engine-practice-management";
-import { formatPhone } from "@handijitcom/tr";
 import { z } from "zod";
 
 import type { PracticeCalendar } from "./calendar";
@@ -27,6 +26,7 @@ import { day } from "./input";
 import { read } from "./outputs";
 import type { PracticePlans } from "./plans";
 import type { PracticeWorld } from "./world";
+import { phoneText, staffNameOf } from "./names";
 
 /** "05.01.2027 10:00", as a paper says a wall time. */
 const wallText = (at: string): string =>
@@ -77,9 +77,7 @@ const registerCareOutputs = (
     return answer.value;
   };
   const staffName = (staffId: string | null): string =>
-    staffId === null
-      ? ""
-      : (services.employee.staff.get(staffId as never)?.name ?? "");
+    staffNameOf(world, staffId) ?? "";
   const nameOfService = (serviceId: string): string =>
     (
       data.db
@@ -167,7 +165,7 @@ const registerCareOutputs = (
         company,
         document: document("info-note", file.file_no),
         ...visit,
-        phone: formatPhone(company.phone ?? "") ?? "",
+        phone: phoneText(company.phone),
         nextControlOn: row.next_control_on,
         nextAt: next === undefined ? "" : wallText(next.at),
       };
@@ -327,7 +325,7 @@ const registerCareOutputs = (
         service: nameOfService(visit.service),
         staff: staff?.name ?? "",
         address: company.address ?? "",
-        phone: formatPhone(company.phone ?? "") ?? "",
+        phone: phoneText(company.phone),
       };
     },
   });
@@ -401,7 +399,7 @@ const registerCareOutputs = (
             rows: rows.map((row) => ({
               cells: [
                 row.name,
-                formatPhone(row.recipient.phone ?? "") ?? "",
+                phoneText(row.recipient.phone),
                 [row.kindLabel, row.detail].filter(Boolean).join(" · "),
                 wallText(`${row.nextOn}T00:00`).slice(0, 10),
                 "",

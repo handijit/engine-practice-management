@@ -19,7 +19,7 @@ import { ENCOUNTER_TYPE } from "../encounters";
 import type { PracticeEncounters } from "../encounters";
 import { day, id, reason } from "../input";
 import { PRACTICE_TABLE } from "../schema";
-import { namesOf } from "../names";
+import { namesOf, staffNameOf } from "../names";
 import type { PracticeWorld } from "../world";
 
 const wallTime = z
@@ -70,7 +70,7 @@ const encountersModule = (
   const all = <Row>(sql: string, ...params: (string | number)[]): Row[] =>
     data.db.prepare(sql).all(...params) as Row[];
   const nameOfStaff = (staffId: string): string =>
-    services.employee.staff.get(staffId as never)?.name ?? "";
+    staffNameOf(world, staffId) ?? "";
 
   const nameOfService = (serviceId: string): string =>
     (

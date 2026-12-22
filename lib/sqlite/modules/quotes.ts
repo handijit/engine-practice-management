@@ -12,7 +12,7 @@ import {
 import { z } from "zod";
 
 import { needFile } from "../client";
-import { day, id, optionalText } from "../input";
+import { day, id, noteOf, optionalText } from "../input";
 import type { PracticePlans } from "../plans";
 import type { PracticeWorld } from "../world";
 
@@ -139,7 +139,7 @@ const quotesModule = (
             accountId: needFile(world, plan.client_id).account_id,
             pricesIncludeVat: true,
             origin: { type: PLAN_TYPE, id: planId },
-            note: note === "" ? null : note,
+            note: noteOf(note),
             lines: items.map((item) => {
               const card = products.products.get(item.service_id as never) as {
                 name: string;

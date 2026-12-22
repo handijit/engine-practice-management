@@ -19,7 +19,15 @@ import {
 } from "@handijitcom/engine-practice-management";
 import { z } from "zod";
 
-import { day, id, kurus, nothing, optionalText, reason } from "../input";
+import {
+  day,
+  id,
+  kurus,
+  noteOf,
+  nothing,
+  optionalText,
+  reason,
+} from "../input";
 import type { PracticeWorld } from "../world";
 
 /** What a till's page shows of a movement of money. */
@@ -256,7 +264,7 @@ const treasuryModule = (world: PracticeWorld): OperationTable => {
             date: untilToday(on),
             method,
             categoryId: kind as never,
-            description: description === "" ? null : description,
+            description: noteOf(description),
             ...(paidTo === "" ? {} : { partyName: paidTo }),
           }).id,
         }),
@@ -285,7 +293,7 @@ const treasuryModule = (world: PracticeWorld): OperationTable => {
             date: clock.today(),
             method,
             partyAccountId: account as never,
-            description: note === "" ? null : note,
+            description: noteOf(note),
           });
           party.ledger.settle(account as never);
           return { id: paid };
@@ -321,7 +329,7 @@ const treasuryModule = (world: PracticeWorld): OperationTable => {
               }).id,
               amount: amount as Kurus,
               date: untilToday(on),
-              ...(note === "" ? {} : { description: note }),
+              description: noteOf(note) as string,
             })
             .map((row) => row.id),
         }),

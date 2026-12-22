@@ -70,6 +70,7 @@ const PRACTICE_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "calendar.day": "read",
     "calendar.open": "read",
     "calendar.slots.suggest": "read",
+    "calendar.usualService": "read",
     "calendar.book": "write",
     "calendar.bookSeries": "write",
     "calendar.bookBatch": "write",

@@ -177,11 +177,24 @@ const BookingDialog = ({
       ? (ask.group ?? ask.client ?? null)
       : { id: visit.group ?? visit.client ?? "", name: visit.who }
   );
-  const [service, setService] = useState<Named | null>(
+  const [picked, setService] = useState<Named | null | undefined>(
     visit === undefined
-      ? (ask.service ?? null)
+      ? (ask.service ?? undefined)
       : { id: visit.service, name: visit.serviceName }
   );
+  // Until one is chosen here: the file's last service, or the one given most often.
+  const usual = useLoad(
+    async () =>
+      picked == null
+        ? (
+            await call<{ service: Named | null }>("calendar.usualService", {
+              client: isGroup ? null : (client?.id ?? null),
+            })
+          ).service
+        : null,
+    [client?.id, picked == null, isGroup]
+  );
+  const service = picked === undefined ? (usual.data ?? null) : picked;
   const holders = useHolders();
   const [staff, setStaff] = useState(staffOf(visit) ?? ask.staff ?? ANYONE);
   const [place, setPlace] = useState(placeOf(visit) ?? ask.place ?? ANYONE);

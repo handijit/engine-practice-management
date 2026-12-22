@@ -26,7 +26,7 @@ import { needFile } from "../client";
 import { day, id, reason } from "../input";
 import type { PracticePlans } from "../plans";
 import { PRACTICE_TABLE } from "../schema";
-import { namesOf } from "../names";
+import { namesOf, staffNameOf } from "../names";
 import type { PracticeWorld } from "../world";
 
 const PACKAGE_SALE = "practice.package_sale";
@@ -417,11 +417,7 @@ const billingModule = (
             /** Which paper the practice gives for it. */
             paper: settings.read("billing.paper"),
             plan: row.plan_id,
-            staffName:
-              row.staff_id === null
-                ? null
-                : (services.employee.staff.get(row.staff_id as never)?.name ??
-                  null),
+            staffName: staffNameOf(world, row.staff_id),
             debts: debtOf(row),
             /** The invoices, and the drafts of one, it stands on. */
             invoices: services.invoices
