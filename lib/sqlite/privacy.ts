@@ -384,7 +384,7 @@ const createPrivacy = (
           {
             code: "has_money",
             message:
-              "Hesabında ücret ya da ödeme var; rakamlar vergi kaydıdır. Silmek yerine anonimleştirin.",
+              "Ücret ya da ödeme kaydı var; rakamlar vergi kaydıdır. Silmek yerine anonimleştirin.",
           },
         ]
       : []),
@@ -442,8 +442,7 @@ const createPrivacy = (
           ? [
               {
                 code: "open_account",
-                message:
-                  "Hesabı kapanmamış; önce borcunu ya da alacağını kapatın.",
+                message: "Borcu ya da alacağı duruyor; önce onu kapatın.",
               },
             ]
           : []),

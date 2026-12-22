@@ -228,7 +228,7 @@ const SummaryTab = ({
       <ContentCard title="Güncel borç" testId="client-balance">
         <AccountState balance={balanceOf(opened.account)} />
         {payer !== null && (
-          <ReadOnlyValue label="Hesabın sahibi" value={payer.name} />
+          <ReadOnlyValue label="Borcu ödeyen" value={payer.name} />
         )}
       </ContentCard>
       <ContentCard title="Bilgiler">

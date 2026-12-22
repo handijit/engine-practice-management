@@ -390,7 +390,7 @@ const RELATION = defineRecord({
     is_payer: {
       ...YES_NO,
       label: "Ödemeyi yapan",
-      help: "Borç ve ödemeler bu kişinin hesabına yazılır.",
+      help: "Borç ve ödemeler bu kişiye yazılır.",
     },
     is_primary: { ...YES_NO, label: "Önce bu kişi aranır" },
     note: { kind: "text", label: "Not", maxLength: 300 },

@@ -116,7 +116,7 @@ const DisposalDialog = ({
           <Field
             label="Yöntem"
             isRequired
-            hint="Hesap hareketi olan kişi silinmez, anonimleştirilir: rakamlar adsız kalır."
+            hint="Borç ya da ödeme kaydı olan kişi silinmez, anonimleştirilir: rakamlar adsız kalır."
           >
             {(props) => (
               <ChipGroup<Method>
@@ -147,7 +147,7 @@ const DisposalDialog = ({
                       description: String(rowsOf(plan, false)),
                     },
                     {
-                      term: "Yasa gereği adsız kalacak hesap satırı",
+                      term: "Yasa gereği adsız kalacak borç ve ödeme",
                       description: String(rowsOf(plan, true)),
                     },
                   ]}

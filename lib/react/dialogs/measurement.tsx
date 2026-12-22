@@ -99,7 +99,6 @@ const MeasurementDialog = ({
     row === null ? {} : { [row.type]: row.qualifier }
   );
   const [added, setAdded] = useState<readonly string[]>([]);
-  const save = useSave(["on"]);
   const types = useLoad(
     () =>
       call<Page<MeasureType>>("forms.measure-type:list", { limit: LIST_LIMIT }),
@@ -126,6 +125,7 @@ const MeasurementDialog = ({
           },
         ];
   });
+  const save = useSave(["on", ...drawn.map(({ id }) => id)]);
   return (
     <WriteFormDialog
       isOpen
@@ -134,12 +134,18 @@ const MeasurementDialog = ({
       submitLabel="Kaydet"
       isSubmitting={save.isSaving}
       isDirty={items.length > 0}
-      isSubmitDisabled={items.length === 0}
-      submitDisabledReason="En az bir ölçüm yazın."
       error={save.error}
       onSubmit={async () => {
-        const isDone = await save.run(() =>
-          call("forms.measure.save", { client: client.id, on, items })
+        const isDone = await save.run(
+          () => call("forms.measure.save", { client: client.id, on, items }),
+          items.length > 0
+            ? []
+            : [
+                {
+                  field: drawn[0]?.id ?? "items",
+                  message: "En az bir ölçüm yazın.",
+                },
+              ]
         );
         if (isDone) onSaved();
       }}
@@ -172,7 +178,11 @@ const MeasurementDialog = ({
           const range = rangeText(type);
           return (
             <FormGridItem key={id} span={6}>
-              <Field label={name} {...(range === null ? {} : { hint: range })}>
+              <Field
+                label={name}
+                error={save.fieldError(id)}
+                {...(range === null ? {} : { hint: range })}
+              >
                 {(props) => (
                   <QuantityInput
                     {...props}

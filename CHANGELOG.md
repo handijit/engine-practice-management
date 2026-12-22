@@ -16,5 +16,5 @@ All notable changes to this package are documented here. The format follows
   (templates, scores, measurements with formulas, code list, own fields), `staff` (hours, handover), `services`
   (services, packages, institutions' prices and shares), `retention` (periods, destruction and its record, done again
   after an older backup is restored), `outputs`, `transfer`.
-- Requires @handijitcom/data ^2.11.1, @handijitcom/engine-kit ^2.5.0, @handijitcom/app-kit ^7.6.0 and
-  @handijitcom/domain-attachment ^1.7.0.
+- Requires @handijitcom/data ^2.11.1, @handijitcom/engine-kit ^2.6.0, @handijitcom/app-kit ^7.8.0,
+  @handijitcom/domain-attachment ^1.7.0 and @handijitcom/ui ^4.18.3.

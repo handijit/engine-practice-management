@@ -70,9 +70,9 @@ const helpOf = (
       body: (
         <p>
           Kalacak dosyayı açıp Diğer işlemler&apos;den Aynı kaydı
-          birleştir&apos;i seçin. Belgeler, formlar, ölçümler ve hesap kalan
-          dosyada toplanır. Birinde rıza verilmiş, ötekinde verilmemişse o konu
-          yeniden sorulur.
+          birleştir&apos;i seçin. Belgeler, formlar, ölçümler, borç ve ödemeler
+          kalan dosyada toplanır. Birinde rıza verilmiş, ötekinde verilmemişse o
+          konu yeniden sorulur.
         </p>
       ),
       keywords: ["birleştir", "çift kayıt", "mükerrer"],
@@ -87,9 +87,9 @@ const helpOf = (
       body: (
         <p>
           Saklama sürenizi ve dayanağını hukuk danışmanınıza sorup Ayarlar &gt;
-          Saklama ve imha&apos;ya yazın; süresi dolanlar orada listelenir. Hesap
-          hareketi olan dosyada rakamlar kalır, kişi bilgisi kaldırılır. İmha
-          geri alınmaz; tutanağında ad yazmaz.
+          Saklama ve imha&apos;ya yazın; süresi dolanlar orada listelenir. Borç
+          ya da ödemesi olan dosyada rakamlar kalır, kişi bilgisi kaldırılır.
+          İmha geri alınmaz; tutanağında ad yazmaz.
         </p>
       ),
       keywords: ["imha", "sil", "saklama", "anonim", "kvkk"],

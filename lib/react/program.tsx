@@ -142,7 +142,7 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
       labels={{
         templates: {
           account: {
-            customer: "Hesap sahibi",
+            customer: "Ad",
             debtorsEmpty: "Borcu olan yok.",
             goToCustomer: "Dosyaya git",
           },

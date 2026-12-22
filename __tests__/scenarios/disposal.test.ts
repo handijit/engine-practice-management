@@ -110,6 +110,16 @@ describe("a person destroyed", () => {
         expect.objectContaining({ code: "has_money" }),
       ]) as unknown,
     });
+    // The reason is said in the user's words: no table is named.
+    const { holds } = clinic.call<{ holds: { code: string }[] }>(
+      "retention.dispose.plan",
+      {
+        subject: "party.contact",
+        id: client["contact_id"],
+        method: "delete",
+      }
+    );
+    expect(holds.map(({ code }) => code)).toEqual(["has_money"]);
     expect(await execute(clinic, client, "anonymize")).toMatchObject({
       outcome: "done",
     });
@@ -174,6 +184,29 @@ describe("a person destroyed", () => {
       causes: [{ code: "in_progress" }],
     });
     expect(asked).toContainEqual({ files: [client.id], method: "delete" });
+  });
+
+  it("a table nobody destroys holds the file, and the user is not told its name", () => {
+    const clinic = openPractice();
+    const client = clinic.client("Ali Can");
+    const { db } = clinic.engine().data;
+    db.exec(
+      "CREATE TABLE practice_later (id TEXT PRIMARY KEY, contact_id TEXT REFERENCES party_contact(id))"
+    );
+    db.prepare("INSERT INTO practice_later VALUES ('x', ?)").run(
+      client["contact_id"] as string
+    );
+    const plan = clinic.call<{
+      outcome: string;
+      holds: { message: string }[];
+    }>("retention.dispose.plan", {
+      subject: "party.contact",
+      id: client["contact_id"],
+      method: "delete",
+    });
+    expect(plan.outcome).toBe("blocked");
+    expect(plan.holds).toHaveLength(1);
+    expect(plan.holds[0]?.message).not.toContain("practice_later");
   });
 });
 

@@ -67,7 +67,7 @@ const MergeDialog = ({
       isOpen
       onClose={onClose}
       title={`${keep.name} ile birleştir`}
-      description="Seçilen dosyanın belgeleri, formları, ölçümleri, hesabı ve yakınları bu dosyaya geçer; o dosya kalkar. Geri alınamaz."
+      description="Seçilen dosyanın belgeleri, formları, ölçümleri, borç ve ödemeleri, yakınları bu dosyaya geçer; o dosya kalkar. Geri alınamaz."
       submitLabel="Birleştir"
       isSubmitting={save.isSaving}
       isSubmitDisabled={other === null}

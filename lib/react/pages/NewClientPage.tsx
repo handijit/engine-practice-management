@@ -339,16 +339,20 @@ const NewAnimal = (): ReactElement => {
           label: term("owner"),
           description: "Kayıtlıysa seçin; değilse bilgilerini yazın.",
           render: () => (
-            <>
-              <RecordChoice
-                channel="party.owner"
-                label={`Kayıtlı ${lower("owner")}`}
-                value={known}
-                onChange={setKnown}
-                placeholder="Ad ya da telefon"
-              />
-              {known === null && owner.draw(OWNER)}
-            </>
+            <FormGrid>
+              <FormGridItem span={12}>
+                <RecordChoice
+                  channel="party.owner"
+                  label={`Kayıtlı ${lower("owner")}`}
+                  value={known}
+                  onChange={setKnown}
+                  placeholder="Ad ya da telefon"
+                />
+              </FormGridItem>
+              {known === null && (
+                <FormGridItem span={12}>{owner.draw(OWNER)}</FormGridItem>
+              )}
+            </FormGrid>
           ),
           validate: () => (known === null ? owner.check(OWNER) : null),
         },

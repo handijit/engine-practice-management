@@ -92,9 +92,19 @@ const act = async (work: () => Promise<unknown>): Promise<void> => {
   }
 };
 
+type FieldProblem = { readonly field: string; readonly message: string };
+/** The problem of a required text left empty; none when it is filled. */
+const unfilled = (
+  field: string,
+  value: string,
+  message = "Bu alanı doldurun."
+): readonly FieldProblem[] => (value.trim() === "" ? [{ field, message }] : []);
+
 /**
  * A form's save: busy while it runs, a refusal said on its field (`fields`, those the form
- * draws) or else over the buttons; `run` answers whether it was saved.
+ * draws) or else over the buttons; `run` answers whether it was saved. What is plainly missing is
+ * said the same way before anything is asked (`problems`): the save button stays open, so that
+ * Enter and a click both show what to fill in.
  */
 const useSave = (
   fields: readonly string[] = []
@@ -102,7 +112,10 @@ const useSave = (
   readonly isSaving: boolean;
   readonly error: string | null;
   readonly fieldError: (field: string) => string | undefined;
-  readonly run: (work: () => Promise<unknown>) => Promise<boolean>;
+  readonly run: (
+    work: () => Promise<unknown>,
+    problems?: readonly FieldProblem[]
+  ) => Promise<boolean>;
 } => {
   const [isSaving, setSaving] = useState(false);
   const [failure, setFailure] = useState<unknown>(null);
@@ -114,7 +127,20 @@ const useSave = (
     error: failure === null || isOnField ? null : sayError(failure),
     fieldError: (field) =>
       failure === null ? undefined : fieldError(failure, field),
-    run: async (work) => {
+    run: async (work, problems = []) => {
+      const [first] = problems;
+      if (first !== undefined) {
+        setFailure(
+          new ProgramRefusalError({
+            ok: false,
+            code: "INVALID",
+            // Said over the buttons when the form does not draw the field.
+            message: first.message,
+            fields: [...problems],
+          })
+        );
+        return false;
+      }
       setSaving(true);
       setFailure(null);
       try {
@@ -222,7 +248,7 @@ const countText = (page: Page<unknown> | null, noun: string): string =>
 const capital = (text: string): string =>
   `${text.charAt(0).toLocaleUpperCase("tr-TR")}${text.slice(1)}`;
 
-export type { AccountNow, Badge, ClientRow, Named, Page, Row };
+export type { AccountNow, Badge, ClientRow, FieldProblem, Named, Page, Row };
 export {
   act,
   capital,
@@ -231,6 +257,7 @@ export {
   LIST_LIMIT,
   RecordChoice,
   statusBadge,
+  unfilled,
   useEngine,
   useOpen,
   useSave,

@@ -24,7 +24,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { entityOf, useDocuments } from "../documents";
-import { useEngine, useSave } from "../kit";
+import { unfilled, useEngine, useSave } from "../kit";
 import type { Named, Row } from "../kit";
 
 type Channel = (typeof CONSENT_CHANNELS)[number]["value"];
@@ -400,18 +400,22 @@ const PrintTextDialog = ({
     [topic.notice]
   );
   const marks = blanksOf(String(text.data?.["text"] ?? ""));
+  const save = useSave(marks);
   return (
     <FormDialog
       isOpen
       onClose={onClose}
       title={`${topic.title} · ${client.name}`}
       submitLabel="Yazdır"
-      isSubmitDisabled={
-        text.data === null ||
-        marks.some((mark) => (blanks[mark] ?? "").trim() === "")
-      }
-      submitDisabledReason="Metindeki boş yerleri doldurun."
-      onSubmit={() => {
+      isSubmitDisabled={text.data === null}
+      submitDisabledReason="Metin açılıyor."
+      error={save.error}
+      onSubmit={async () => {
+        const isFilled = await save.run(
+          () => Promise.resolve(),
+          marks.flatMap((mark) => unfilled(mark, blanks[mark] ?? ""))
+        );
+        if (!isFilled) return;
         void print({
           output: topic.kind,
           record: client.id,
@@ -442,6 +446,7 @@ const PrintTextDialog = ({
           <FormGridItem key={mark} span={6}>
             <Field
               label={`${mark.charAt(0).toLocaleUpperCase("tr-TR")}${mark.slice(1)}`}
+              error={save.fieldError(mark)}
               isRequired
             >
               {(props) => (

@@ -206,42 +206,99 @@ const animalRoutes = [
   },
 ];
 
+/** Where a tile of Bugün lands: the list its number counts. */
+const targetsOf = (list: string): Record<string, string> => ({
+  "Ön kayıt 1 Listeyi gör →": list,
+  "Ön kayıt 0 Listeyi gör →": list,
+  "Geciken ödeme 0 Listeyi gör →": list,
+  "Saklama süresi dolan 0 Listeyi gör →": "Ayarlar",
+});
+
+type Host = Awaited<ReturnType<typeof launchReadOnlyHost>>;
+type Gate = {
+  readonly routes: readonly object[];
+  readonly folder: string;
+  readonly check: "buttons" | "tour";
+};
+
 const gate = async (
-  { app, page }: Awaited<ReturnType<typeof launchReadOnlyHost>>,
-  routes: readonly object[],
-  folder: string
+  { app, page }: Host,
+  { routes, folder, check }: Gate
 ): Promise<void> => {
   const report = await runQa(
     page,
     defineQa({
       app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
       routes: routes as never,
+      targets: targetsOf(
+        folder.startsWith("animals") ? "Hayvanlar" : "Danışanlar"
+      ),
+      // What a button does depends on neither theme nor size.
+      ...(check === "buttons"
+        ? { viewports: [{ width: 1280, height: 800 }], themes: ["light"] }
+        : {}),
     }),
-    { out: join(import.meta.dirname, "../qa-report", folder) }
+    { out: join(import.meta.dirname, "../qa-report", folder), checks: [check] }
   );
   await app.close();
   assertQaPassed(report);
 };
 
-test("QA gates of people's files", async () => {
-  test.setTimeout(90 * 60_000);
+const openPeople = async (): Promise<Host> => {
   const host = await launchHost();
   await passFirstStart(host.page, { company: "Demir Klinik", isSample: true });
-  await gate(host, peopleRoutes({ hasDialogs: true }), "people");
-});
-
-test("QA gates of animals' files", async () => {
-  test.setTimeout(60 * 60_000);
+  return host;
+};
+const openAnimals = async (): Promise<Host> => {
   const host = await launchHost({ isAnimals: true });
   await passFirstStart(host.page, {
     company: "Demir Veteriner",
     isSample: true,
   });
-  await gate(host, animalRoutes, "animals");
+  return host;
+};
+
+const PEOPLE = peopleRoutes({ hasDialogs: true });
+/** Pressing buttons changes the data: a few screens at a time, each on a sample of its own. */
+const GROUP = 4;
+
+test("QA gates of people's files", async () => {
+  test.setTimeout(30 * 60_000);
+  await gate(await openPeople(), {
+    routes: PEOPLE,
+    folder: "people",
+    check: "tour",
+  });
 });
 
+for (let from = 0; from < PEOPLE.length; from += GROUP) {
+  const routes = PEOPLE.slice(from, from + GROUP);
+  test(`QA buttons: ${routes.map(({ name }) => name).join(", ")}`, async () => {
+    test.setTimeout(30 * 60_000);
+    await gate(await openPeople(), {
+      routes,
+      folder: `people-buttons-${from / GROUP}`,
+      check: "buttons",
+    });
+  });
+}
+
+for (const check of ["tour", "buttons"] as const)
+  test(`QA ${check} of animals' files`, async () => {
+    test.setTimeout(30 * 60_000);
+    await gate(await openAnimals(), {
+      routes: animalRoutes,
+      folder: `animals-${check}`,
+      check,
+    });
+  });
+
 test("QA gates of the read-only program", async () => {
-  test.setTimeout(60 * 60_000);
-  const host = await launchReadOnlyHost("Demir Klinik");
-  await gate(host, peopleRoutes({ hasDialogs: false }), "read-only");
+  test.setTimeout(30 * 60_000);
+  await gate(await launchReadOnlyHost("Demir Klinik"), {
+    routes: peopleRoutes({ hasDialogs: false }),
+    folder: "read-only",
+    // Which of its buttons are greyed is the shell test's.
+    check: "tour",
+  });
 });

@@ -141,7 +141,8 @@ const ClientPage = ({
           label: term(`${subject}.plural`),
           onClick: () => navigation.navigate({ view: "clients" }),
         }}
-        {...(client === null
+        // The documents' panel has the one primary button of its tab ("Dosya ekle").
+        {...(client === null || tab === "documents"
           ? {}
           : {
               nextStep:

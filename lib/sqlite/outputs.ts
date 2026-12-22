@@ -307,7 +307,7 @@ const registerOutputs = (
     );
     const holder = needed(
       services.party.accounts.get(accountId as never),
-      "Hesap bulunamadı."
+      "Kayıt bulunamadı."
     );
     const contact = services.party.contacts.get(holder.contactId) as {
       name: string;
@@ -324,7 +324,7 @@ const registerOutputs = (
   };
   outputs.register({
     code: "account-statement",
-    layouts: { A4: accountStatementTemplate({ partyLabel: "Hesap sahibi" }) },
+    layouts: { A4: accountStatementTemplate({ partyLabel: "Ad" }) },
     data: (accountId, company, params) => ({
       company,
       ...accountStatementData(statementOf(accountId, params)),

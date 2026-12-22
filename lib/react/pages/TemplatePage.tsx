@@ -31,7 +31,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { codeOf, QUESTION_KINDS, QuestionDialog } from "../dialogs/question";
-import { act, labelOf, useEngine, useSave } from "../kit";
+import { act, labelOf, useEngine, unfilled, useSave } from "../kit";
 import type { Named, Row } from "../kit";
 import type { Route } from "../routes";
 
@@ -451,7 +451,7 @@ const ScoreDialog = ({
 }): ReactElement => {
   const [name, setName] = useState(score?.name ?? "");
   const [formula, setFormula] = useState(score?.formula ?? "");
-  const save = useSave();
+  const save = useSave(["name", "formula"]);
   return (
     <WriteFormDialog
       isOpen
@@ -462,12 +462,11 @@ const ScoreDialog = ({
       isDirty={
         name !== (score?.name ?? "") || formula !== (score?.formula ?? "")
       }
-      isSubmitDisabled={name.trim() === "" || formula.trim() === ""}
-      submitDisabledReason="Adını ve formülünü yazın."
       error={save.error}
       onSubmit={async () => {
-        await save.run(() =>
-          onSave({ name: name.trim(), formula: formula.trim() })
+        await save.run(
+          () => onSave({ name: name.trim(), formula: formula.trim() }),
+          [...unfilled("name", name), ...unfilled("formula", formula)]
         );
       }}
       size="standard"
@@ -475,7 +474,7 @@ const ScoreDialog = ({
     >
       <FormGrid>
         <FormGridItem span={6}>
-          <Field label="Puanın adı" isRequired>
+          <Field label="Puanın adı" isRequired error={save.fieldError("name")}>
             {(props) => (
               <Input
                 {...props}
@@ -490,6 +489,7 @@ const ScoreDialog = ({
           <Field
             label="Formül"
             isRequired
+            error={save.fieldError("formula")}
             hint="Soruları kodlarıyla yazın: uyku + istah. “Evet” 1, “Hayır” 0 sayılır."
           >
             {(props) => (
@@ -527,8 +527,7 @@ const NewTemplateDialog = ({
   const [name, setName] = useState("");
   const [kind, setKind] = useState<string>(FORM_KINDS[0].value);
   const [first, setFirst] = useState("");
-  const save = useSave(["name", "code"]);
-  const missing = name.trim() === "" || first.trim() === "";
+  const save = useSave(["name", "code", "first"]);
   return (
     <WriteFormDialog
       isOpen
@@ -537,8 +536,6 @@ const NewTemplateDialog = ({
       submitLabel="Şablonu aç"
       isSubmitting={save.isSaving}
       isDirty={name !== "" || first !== ""}
-      isSubmitDisabled={missing}
-      submitDisabledReason="Adını ve ilk soruyu yazın."
       error={save.error}
       onSubmit={async () => {
         await save.run(async () => {
@@ -559,7 +556,7 @@ const NewTemplateDialog = ({
             }
           );
           navigation.navigate({ view: "form-template", id });
-        });
+        }, [...unfilled("name", name), ...unfilled("first", first)]);
       }}
       size="compact"
       testId="new-template-dialog"
@@ -599,6 +596,7 @@ const NewTemplateDialog = ({
           <Field
             label="İlk soru"
             isRequired
+            error={save.fieldError("first")}
             hint="Yazıyla yanıtlanır; başka türde sorular sonra eklenir."
           >
             {(props) => (

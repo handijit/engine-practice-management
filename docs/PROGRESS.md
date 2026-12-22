@@ -28,6 +28,8 @@ table of section 3.1 and every domain package's is in the first migration.
 - Modules `calendar`, `plans`, `encounters`, `messaging`, `followups`, `quotes`, `billing`, `commission`, `stock`,
   `labwork`, `reception`, and the whole menu. The next is `calendar`, after `plans`' tables.
 - `account-statement` is `party`'s output; `billing` adds how its documents are named (`statementSources`).
+- A module that locks a day or a period (`billing`, `encounters`) gives the lock to `beforeWrite` of
+  `createEngineDataHost` too, or "Geri al" changes a locked record; a test proves the refusal.
 - Of section 3.4 the invariants 1, 2, 3 and 6 wait for their modules.
 
 - S17 at 50,000 files (22.12.2026, encrypted file, a busy computer): the top bar's search about 0.1 s, a
@@ -47,4 +49,6 @@ table of section 3.1 and every domain package's is in the first migration.
   (`purgeFiles` of `lib/main/attachments.ts`), asked by the page.
 - `consent.record:save` takes `decision` (`given` / `refused`); an empty one is refused, the read-only `state` is ignored.
 - The attachments service opens with the key: nothing at the quit may wait for it (`atQuit`).
+- A form's save button stays open: what is missing goes to `run`'s `problems` (`useSave`), on its field.
+- `qa.e2e.ts` runs in parallel: `playwright test --config host/playwright.config.ts qa --fully-parallel --workers 4`.
 - `host/out` and `host/out-animals` are two builds of one host; build both before `qa`.

@@ -237,7 +237,7 @@ const RetentionSettings = (): ReactElement => {
           isOpen
           variant="destructive"
           title={`${String(picked.length)} kayıt imha edilsin mi?`}
-          description="Geri alınmaz. Hesap hareketi olan kayıt silinmez; adı ve kişisel bilgileri kaldırılır, rakamlar kalır."
+          description="Geri alınmaz. Borç ya da ödemesi olan kayıt silinmez; adı ve kişisel bilgileri kaldırılır, rakamlar kalır."
           confirmLabel="İmha et"
           onClose={() => setAsking(false)}
           onConfirm={() =>

@@ -342,23 +342,28 @@ const LeaveDialog = ({
       submitLabel="Ayrıldı olarak kaydet"
       isSubmitting={save.isSaving}
       isDirty={targets.length > 0}
-      isSubmitDisabled={
-        load.data === null || (work.length > 0 && targets.length === 0)
-      }
-      submitDisabledReason="İşlerini devralacak kişiyi seçin."
       error={save.error}
       onSubmit={async () => {
-        const isDone = await save.run(() =>
-          call("staff.handover.run", {
-            staff: person.id,
-            leftOn,
-            targets,
-            assignments: Object.fromEntries(
-              Object.entries(assignments).filter(([, target]) =>
-                targets.includes(target)
-              )
-            ),
-          })
+        const isDone = await save.run(
+          () =>
+            call("staff.handover.run", {
+              staff: person.id,
+              leftOn,
+              targets,
+              assignments: Object.fromEntries(
+                Object.entries(assignments).filter(([, target]) =>
+                  targets.includes(target)
+                )
+              ),
+            }),
+          work.length > 0 && targets.length === 0
+            ? [
+                {
+                  field: "targets",
+                  message: "İşlerini devralacak kişiyi seçin.",
+                },
+              ]
+            : []
         );
         if (!isDone) return;
         toast.success(`${person.name} ayrıldı olarak kaydedildi.`);
@@ -401,8 +406,8 @@ const LeaveDialog = ({
               error={problem}
               hint="Birden çok kişi seçerseniz dosyalar eşit bölünür."
             >
-              {({ id }) => (
-                <div id={id}>
+              {({ id, ...aria }) => (
+                <div id={id} role="group" aria-label="Devralanlar" {...aria}>
                   {staff.length === 0 ? (
                     <Text>Çalışan başka kimse yok; önce onu ekleyin.</Text>
                   ) : (

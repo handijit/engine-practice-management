@@ -7,13 +7,15 @@ import {
   FormGridItem,
   Input,
   QuantityInput,
+  ReadOnlyValue,
   Select,
   Textarea,
 } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { useSave } from "../kit";
+import { unfilled, useSave } from "../kit";
+import type { FieldProblem } from "../kit";
 
 /** The kinds of question a form asks, in the user's words. */
 const QUESTION_KINDS = Object.freeze([
@@ -190,19 +192,35 @@ const questionOf = (
   };
 };
 
-/** What is missing in the draft, in one sentence; null when it can be saved. */
-const problemOf = ({ kind, label, lines, lower, upper, from, to }: Draft) =>
-  label.trim() === ""
-    ? "Soruyu yazın."
-    : (kind === "choice" || kind === "table") && linesOf(lines).length === 0
-      ? kind === "choice"
-        ? "En az bir seçenek yazın."
-        : "En az bir sütun yazın."
-      : kind === "measurement" && lower === null && upper === null
-        ? "Olağan aralığın en az bir ucunu yazın."
-        : kind === "scale" && (from ?? 0) >= (to ?? 0)
-          ? "Ölçeğin sonu başından büyük olmalı."
-          : null;
+/** What is missing in the draft, on its fields; empty when it can be saved. */
+const problemsOf = ({
+  kind,
+  label,
+  lines,
+  lower,
+  upper,
+  from,
+  to,
+}: Draft): readonly FieldProblem[] => [
+  ...unfilled("label", label, "Soruyu yazın."),
+  ...((kind === "choice" || kind === "table") && linesOf(lines).length === 0
+    ? [
+        {
+          field: "lines",
+          message:
+            kind === "choice"
+              ? "En az bir seçenek yazın."
+              : "En az bir sütun yazın.",
+        },
+      ]
+    : []),
+  ...(kind === "measurement" && lower === null && upper === null
+    ? [{ field: "lower", message: "Olağan aralığın en az bir ucunu yazın." }]
+    : []),
+  ...(kind === "scale" && (from ?? 0) >= (to ?? 0)
+    ? [{ field: "to", message: "Ölçeğin sonu başından büyük olmalı." }]
+    : []),
+];
 
 /** Soru: one question of a form with what its kind needs, and nothing else. */
 const QuestionDialog = ({
@@ -222,18 +240,17 @@ const QuestionDialog = ({
 }): ReactElement => {
   const [start] = useState(() => draftOf(question));
   const [draft, setDraft] = useState(start);
-  const save = useSave();
+  const save = useSave(["label", "lines", "lower", "to"]);
   const set = (patch: Partial<Draft>): void =>
     setDraft((now) => ({ ...now, ...patch }));
   const { kind } = draft;
-  const problem = problemOf(draft);
   const quantity = (
     key: "from" | "lower" | "to" | "upper",
     label: string,
     unitDigits: number
   ) => (
     <FormGridItem span={6}>
-      <Field label={label}>
+      <Field label={label} error={save.fieldError(key)}>
         {(props) => (
           <QuantityInput
             {...props}
@@ -270,18 +287,19 @@ const QuestionDialog = ({
       submitLabel="Kaydet"
       isSubmitting={save.isSaving}
       isDirty={draft !== start}
-      isSubmitDisabled={problem !== null}
-      submitDisabledReason={problem ?? ""}
       error={save.error}
       onSubmit={async () => {
-        await save.run(() => onSave(questionOf(draft, question, taken)));
+        await save.run(
+          () => onSave(questionOf(draft, question, taken)),
+          problemsOf(draft)
+        );
       }}
       size="standard"
       testId="question-dialog"
     >
       <FormGrid>
         <FormGridItem span={12}>
-          <Field label="Soru" isRequired>
+          <Field label="Soru" isRequired error={save.fieldError("label")}>
             {(props) => (
               <Input
                 {...props}
@@ -293,25 +311,28 @@ const QuestionDialog = ({
           </Field>
         </FormGridItem>
         <FormGridItem span={6}>
-          <Field
-            label="Yanıt türü"
-            isRequired
-            {...(question === null
-              ? {}
-              : { hint: "Türü değişmez; yeni bir soru ekleyin." })}
-          >
-            {({ id, ...aria }) => (
-              <Select<Kind>
-                {...aria}
-                id={id}
-                label="Yanıt türü"
-                isReadOnly={question !== null}
-                options={QUESTION_KINDS.map((option) => ({ ...option }))}
-                value={kind}
-                onChange={(picked) => set({ kind: picked })}
-              />
-            )}
-          </Field>
+          {question === null ? (
+            <Field label="Yanıt türü" isRequired>
+              {({ id, ...aria }) => (
+                <Select<Kind>
+                  {...aria}
+                  id={id}
+                  label="Yanıt türü"
+                  options={QUESTION_KINDS.map((option) => ({ ...option }))}
+                  value={kind}
+                  onChange={(picked) => set({ kind: picked })}
+                />
+              )}
+            </Field>
+          ) : (
+            // The kind stays: old answers are read by it. Another kind is another question.
+            <ReadOnlyValue
+              label="Yanıt türü"
+              value={
+                QUESTION_KINDS.find((option) => option.value === kind)?.label
+              }
+            />
+          )}
         </FormGridItem>
         {text("section", "Bölüm", "Aynı bölümdeki sorular bir başlık altında.")}
         {(kind === "choice" || kind === "table") && (
@@ -320,6 +341,7 @@ const QuestionDialog = ({
               label={kind === "choice" ? "Seçenekler" : "Sütunlar"}
               isRequired
               hint="Her satıra bir tane yazın."
+              error={save.fieldError("lines")}
             >
               {(props) => (
                 <Textarea
