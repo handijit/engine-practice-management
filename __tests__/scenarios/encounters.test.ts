@@ -273,6 +273,11 @@ describe("closing an encounter", () => {
       plan: plan.id,
       items: [{ item: item.id, decision: "accepted" }],
     });
+    const gauze = clinic.add("catalog.product", {
+      name: "Gazlı bez",
+      group: clinic.list("catalog.group").rows[0]?.id,
+      vat_rate: 2000,
+    });
     const appointment = clinic.book();
     const [id = ""] = clinic.start({ appointment });
     const remaining = (): number =>
@@ -289,7 +294,7 @@ describe("closing an encounter", () => {
         { service: clinic.exam.id },
         { service: filling.id, planItem: item.id, price: 150_000 },
       ],
-      supplies: [{ product: "p1", quantity: 10_000 }],
+      supplies: [{ product: gauze.id, quantity: 10_000 }],
       nextControlOn: "2027-01-05",
       next: {
         service: clinic.exam.id,
@@ -309,7 +314,7 @@ describe("closing an encounter", () => {
           { service: clinic.exam.id, covered: 1, price: null },
           { service: filling.id, covered: 0, planItem: item.id },
         ],
-        supplies: [{ product: "p1", lot: null }],
+        supplies: [{ product: gauze.id, lot: null }],
         nextControlOn: "2027-01-05",
       },
     ]);

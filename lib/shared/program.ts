@@ -20,6 +20,14 @@ const MENU_ITEMS = Object.freeze([
 
 type MenuItemId = (typeof MENU_ITEMS)[number];
 
+/** The sector's ready words a form offers; what the practice types itself is offered as well. */
+type PracticeLists = {
+  /** What is asked of a laboratory (a dental clinic's "Zirkonyum kron"). */
+  readonly labWorkTypes: readonly string[];
+  readonly labShades: readonly string[];
+};
+const NO_LISTS: PracticeLists = { labWorkTypes: [], labShades: [] };
+
 /** What a program's sector file says (engine document section 8). */
 type PracticeProgramSpec = {
   /** The program's id at Han Dijit; it names its licence, backups and update feed. */
@@ -43,10 +51,15 @@ type PracticeProgramSpec = {
   readonly terms?: TermWords;
   /** The ready notice and consent texts; default those of `clients`. */
   readonly consentTexts?: readonly ConsentDraft[];
+  /** The sector's ready words; default none. */
+  readonly lists?: Partial<PracticeLists>;
 };
 
 /** A program on the engine: the one object its three processes read. */
-type PracticeProgramDefinition = Readonly<Required<PracticeProgramSpec>> & {
+type PracticeProgramDefinition = Readonly<
+  Required<Omit<PracticeProgramSpec, "lists">>
+> & {
+  readonly lists: PracticeLists;
   readonly isModuleOn: (module: string) => boolean;
   /** A word of the program; the key itself when it has none. */
   readonly term: (key: string) => string;
@@ -67,6 +80,7 @@ const definePracticeProgram = ({
   modules = MODULE_LIST,
   terms = {},
   consentTexts = clients === "animals" ? ANIMAL_CONSENT_DRAFTS : CONSENT_DRAFTS,
+  lists = {},
 }: PracticeProgramSpec): PracticeProgramDefinition => {
   checkProfile(
     { menu, modules },
@@ -87,6 +101,7 @@ const definePracticeProgram = ({
     menu,
     modules,
     consentTexts,
+    lists: { ...NO_LISTS, ...lists },
     terms: ENGINE_TERMS.all(terms),
     isModuleOn: (module: string) => modules.includes(module),
     term,
@@ -95,5 +110,10 @@ const definePracticeProgram = ({
   });
 };
 
-export type { MenuItemId, PracticeProgramDefinition, PracticeProgramSpec };
+export type {
+  PracticeLists,
+  MenuItemId,
+  PracticeProgramDefinition,
+  PracticeProgramSpec,
+};
 export { definePracticeProgram, MENU_ITEMS };

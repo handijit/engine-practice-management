@@ -42,6 +42,8 @@ type KeptService = {
   readonly planItem: string | null;
   /** How many of them a right of the file covered. */
   readonly covered: number;
+  /** How many of them were charged before, at the desk. */
+  readonly charged: number;
 };
 
 type EncounterRow = {
@@ -204,15 +206,33 @@ const createEncounters = (
             .get(service) as { name: string }
         ).name;
 
+  /** Whoever was admitted is seen with what the desk wrote. */
+  const admitted = data.db.prepare(
+    `SELECT client_id AS client, staff_id AS staff, appointment_id AS appointment
+     FROM practice_reception WHERE id = ? AND deleted_at IS NULL`
+  );
   const open: PracticeEncounters["open"] = ({
-    client = null,
-    staff = null,
+    reception = null,
     kind,
     discipline,
-    appointment = null,
-    reception = null,
     startedAt = nowIso(),
+    ...said
   }) => {
+    const desk =
+      reception === null
+        ? undefined
+        : (admitted.get(reception) as
+            | {
+                client: string;
+                staff: string | null;
+                appointment: string | null;
+              }
+            | undefined);
+    if (reception !== null && desk === undefined)
+      throw practiceError("NOT_FOUND", "Kabul bulunamadı.");
+    const client = desk?.client ?? said.client ?? null;
+    const staff = said.staff ?? desk?.staff ?? null;
+    const appointment = desk?.appointment ?? said.appointment ?? null;
     if (startedAt > clock.now())
       throw practiceError("INVALID", "İleri bir saat yazılamaz.", "startedAt");
     const visit = appointment === null ? null : calendar.visit(appointment);
@@ -240,11 +260,18 @@ const createEncounters = (
                 "appointment_id = ? AND client_id = ? AND status <> 'cancelled'",
               params: [appointment, clientId],
             });
-      return known.length > 0
-        ? ((known[0] as Row)["id"] as string)
-        : (table.insert({ ...common, client_id: clientId, group_id: groupId })[
-            "id"
-          ] as string);
+      if (known.length > 0) return (known[0] as Row)["id"] as string;
+      const opened = table.insert({
+        ...common,
+        client_id: clientId,
+        group_id: groupId,
+      })["id"] as string;
+      hooks.events.emit({
+        type: "practice.encounter.opened",
+        encounterId: opened,
+        receptionId: reception,
+      });
+      return opened;
     };
     if (visit === null) {
       if (client === null)
@@ -397,24 +424,46 @@ const createEncounters = (
         "Bir hizmet iki kez yazılmış; adedini artırın.",
         "services"
       );
+    /** What the desk charged of a service, and no other encounter of the visit counted yet. */
+    const deskOf = (service: string): number => {
+      const reception = row.reception_id;
+      if (reception === null) return 0;
+      const counted = table
+        .list({
+          where: "reception_id = ? AND status = 'closed'",
+          params: [reception],
+        })
+        .flatMap((other) => servicesOf(other as unknown as EncounterRow))
+        .filter((other) => other.service === service)
+        .reduce((sum, other) => sum + other.charged, 0);
+      return hooks.chargedAtDesk.reduce(
+        (sum, charged) => sum + charged(reception, service),
+        -counted
+      );
+    };
     const kept = done.map(
-      ({ service, quantity, price = null, planItem = null }): KeptService => ({
-        service,
-        quantity,
-        price,
-        planItem,
-        // A plan's item has its own price; a right is not spent on it.
-        covered:
-          planItem === null
-            ? rights.use({
-                client: row.client_id,
-                service,
-                quantity,
-                on,
-                source: sourceOf(id),
-              })
-            : 0,
-      })
+      ({ service, quantity, price = null, planItem = null }): KeptService => {
+        const charged =
+          planItem === null ? Math.min(deskOf(service), quantity) : 0;
+        return {
+          service,
+          quantity,
+          price,
+          planItem,
+          charged,
+          // A plan's item has its own price; a right is not spent on it.
+          covered:
+            planItem === null
+              ? rights.use({
+                  client: row.client_id,
+                  service,
+                  quantity: quantity - charged,
+                  on,
+                  source: sourceOf(id),
+                })
+              : 0,
+        };
+      }
     );
     const closedAt = nowIso();
     table.update(id, row.version, {

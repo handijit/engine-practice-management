@@ -11,6 +11,8 @@ const OUTPUT_NAMES: Readonly<Record<string, string>> = Object.freeze({
   "institution-statement": "Kurum dönem dökümü",
   "commission-statement": "Hakediş dökümü",
   "cash-close": "Gün sonu tutanağı",
+  "lab-form": "Laboratuvar iş formu",
+  "queue-slip": "Sıra fişi",
   form: "Form",
   handover: "Devir tutanağı",
   "disposal-report": "Kişisel veri imha tutanağı",

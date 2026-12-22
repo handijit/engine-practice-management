@@ -23,6 +23,8 @@ import {
   PRODUCT_GROUP,
   USAGE,
 } from "./records/stock";
+import { LAB_ORDER } from "./records/labwork";
+import { RECEPTION_VISIT } from "./records/reception";
 import { INVOICE, QUOTE } from "./records/invoices";
 import { FOLLOWUP_RULE } from "./records/followups";
 import { DIAGNOSIS_CODE, FORM_TEMPLATE, MEASURE_TYPE } from "./records/forms";
@@ -75,6 +77,8 @@ const SERVICE_RECORDS: readonly RecordDefinition[] = Object.freeze([
   LOT,
   GOODS_RECEIPT,
   USAGE,
+  LAB_ORDER,
+  RECEPTION_VISIT,
   FORM_TEMPLATE,
   MEASURE_TYPE,
   DIAGNOSIS_CODE,

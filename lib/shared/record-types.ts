@@ -18,6 +18,7 @@ const PRACTICE_RECORD_TYPES = Object.freeze({
   usage: "practice.usage",
   goods: "practice.goods",
   labOrder: "practice.lab_order",
+  reception: "practice.reception",
   contact: "party.contact",
   account: "party.account",
   staff: "employee.staff",

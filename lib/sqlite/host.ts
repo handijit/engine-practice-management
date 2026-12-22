@@ -22,6 +22,7 @@ import { createWriteGuard } from "./locks";
 import { createInvoices } from "./invoices";
 import { registerInvoiceOutputs } from "./invoice-outputs";
 import { registerMoneyOutputs } from "./money-outputs";
+import { createLabWork } from "./labwork";
 import { createMoney } from "./money";
 import { attachmentsModule } from "./modules/attachments";
 import { billingModule } from "./modules/billing";
@@ -34,11 +35,13 @@ import { encountersModule } from "./modules/encounters";
 import { followupsModule } from "./modules/followups";
 import { formsModule } from "./modules/forms";
 import { invoicesModule } from "./modules/invoices";
+import { labworkModule } from "./modules/labwork";
 import { messagingModule } from "./modules/messaging";
 import { partyModule } from "./modules/party";
 import { paymentsModule } from "./modules/payments";
 import { plansModule } from "./modules/plans";
 import { ensureQuoteSeries, quotesModule } from "./modules/quotes";
+import { receptionModule } from "./modules/reception";
 import { retentionModule } from "./modules/retention";
 import { sampleModule } from "./modules/sample";
 import { createPrices, servicesModule } from "./modules/services";
@@ -49,6 +52,7 @@ import { transferModule } from "./modules/transfer";
 import { treasuryModule } from "./modules/treasury";
 import { registerOutputs } from "./outputs";
 import { createPlans } from "./plans";
+import { createReception } from "./reception";
 import { createPracticeStock } from "./stock";
 import { createRights } from "./rights";
 import { ENGINE } from "./schema";
@@ -106,10 +110,11 @@ const createPracticeDataHost = ({
       const accounts = createAccounts(world);
       const plans = createPlans(world);
       const calendar = createCalendar(world);
+      const rights = createRights(world.services);
       const encounters = createEncounters(world, {
         calendar,
         plans,
-        rights: createRights(world.services),
+        rights,
       });
       const charges = createCharges(world, createPrices(world));
       const invoices = createInvoices(world, charges);
@@ -142,6 +147,8 @@ const createPracticeDataHost = ({
         ...invoicesModule(world, invoices),
         ...commissionModule(world, createCommission(world)),
         ...stockModule(world, stock),
+        ...labworkModule(world, createLabWork(world, calendar)),
+        ...receptionModule(world, createReception(world, { calendar, rights })),
         ...retentionModule(world),
         ...shellModule(world),
         ...dashboardModule(world),

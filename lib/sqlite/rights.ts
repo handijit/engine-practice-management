@@ -12,6 +12,8 @@ type PracticeRights = {
     readonly on: string;
     readonly source: { readonly type: string; readonly id: string };
   }) => number;
+  /** How many of a service the file has left on a day. */
+  readonly left: (client: string, service: string, on: string) => number;
   /** Gives back what a source used of a service. */
   readonly giveBack: (
     client: string,
@@ -32,13 +34,14 @@ const createRights = ({
   entitlement,
 }: Pick<PracticeServices, "entitlement">): PracticeRights => {
   const ownerOf = (id: string) => ({ type: PRACTICE_RECORD_TYPES.client, id });
+  const left: PracticeRights["left"] = (client, service, on) =>
+    entitlement.balance(ownerOf(client), { asOf: on, kind: kindOf(service) })
+      .lines[0]?.remaining ?? 0;
   return {
+    left,
     use: ({ client, service, quantity, on, source }) => {
       const owner = ownerOf(client);
-      const usable =
-        entitlement.balance(owner, { asOf: on, kind: kindOf(service) }).lines[0]
-          ?.remaining ?? 0;
-      const amount = Math.min(usable, quantity);
+      const amount = Math.min(left(client, service, on), quantity);
       if (amount > 0)
         entitlement.ledger.consume({
           owner,

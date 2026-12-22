@@ -63,6 +63,7 @@ const TABLE_WORDS: Readonly<Record<string, string>> = {
       measurement: "ölçüm",
       lab_order: "laboratuvar işi",
       reception: "kabul",
+      usage: "kullanım",
       charge: "ücret",
     } satisfies Partial<Record<PracticeTableName, string>>).map(
       ([table, word]) => [`${ENGINE.prefix}${table}`, word]

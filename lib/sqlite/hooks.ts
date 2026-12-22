@@ -107,6 +107,33 @@ type PracticeEvent =
       /** Who of a group came after all; null for one person's appointment. */
       readonly member: string | null;
     }
+  | {
+      readonly type: "practice.encounter.opened";
+      readonly encounterId: string;
+      readonly receptionId: string | null;
+    }
+  /** Someone came: what they came for is charged at the desk. */
+  | {
+      readonly type: "practice.reception.admitted";
+      readonly receptionId: string;
+      readonly clientId: string;
+      readonly staffId: string | null;
+      /** Who pays a part of it; null: nobody. */
+      readonly institution: string | null;
+      readonly on: string;
+      readonly services: readonly {
+        readonly service: string;
+        readonly quantity: number;
+        readonly price: number | null;
+        /** How many a right of the file will cover: they are not charged. */
+        readonly covered: number;
+      }[];
+    }
+  | {
+      readonly type: "practice.reception.left";
+      readonly receptionId: string;
+      readonly reason: string;
+    }
   /** An encounter is over: what was done is charged, what was used leaves the stock. */
   | {
       readonly type: "practice.encounter.closed";
@@ -123,6 +150,8 @@ type PracticeEvent =
         readonly planItem: string | null;
         /** How many of them a right of the file covered: they are not charged. */
         readonly covered: number;
+        /** How many of them were charged before, at the desk. */
+        readonly charged: number;
       }[];
       /** Null: what the services use by their cards. */
       readonly supplies:
@@ -226,6 +255,8 @@ type PracticeHooks = {
   readonly disposalHolds: ((clientId: string) => string | null)[];
   /** What a charged work cost outside (a laboratory's bill), by its charge, in kuruş. */
   readonly workCost: ((chargeId: string) => number)[];
+  /** How many of a service were charged when the client was admitted. */
+  readonly chargedAtDesk: ((receptionId: string, service: string) => number)[];
   /** The rows of other packages that go with a file, or stay without it. */
   readonly disposalGroups: ((
     destroyed: DestroyedFiles
@@ -242,6 +273,7 @@ const createHooks = (events: EventBus): PracticeHooks => ({
   statementSources: new Map(),
   disposalHolds: [],
   workCost: [],
+  chargedAtDesk: [],
   disposalGroups: [],
 });
 

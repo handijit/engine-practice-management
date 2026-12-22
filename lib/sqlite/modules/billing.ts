@@ -34,6 +34,7 @@ const {
   appointment,
   encounter,
   planItem,
+  reception: RECEPTION,
   usage: USAGE,
 } = PRACTICE_RECORD_TYPES;
 
@@ -116,15 +117,30 @@ const billingModule = (
   // --- The work writes its charge -------------------------------------------------------------
   hooks.events.on(
     "practice.encounter.closed",
-    ({ clientId, encounterId, on, services: done, staffId }) => {
-      for (const { covered, planItem: item, price, quantity, service } of done)
+    ({ clientId, encounterId, on, receptionId, services: done, staffId }) => {
+      // Whoever saw the client did what the desk charged.
+      if (receptionId !== null)
+        for (const row of charges.ofSource({
+          type: RECEPTION,
+          id: receptionId,
+        }))
+          if (row.staff_id !== staffId)
+            table.update(row.id, row.version, { staff_id: staffId });
+      for (const {
+        charged,
+        covered,
+        planItem: item,
+        price,
+        quantity,
+        service,
+      } of done)
         // A plan's item is charged once it is finished; what a right covers was paid before.
-        if (item === null && quantity > covered)
+        if (item === null && quantity > covered + charged)
           charges.post({
             client: clientId,
             product: service,
             on,
-            quantity: quantity - covered,
+            quantity: quantity - covered - charged,
             price,
             source: { type: encounter, id: encounterId },
             staff: staffId,
@@ -215,6 +231,32 @@ const billingModule = (
   hooks.events.on("practice.usage.reversed", ({ reason: why, usageId }) => {
     cancelAll({ type: USAGE, id: usageId }, why);
   });
+  hooks.events.on(
+    "practice.reception.admitted",
+    ({ clientId, institution, on, receptionId, services: asked, staffId }) => {
+      for (const { covered, price, quantity, service } of asked)
+        if (quantity > covered)
+          charges.post({
+            client: clientId,
+            product: service,
+            on,
+            quantity: quantity - covered,
+            price,
+            source: { type: RECEPTION, id: receptionId },
+            staff: staffId,
+            institution,
+          });
+    }
+  );
+  hooks.events.on("practice.reception.left", ({ reason: why, receptionId }) => {
+    cancelAll({ type: RECEPTION, id: receptionId }, why);
+  });
+  hooks.chargedAtDesk.push((receptionId, service) =>
+    charges
+      .ofSource({ type: RECEPTION, id: receptionId })
+      .filter((row) => row.product_id === service)
+      .reduce((sum, row) => sum + row.quantity / 10_000, 0)
+  );
   /** The people of a group each owe for the one appointment. */
   const feeSource = (appointmentId: string, member: string | null) => ({
     type: appointment,

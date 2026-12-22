@@ -170,6 +170,52 @@ ${box("DÖNEM", "{{from | day}} – {{to | day}}", " hd-field--2")}
 </table>`
 );
 
+/** A work's own paper to a laboratory: what is wanted, never whose it is. */
+const LAB_FORM: TemplateDefinition = {
+  ...A4(
+    "lab-form",
+    "report",
+    `<div class="hd-boxes">
+${box("LABORATUVAR", "{{laboratory}}", " hd-field--2")}
+${box("DOSYA NO", "{{fileNo}}")}
+${box("İSTEYEN", '{{staff | default:"–"}}')}
+${box("YAPILACAK İŞ", "{{workType}}", " hd-field--2")}
+${box("RENK", '{{shade | default:"–"}}')}
+${box("{{areaLabel}}", '{{area | default:"–"}}')}
+${box("GÖNDERİM", "{{sentOn | day}}", " hd-field--2")}
+${box("BEKLENEN", "{{expectedOn | day}}", " hd-field--2")}
+</div>
+<div class="hd-section">NOTLAR</div>
+<p class="hd-text"><br><br><br></p>
+<div class="hd-signs">
+${sign("GÖNDEREN")}
+${sign("TESLİM ALAN")}
+</div>`
+  ),
+  paper: "A5",
+};
+
+/** The number someone waits with; with what they came for, when asked. */
+const QUEUE_SLIP: TemplateDefinition = {
+  ...A4(
+    "queue-slip",
+    "receipt",
+    `<h1 style="text-align:center">{{queueNo}}</h1>
+<table class="hd-table">
+<tbody>
+<tr><td>Geliş</td><td class="num">{{at | datetime}}</td></tr>
+<tr><td>Dosya no</td><td class="num">{{fileNo}}</td></tr>
+{{#if staff}}<tr><td>{{staffLabel}}</td><td class="num">{{staff}}</td></tr>{{/if}}
+{{#each lines as line}}<tr><td>{{line.name}}</td><td class="num">{{line.share | amount}}</td></tr>{{/each}}
+</tbody>
+</table>
+{{#if hasCharges}}<table class="hd-totals">
+<tr><td>Ödenecek</td><td>{{total | money}}</td></tr>
+</table>{{/if}}`
+  ),
+  paper: "receipt-80",
+};
+
 /** A destruction's record: codes, ways and reasons, never a name (KVKK art. 7). */
 const DISPOSAL_REPORT = A4(
   "disposal-report",
@@ -196,6 +242,8 @@ export {
   FORM,
   HANDOVER,
   INSTITUTION_STATEMENT,
+  LAB_FORM,
   NOTICE,
   PROCEDURE_CONSENT,
+  QUEUE_SLIP,
 };

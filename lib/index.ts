@@ -28,12 +28,15 @@ export {
   FORM,
   HANDOVER,
   INSTITUTION_STATEMENT,
+  LAB_FORM,
   NOTICE,
   PROCEDURE_CONSENT,
+  QUEUE_SLIP,
 } from "./shared/print/templates";
 export { definePracticeProgram, MENU_ITEMS } from "./shared/program";
 export type {
   MenuItemId,
+  PracticeLists,
   PracticeProgramDefinition,
   PracticeProgramSpec,
 } from "./shared/program";
@@ -111,6 +114,11 @@ export {
   PRODUCT_GROUPS,
   USAGE,
 } from "./shared/records/stock";
+export { LAB_ORDER, LAB_STATUSES } from "./shared/records/labwork";
+export {
+  RECEPTION_STATUSES,
+  RECEPTION_VISIT,
+} from "./shared/records/reception";
 export { INVOICE, QUOTE, QUOTE_DECISIONS } from "./shared/records/invoices";
 export { FOLLOWUP_RULE, measureField } from "./shared/records/followups";
 export {
