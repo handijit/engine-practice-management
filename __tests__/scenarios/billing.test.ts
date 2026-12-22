@@ -164,7 +164,7 @@ describe("what an encounter charges", () => {
     );
     expect(entries.find(({ kind }) => kind === "charge")).toMatchObject({
       title: "Muayene",
-      detail: "₺1.000,00",
+      detail: "1.000,00 TL",
     });
     expect(
       clinic.call<{ rows: Values[] }>("party.account.statement", {

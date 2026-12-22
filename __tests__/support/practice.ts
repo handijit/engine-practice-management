@@ -30,9 +30,9 @@ const openPractice = (options: TestWorldOptions = {}) => {
     ...options,
     sector: {
       ...options.sector,
-      operations: (opened) => {
+      operations: (opened, given) => {
         engine = opened;
-        return options.sector?.operations?.(opened) ?? {};
+        return options.sector?.operations?.(opened, given) ?? {};
       },
     },
   });

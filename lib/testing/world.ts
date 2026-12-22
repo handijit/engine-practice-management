@@ -9,6 +9,7 @@ import type { CreatedDataKey, DataHost } from "@handijitcom/data/node";
 import { COMPANY_CHANNELS } from "@handijitcom/engine-kit";
 import type { Refusal } from "@handijitcom/engine-kit";
 import { definePracticeProgram } from "@handijitcom/engine-practice-management";
+import type { PracticeProgramDefinition } from "@handijitcom/engine-practice-management";
 import { createPracticeDataHost } from "@handijitcom/engine-practice-management/sqlite";
 import type {
   PracticeDataHostOptions,
@@ -37,6 +38,24 @@ const TEST_PROGRAM = definePracticeProgram({
   name: "Test",
   glyph: "program-frame",
 });
+
+/**
+ * The page may ask only what the program's `channels` names: an operation left out of them works
+ * in a test and is refused in the window.
+ */
+const checkChannels = (
+  { channels }: PracticeProgramDefinition,
+  operations: object
+): void => {
+  const named = Object.keys(channels);
+  const written = Object.keys(operations);
+  const missing = written.filter((name) => !named.includes(name));
+  const unknown = named.filter((name) => !written.includes(name));
+  if (missing.length + unknown.length > 0)
+    throw new TypeError(
+      `definePracticeProgram: the sector's operations and \`channels\` differ: ${[...missing.map((name) => `+${name}`), ...unknown.map((name) => `-${name}`)].join(", ")}`
+    );
+};
 
 /** A world of the engine for a test (`createTestWorld`). */
 type TestWorld = {
@@ -92,9 +111,11 @@ const createTestWorld = ({
       ...options,
       sector: {
         ...sector,
-        operations: (world) => {
+        operations: (world, engine) => {
           opened = world;
-          return sector?.operations?.(world) ?? {};
+          const operations = sector?.operations?.(world, engine) ?? {};
+          if (program !== TEST_PROGRAM) checkChannels(program, operations);
+          return operations;
         },
       },
     });

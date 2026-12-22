@@ -420,7 +420,9 @@ const BillingPage = ({
                 toast.info(
                   row.isTakenBack
                     ? "Bu hareket geri alındı."
-                    : "Bu hareket kendi kaydından geri alınır."
+                    : row.kind === "refund"
+                      ? "İade geri alınmaz; para geri geldiyse yeniden tahsil edin."
+                      : "Bu hareket kendi kaydından geri alınır."
                 );
             },
           }),
@@ -464,10 +466,15 @@ const BillingPage = ({
           movement={shown.row as ReverseMovementDialogProps["movement"]}
           port={{
             takeBack: (movement, { reason }) =>
-              call("treasury.movement.reverse", {
-                movement,
-                reason: reason ?? "",
-              }),
+              shown.row.kind === "payment"
+                ? call("treasury.pay.reverse", {
+                    payment: movement,
+                    reason: reason ?? "",
+                  })
+                : call("treasury.movement.reverse", {
+                    movement,
+                    reason: reason ?? "",
+                  }),
           }}
           onClose={close}
           onDone={done}

@@ -61,7 +61,7 @@ const toursOf = (
         ),
         ...stop(
           "clients",
-          `Her ${one} için bir sayfa: geçmişi, planları, belgeleri, hesabı ve rızaları.`
+          `Her ${one} için bir sayfa: geçmişi, planları, belgeleri, borcu ve rızaları.`
         ),
         ...stop(
           "followups",
@@ -111,7 +111,7 @@ const toursOf = (
       steps: [
         {
           id: "arrive",
-          target: menu("Takvim"),
+          target: menu(term("page.calendar")),
           title: "Randevuya tıklayın",
           content: `“Geldi”ye basın, sonra “${term("encounter")} aç”ı seçin. Form ve ölçümler ${work} sayfasındadır.`,
           route: { view: "calendar" },
@@ -132,7 +132,7 @@ const toursOf = (
       steps: [
         {
           id: "drag",
-          target: menu("Takvim"),
+          target: menu(term("page.calendar")),
           title: "Sürükleyip bırakın",
           content:
             "Aynı hafta içinde randevuyu yeni saatine sürükleyin. Başka bir güne taşımak için randevuya tıklayıp “Taşı ya da değiştir”i seçin.",
@@ -155,7 +155,7 @@ const toursOf = (
       steps: [
         {
           id: "message",
-          target: menu("Takvim"),
+          target: menu(term("page.calendar")),
           title: "Randevudan mesaj yazın",
           content:
             "Randevuya tıklayın, “Mesaj yaz”a basın. Metin hazır gelir; WhatsApp açılınca gönderirsiniz. Program kendiliğinden mesaj göndermez.",
@@ -203,7 +203,7 @@ const toursOf = (
           target: tab("Ödenmemiş"),
           title: "Ödenmemiş ücretler",
           content:
-            "Ücrete tıklayıp “Tahsil et”e basın. Tutar hazır gelir; nakit, kart ya da havaleyi seçin.",
+            "Ücrete tıklayıp “Tahsil et”e basın. Tutar hazır gelir; nasıl ödendiğini seçin.",
           route: { view: "billing", tab: "unpaid" },
         },
         {
@@ -263,7 +263,7 @@ const toursOf = (
           id: "search",
           target: search("Ad, telefon ya da dosya no ara"),
           title: "Her yerden arayın",
-          content: `Adın birkaç harfi, telefon ya da dosya numarası yeter. Sayfanın başında borç, sekmelerinde geçmiş ${lower(term("encounter.plural"))} ve hesap durur.`,
+          content: `Adın birkaç harfi, telefon ya da dosya numarası yeter. Sayfanın başında borç, sekmelerinde geçmiş ${lower(term("encounter.plural"))} ve ödemeler durur.`,
           route: { view: "today" },
         },
       ],

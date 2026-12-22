@@ -1,8 +1,8 @@
 import { todayIso } from "@handijitcom/app-kit";
 import { ReasonDialog, useLoad } from "@handijitcom/app-kit/program-react";
-import { WriteFormDialog } from "@handijitcom/app-kit/react";
+import { WriteButton, WriteFormDialog } from "@handijitcom/app-kit/react";
 import { RECEPTION_STATUSES } from "@handijitcom/engine-practice-management";
-import { formatMoney, StatusBadge, toast } from "@handijitcom/ui";
+import { formatMoney, StatusBadge, toast, UIVariant } from "@handijitcom/ui";
 import type { StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
@@ -11,6 +11,7 @@ import { count, day, state, text, textOf, useRefColumn } from "../columns";
 import type { Column } from "../columns";
 import { AdmitDialog } from "../dialogs/admit";
 import { CollectFor } from "../dialogs/collect";
+import { SaleDialog } from "../dialogs/sale";
 import { DetailDrawer, Facts } from "../drawer";
 import type { DrawerAct } from "../drawer";
 import {
@@ -275,10 +276,11 @@ const ReceptionPage = ({
 }: {
   readonly tab?: ReceptionTab;
 }): ReactElement => {
-  const { call, lower, term } = useEngine();
+  const { call, lower, profile, term } = useEngine();
   const refColumn = useRefColumn();
   const [shown, setShown] = useState<string | null>(null);
   const [isAdmitting, setAdmitting] = useState(false);
+  const [isSelling, setSelling] = useState(false);
   const [revision, setRevision] = useState(0);
   const again = (): void => setRevision((round) => round + 1);
   const today = { from: todayIso(), to: todayIso() };
@@ -344,11 +346,24 @@ const ReceptionPage = ({
   return (
     <>
       <ListScreen
-        title="Kabul"
+        title={term("page.reception")}
         activeId={tab}
         revision={revision}
         routeOf={(id) => ({ view: "reception", tab: id as ReceptionTab })}
         testId="reception"
+        {...(profile.isModuleOn("stock")
+          ? {
+              actions: (
+                <WriteButton
+                  type="button"
+                  variant={UIVariant.SECONDARY}
+                  onClick={() => setSelling(true)}
+                >
+                  {`${term("product")} sat`}
+                </WriteButton>
+              ),
+            }
+          : {})}
         tabs={[
           list(
             "waiting",
@@ -381,6 +396,15 @@ const ReceptionPage = ({
           id={shown}
           onClose={() => setShown(null)}
           onChanged={again}
+        />
+      )}
+      {isSelling && (
+        <SaleDialog
+          onClose={() => setSelling(false)}
+          onDone={() => {
+            setSelling(false);
+            again();
+          }}
         />
       )}
       {isAdmitting && (

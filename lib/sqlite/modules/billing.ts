@@ -311,6 +311,22 @@ const billingModule = (
     }
   );
 
+  hooks.events.on(
+    "practice.stay.ended",
+    ({ appointmentId, clientId, nights, on, service }) => {
+      charges.post({
+        client: clientId,
+        product: service,
+        on,
+        quantity: nights,
+        source: feeSource(appointmentId, null),
+      });
+    }
+  );
+  hooks.events.on("practice.stay.reopened", ({ appointmentId }) => {
+    cancelAll(feeSource(appointmentId, null), "Çıkış geri alındı.");
+  });
+
   // --- What the others read of it -------------------------------------------------------------
   hooks.statementSources.set(CHARGE_TYPE, (chargeId) => {
     const row = charges.get(chargeId);
@@ -346,7 +362,7 @@ const billingModule = (
       ).map(({ total, ...entry }) => ({
         ...entry,
         kind: "charge",
-        detail: formatMoney(total as never),
+        detail: `${formatMoney(total as never, { symbol: false })} TL`,
       })),
   });
 
@@ -459,6 +475,15 @@ const billingModule = (
       "billing.reception.debt": operation({
         input: z.object({ visit: id }),
         run: ({ visit }) => owedFor([{ type: RECEPTION, id: visit }]),
+      }),
+      "billing.usage.debt": operation({
+        input: z.object({ usages: z.array(id).min(1).max(100) }),
+        run: ({ usages }) =>
+          owedFor(usages.map((usage) => ({ type: USAGE, id: usage }))),
+      }),
+      "billing.stay.debt": operation({
+        input: z.object({ appointment: id }),
+        run: ({ appointment: stay }) => owedFor([feeSource(stay, null)]),
       }),
       /** A thing sold, or work charged, that no other screen writes. */
       "billing.charge.add": operation({

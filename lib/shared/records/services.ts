@@ -78,7 +78,7 @@ const SERVICE = defineRecord({
       record: "followup_rule",
       display: "name",
       table: "reminder_followup_rule",
-      help: "Hizmet yapıldıktan sonra ne zaman aranacağı; kuralı Takip › Kurallar'da yazılır.",
+      help: "Hizmet yapıldıktan sonra ne zaman aranacağı; kuralı takip sayfasının Kurallar sekmesinde yazılır.",
     },
     supplies: {
       kind: "rows",

@@ -13,7 +13,7 @@ import {
 } from "@handijitcom/engine-practice-management";
 import { z } from "zod";
 
-import { needFile } from "../client";
+import { needFile, weightOf } from "../client";
 import { ENCOUNTER_TYPE } from "../encounters";
 import type { PracticeEncounters } from "../encounters";
 import { day, id, reason } from "../input";
@@ -78,8 +78,10 @@ const encountersModule = (
         .get(serviceId) as { name: string }
     ).name;
   const visitOf = data.db.prepare(
+    // The nights of a stay are charged when it ends, not by what was done during it.
     `SELECT t.service_id AS service, p.name AS serviceName, t.plan_item_id AS planItem
-     FROM practice_appointment t JOIN product_product p ON p.id = t.service_id WHERE t.id = ?`
+     FROM practice_appointment t JOIN product_product p ON p.id = t.service_id
+     WHERE t.id = ? AND t.kind <> 'overnight'`
   );
 
   const partsOf = (encounterId: string) => ({
@@ -90,7 +92,7 @@ const encountersModule = (
       encounterId
     ),
     medications: all(
-      `SELECT id, name, dose, usage, duration, weight_kg AS weight
+      `SELECT id, name, dose, usage, duration
        FROM practice_medication WHERE encounter_id = ? AND deleted_at IS NULL
        ORDER BY created_at, id`,
       encounterId
@@ -250,6 +252,8 @@ const encountersModule = (
             privateNote: row.private_note,
             summary: row.shareable_summary,
             nextControlOn: row.next_control_on,
+            /** What an animal weighed that day: it stands beside the doses, nothing more. */
+            weight: file.kind === "animal" ? weightOf(world, row) : null,
             services: encounters.servicesOf(row).map((done) => ({
               ...done,
               serviceName: nameOfService(done.service),
@@ -328,7 +332,6 @@ const encountersModule = (
                 dose: short.default(""),
                 usage: short.default(""),
                 duration: short.default(""),
-                weight: z.number().int().min(1).nullable().default(null),
               })
             )
             .max(50)

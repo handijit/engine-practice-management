@@ -110,6 +110,7 @@ const PlansPage = ({
               },
               text("plan_name", term("plan")),
               money("total", "Tutar"),
+              text("reason", "Nedeni"),
               day("remind_on", "Hatırlatma"),
             ],
             onOpen: (row) => open(textOf(row, "plan") as string),

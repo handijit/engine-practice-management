@@ -166,20 +166,40 @@ const animalRecord = (world: PracticeWorld): RecordService => {
     where: "t.kind = 'animal'",
     select: `t.display_name AS name, t.contact_id AS owner, c.name AS owner_name,
       NULLIF(c.phone_e164, '') AS owner_phone, t.birth_date AS birth_date,
-      ${fileSelect("t")}`,
+      t.species AS species, NULLIF(t.breed, '') AS breed, t.neutered AS neutered,
+      NULLIF(t.color, '') AS color, NULLIF(t.microchip, '') AS microchip,
+      NULLIF(t.passport_no, '') AS passport_no, ${fileSelect("t")}`,
     search: "(t.search || ' ' || c.search)",
     name: "t.display_name_sort",
-    sorts: { owner: "c.name_sort", file_no: "t.file_no" },
+    sorts: { owner: "c.name_sort", file_no: "t.file_no", species: "t.species" },
     filters: {
       staff: "t.primary_staff_id",
       status: "t.status",
+      species: "t.species",
       owner: "t.contact_id",
     },
     read: (row) => ({ last_visit: dayOf(row["last_visit"]) }),
     write: ({ value, previous }) => {
       const name = value("name") as string;
       const owner = value("owner") as string;
+      const chip = String(value("microchip") ?? "").replaceAll(/\s/g, "");
+      const holder =
+        chip === ""
+          ? undefined
+          : (data.db
+              .prepare(
+                `SELECT display_name AS name FROM practice_client
+                 WHERE microchip = ? AND id <> ? AND deleted_at IS NULL`
+              )
+              .get(chip, previous?.id ?? "") as { name: string } | undefined);
+      if (holder !== undefined)
+        throw practiceError(
+          "CONFLICT",
+          `Bu mikroçip ${holder.name} dosyasında yazılı.`,
+          "microchip"
+        );
       return {
+        microchip: chip,
         display_name: name,
         display_name_sort: sortKeyTr(name),
         contact_id: owner,
@@ -193,6 +213,11 @@ const animalRecord = (world: PracticeWorld): RecordService => {
               "primary_staff",
               "source_channel",
               "alert_note",
+              "species",
+              "breed",
+              "neutered",
+              "color",
+              "passport_no",
             ].map((field) => [field, value(field)])
           )
         ),

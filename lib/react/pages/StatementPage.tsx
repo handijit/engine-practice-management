@@ -175,20 +175,21 @@ const StatementPage = ({ id }: { readonly id?: string }): ReactElement => {
         isLoading={account !== null && statement.data === null}
         error={statement.error}
         onRetry={statement.reload}
-        isEmpty={rows.length === 0}
-        empty={{
-          title:
-            account === null
-              ? `Dökümünü istediğiniz ${lower("institution.acc")} seçin.`
-              : "Bu dönemde kurumun payı olan ücret yok.",
-        }}
       >
         <TableCard
-          footer={`${String(rows.length)} ücret · Kurum payı ${formatMoney(statement.data?.share ?? 0)} · Kalan ${formatMoney(statement.data?.open ?? 0)}`}
+          footer={
+            rows.length > 0 &&
+            `${String(rows.length)} ücret · Kurum payı ${formatMoney(statement.data?.share ?? 0)} · Kalan ${formatMoney(statement.data?.open ?? 0)}`
+          }
         >
           <DataTable<StatementRow>
             label="Kurum dökümü"
             rows={[...rows]}
+            emptyMessage={
+              account === null
+                ? `Dökümünü istediğiniz ${lower("institution.acc")} seçin.`
+                : "Bu dönemde kurumun payı olan ücret yok."
+            }
             getRowKey={(row) => row.charge}
             columns={[
               {

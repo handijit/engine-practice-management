@@ -35,7 +35,7 @@ import {
 import { z } from "zod";
 
 import type { PracticeAccounts } from "./account";
-import { needFile } from "./client";
+import { animalDetail, needFile } from "./client";
 import type { ClientFile } from "./client";
 import { dossierTables, sectionsOf } from "./dossier";
 import { handedFiles } from "./handover";
@@ -63,8 +63,6 @@ const procedureChoices = z.object({
   givenBy: id.nullable().optional(),
   interpreter: words.default(""),
   estimate: words.default(""),
-  /** An animal's kind and chip number, as the form names it. */
-  animal: words.default(""),
   /** What the doctor wrote for this person over the service's own words. */
   topics: z.record(z.string(), words).default({}),
 });
@@ -258,7 +256,7 @@ const registerOutputs = (
         isAnimal,
         animal: {
           name: file.display_name,
-          detail: asked.animal,
+          detail: animalDetail(file),
         },
         person: personOf(file),
         identity: (contact as { taxNumber: string }).taxNumber,

@@ -154,7 +154,17 @@ const createServices = (
       birth_date: to["birth_date"] ?? from["birth_date"],
       sex: to["sex"] === "unknown" ? from["sex"] : to["sex"],
       primary_staff_id: to["primary_staff_id"] ?? from["primary_staff_id"],
-      source: to["source"] === "" ? from["source"] : to["source"],
+      species: to["species"] ?? from["species"],
+      neutered:
+        (to["neutered"] ?? "unknown") === "unknown"
+          ? from["neutered"]
+          : to["neutered"],
+      ...Object.fromEntries(
+        ["source", "breed", "color", "passport_no"].map((field) => [
+          field,
+          to[field] === "" ? from[field] : to[field],
+        ])
+      ),
     });
     // Both in one group is one membership; the one that goes would meet it.
     const groups = new Set(
@@ -176,6 +186,11 @@ const createServices = (
       toId,
       references: clientReferences,
     });
+    // No two live files have one chip: it comes when the other is gone.
+    if (to["microchip"] === "" && from["microchip"] !== "")
+      clients.update(toId, clients.require(toId)["version"] as number, {
+        microchip: from["microchip"],
+      });
     hooks.events.emit({ type: "practice.client.merged", fromId, toId });
   };
 
@@ -272,6 +287,13 @@ const createServices = (
     ledger: () => party.ledger,
     onEvent,
     requireReversalReason: true,
+    texts: {
+      errors: {
+        // No screen lets the till go below zero, so the sentence does not send anybody to one.
+        INSUFFICIENT_BALANCE:
+          "“{name}” içinde yeterli para yok (içindeki {balance}). Önce bankadan kasaya para aktarın.",
+      },
+    },
   });
   const party = createPartyStore(data, {
     cash: treasury.cashBridge,

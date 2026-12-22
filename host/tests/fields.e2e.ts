@@ -201,5 +201,48 @@ test("what is typed in a record's dialog is there when it is opened again", asyn
     await page.getByRole("radio", { name: "Ay", exact: true }).click();
     await expect(page.getByText("10:00 Ayşe Yılmaz").first()).toBeVisible();
   });
+
+  await test.step("an answer put off asks for its reason and is called about", async () => {
+    await menu(page, "Planlar");
+    await openRow(page, /Tedavi planı/);
+    await click(page, "Kararı yaz");
+    await choose(
+      page,
+      dialog(page).getByRole("combobox").first(),
+      "Bekletiyor"
+    );
+    const submit = dialog(page).getByRole("button", { name: "Kararı yaz" });
+    await submit.click();
+    await expect(
+      dialog(page).getByText("Nedenini yazın.").first()
+    ).toBeVisible();
+    await field(page, /^Neden/).fill("Maaşını bekliyor");
+    await submit.click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(
+      page.getByRole("cell", { name: /^Maaşını bekliyor · .* hatırlatılır$/ })
+    ).toBeVisible();
+    await click(page, "Yapıldı");
+    // Nothing is left to be done, and what was marked by mistake is still taken back.
+    await click(page, "Yapılmadı");
+    await expect(
+      page.getByRole("button", { name: "Yapıldı", exact: true })
+    ).toBeVisible();
+  });
+
+  await test.step("what is sold at the desk is owed, then its money is asked for", async () => {
+    await menu(page, "Kabul");
+    await click(page, "Ürün sat");
+    await choose(page, field(page, /^Danışan/), "Ayşe Yılmaz");
+    await choose(page, field(page, /^Ürün ekle/), "Muayene eldiveni");
+    await cells(page, "textbox").first().fill("3");
+    await cells(page, "textbox").last().fill("12,50");
+    await expect(dialog(page).getByText("Toplam 37,50 TL")).toBeVisible();
+    await expectWhole(page, "a sale");
+    await dialog(page).getByRole("button", { name: "Satışı yaz" }).click();
+    await expect(dialog(page).getByText(/^Tahsil et · Ayşe/)).toBeVisible();
+    await dialog(page).getByRole("button", { name: "Tahsil et" }).click();
+    await expect(page.getByText("37,50 TL tahsil edildi.")).toBeVisible();
+  });
   await app.close();
 });

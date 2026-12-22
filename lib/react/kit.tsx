@@ -57,6 +57,12 @@ type ClientRow = Row & {
   readonly city?: string | null;
   readonly owner?: string;
   readonly owner_phone?: string | null;
+  readonly species?: string | null;
+  readonly breed?: string | null;
+  readonly neutered?: string | null;
+  readonly color?: string | null;
+  readonly microchip?: string | null;
+  readonly passport_no?: string | null;
   readonly birth_date: string | null;
   readonly sex: string;
   readonly client_status: string;

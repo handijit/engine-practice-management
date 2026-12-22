@@ -107,6 +107,20 @@ type PracticeEvent =
       /** Who of a group came after all; null for one person's appointment. */
       readonly member: string | null;
     }
+  /** An overnight stay is over: its nights are charged. */
+  | {
+      readonly type: "practice.stay.ended";
+      readonly appointmentId: string;
+      readonly clientId: string;
+      readonly service: string;
+      readonly nights: number;
+      readonly on: string;
+    }
+  /** It was not over after all. */
+  | {
+      readonly type: "practice.stay.reopened";
+      readonly appointmentId: string;
+    }
   | {
       readonly type: "practice.encounter.opened";
       readonly encounterId: string;

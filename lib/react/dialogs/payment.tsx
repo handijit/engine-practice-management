@@ -26,6 +26,8 @@ type Payment = {
   readonly account: string;
   readonly note: string | null;
   readonly isTakenBack: boolean;
+  /** A receipt some of which was given back goes back the same way, not whole. */
+  readonly canTakeBack: boolean;
 };
 
 /** Tahsilat: its receipt to print, and what may be given back of it. */
@@ -76,11 +78,15 @@ const PaymentDrawer = ({
                       },
                     ]
                   : []),
-                {
-                  label: "Geri al",
-                  isDanger: true,
-                  onClick: () => setShown("reverse"),
-                },
+                ...(payment.canTakeBack
+                  ? [
+                      {
+                        label: "Geri al",
+                        isDanger: true,
+                        onClick: () => setShown("reverse"),
+                      },
+                    ]
+                  : []),
               ]
         }
         testId="payment-drawer"

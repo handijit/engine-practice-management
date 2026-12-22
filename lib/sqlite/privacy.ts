@@ -179,6 +179,10 @@ const anonymousFile = (id: string, kind: string): ReplacementValues => {
     status: "passive",
     source: "",
     alert_note: "",
+    breed: "",
+    color: "",
+    microchip: "",
+    passport_no: "",
     custom_json: "{}",
     custom_search: "",
   };

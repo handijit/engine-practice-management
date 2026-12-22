@@ -21,7 +21,8 @@ import {
 import { z } from "zod";
 
 import type { PracticeCalendar } from "./calendar";
-import { needFile } from "./client";
+import { animalDetail, needFile, weightOf } from "./client";
+import type { Weight } from "./client";
 import type { EncounterRow, PracticeEncounters } from "./encounters";
 import { day } from "./input";
 import { read } from "./outputs";
@@ -97,6 +98,11 @@ const registerCareOutputs = (
     subtitle,
   });
 
+  const weightText = (weight: Weight | null): string =>
+    weight === null
+      ? "–"
+      : `${(weight.value / 10_000).toLocaleString("tr-TR")} ${weight.unit}`;
+
   // --- The visit -------------------------------------------------------------------------------
   /** An encounter as a paper may say it: the private note is never read here. */
   const visitOf = (encounterId: string) => {
@@ -108,6 +114,16 @@ const registerCareOutputs = (
       ...labels,
       person: file.display_name,
       isPerson: file.kind === "person",
+      owner:
+        file.kind === "person"
+          ? ""
+          : (
+              services.party.contacts.get(file.contact_id as never) as {
+                name: string;
+              }
+            ).name,
+      animal: animalDetail(file),
+      weight: file.kind === "person" ? "" : weightText(weightOf(world, row)),
       on: row.seen_on,
       staff: staffName(row.staff_id),
       summary: row.shareable_summary,

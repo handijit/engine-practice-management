@@ -1,4 +1,4 @@
-import { formatDateTime } from "@handijitcom/app-kit";
+import { formatDay, formatDateTime } from "@handijitcom/app-kit";
 import {
   ProgramRecordDialog,
   ReasonDialog,
@@ -67,6 +67,8 @@ type PlanRow = Row & {
 type Item = PlanItem & {
   readonly service: string;
   readonly item_status: string;
+  readonly reason: string;
+  readonly remind_on: string | null;
   readonly stage: string | null;
   readonly stage_index: number;
   readonly stages: readonly { readonly title: string }[];
@@ -265,7 +267,26 @@ const PlanPage = ({
     },
     money("total", "Tutar"),
     state("item_status", PLAN_ITEM_STATUSES, ITEM_TONES),
-    ...(agreed.length === 0
+    // Why an item waits or was given up, and the day it is asked again.
+    ...(items.some(({ reason }) => reason !== "")
+      ? [
+          {
+            key: "reason",
+            label: "Nedeni",
+            render: (row: Row) => {
+              const { reason, remind_on } = row as Item;
+              if (reason === "") return "–";
+              return remind_on === null
+                ? reason
+                : `${reason} · ${formatDay(remind_on)} hatırlatılır`;
+            },
+          } as Column,
+        ]
+      : []),
+    // The last item done is taken back here too: the plan is then complete, and nothing is agreed.
+    ...(isOld ||
+    (agreed.length === 0 &&
+      !items.some(({ item_status }) => item_status === "done"))
       ? []
       : [
           {

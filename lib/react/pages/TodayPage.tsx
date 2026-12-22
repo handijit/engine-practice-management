@@ -165,10 +165,25 @@ const TodayPage = (): ReactElement => {
   const waiting: HomeListItem[] = [
     ...(data?.here?.rows ?? []).map((row): HomeListItem => ({
       id: row.id,
-      title: String(row["client_name"] ?? row["who"] ?? ""),
-      meta: hasReception
-        ? `Sıra ${String(row["queue_no"])} · ${String(row["arrived_time"])} geldi`
-        : `${String(row["time"])} randevusu`,
+      ...(hasReception
+        ? {
+            title: `Sıra ${String(row["queue_no"])}`,
+            references: [
+              {
+                label: String(row["client_name"]),
+                onOpen: () =>
+                  navigation.navigate({
+                    view: "client",
+                    id: String(row["client"]),
+                  }),
+              },
+            ],
+            meta: `${String(row["arrived_time"])} geldi`,
+          }
+        : {
+            title: String(row["who"]),
+            meta: `${String(row["time"])} randevusu`,
+          }),
       status: { label: "Bekliyor", tone: "warning" },
       onOpen: () =>
         hasReception
@@ -203,7 +218,7 @@ const TodayPage = (): ReactElement => {
     })),
     ...(data?.lateWork?.rows ?? []).map((row): HomeListItem => ({
       id: row.id,
-      title: String(row["work_type"]),
+      title: `Laboratuvar: ${String(row["work_type"])}`,
       references: [
         {
           label: String(row["client_name"]),
@@ -212,7 +227,7 @@ const TodayPage = (): ReactElement => {
         },
       ],
       meta: `${formatDay(String(row["expected_on"]))} günü bekleniyordu`,
-      status: { label: "Laboratuvar gecikti", tone: "danger" },
+      status: { label: "Gecikti", tone: "danger" },
       onOpen: () => navigation.navigate({ view: "labwork", tab: "late" }),
     })),
     ...whole(

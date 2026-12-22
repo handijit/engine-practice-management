@@ -148,7 +148,7 @@ describe("a program's sector", () => {
           {
             id: "deneme-files",
             group: "party",
-            title: `Deneme ${term("client", "plural")}`,
+            title: `Deneme ${term("clients")}`,
             description: "Kayıtlı dosyalar.",
             keywords: "",
             source: "SELECT id, display_name AS name FROM practice_client",

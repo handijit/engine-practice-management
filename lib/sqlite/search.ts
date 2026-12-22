@@ -16,6 +16,8 @@ type Hit = {
   readonly id: string;
   readonly name: string;
   readonly file_no: string;
+  /** The person's card behind a file: an animal's owner. */
+  readonly card?: string;
   readonly phone: string;
 };
 
@@ -86,7 +88,8 @@ const searchSources = ({
     },
   });
   const files = {
-    select: "f.id AS id, f.display_name AS name, f.file_no AS file_no",
+    select:
+      "f.id AS id, f.display_name AS name, f.file_no AS file_no, c.name AS card",
     from: "practice_client f JOIN party_contact c ON c.id = f.contact_id",
     where: "f.deleted_at IS NULL AND f.kind = ?",
     search: "(f.search || ' ' || c.search)",
@@ -105,7 +108,12 @@ const searchSources = ({
   return [
     ...(isAnimal
       ? [
-          source(ANIMAL, { ...files, param: "animal" }, file),
+          source(
+            ANIMAL,
+            { ...files, param: "animal" },
+            // Two dogs called Pamuk are told apart by who they belong to.
+            ({ card = "", ...hit }) => line(card, file(hit))
+          ),
           source(OWNER, { ...cards, param: '%"owner"%' }, ({ phone }) =>
             phoneText(phone)
           ),

@@ -17,6 +17,7 @@ import { useState } from "react";
 
 import { BookingDialog } from "./dialogs/booking";
 import type { BookingAsk } from "./dialogs/booking";
+import { LeaveDialog } from "./dialogs/leave";
 import { Message, visitAsks } from "./dialogs/message";
 import type { MessageTo, Recipient } from "./dialogs/message";
 import { VisitCancelDialog } from "./dialogs/visit-cancel";
@@ -52,18 +53,24 @@ const useOpenEncounter = (): ((
   };
 };
 
+type VisitPaper = { readonly label: string; readonly output: string };
+
 type Shown =
   | { readonly kind: "book"; readonly ask: BookingAsk }
   | { readonly kind: "cancel" }
+  | { readonly kind: "leave" }
   | { readonly kind: "message"; readonly to: MessageTo };
 
 /** An appointment beside the calendar: its next step without leaving the day. */
 const VisitDrawer = ({
   id,
+  papers = [],
   onClose,
   onChanged,
 }: {
   readonly id: string;
+  /** What the sector prints of it (a cage's label): the button's words and the output's code. */
+  readonly papers?: readonly VisitPaper[];
   readonly onClose: () => void;
   readonly onChanged: () => void;
 }): ReactElement => {
@@ -115,6 +122,7 @@ const VisitDrawer = ({
     serviceName,
     planItem,
     holds,
+    kind,
   }: Visit): BookingAsk => ({
     ...(group === null
       ? { client: { id: client ?? "", name: who } }
@@ -122,7 +130,9 @@ const VisitDrawer = ({
     service: { id: service, name: serviceName },
     staff: holds.find((held) => held.staff !== null)?.staff ?? null,
     ...(planItem === null ? {} : { planItem }),
+    ...(kind === "overnight" ? { kind } : {}),
   });
+  const isStay = visit?.kind === "overnight";
   const primaryOf = (now: Visit): DrawerAct =>
     now.status === "cancelled" || now.status === "no_show"
       ? {
@@ -131,8 +141,13 @@ const VisitDrawer = ({
         }
       : now.group === null && isWaiting(now.status)
         ? { label: "Geldi", onClick: () => run("calendar.arrive") }
-        : { label: `${term("encounter")} aç`, onClick: encounter };
+        : isStay && now.status === "arrived"
+          ? { label: "Çıkış yap", onClick: () => setShown({ kind: "leave" }) }
+          : { label: `${term("encounter")} aç`, onClick: encounter };
   const actsOf = (now: Visit): readonly DrawerAct[] => [
+    ...(isStay && now.status === "arrived"
+      ? [{ label: `${term("encounter")} aç`, onClick: encounter }]
+      : []),
     ...(now.status === "planned"
       ? [{ label: "Onayla", onClick: () => run("calendar.confirm") }]
       : []),
@@ -154,26 +169,35 @@ const VisitDrawer = ({
           },
         ]),
     {
-      label: "Kartı yazdır",
+      label: "Randevuyu yazdır",
       isWrite: false,
       onClick: () => void print({ output: "appointment-card", record: id }),
     },
+    ...papers.map(({ label, output }) => ({
+      label,
+      isWrite: false,
+      onClick: () => void print({ output, record: id }),
+    })),
     ...(now.group === null && isWaiting(now.status)
       ? [{ label: "Gelmedi", onClick: () => run("calendar.noShow") }]
       : []),
     ...(now.group === null &&
-    (now.status === "arrived" || now.status === "no_show")
+    (now.status === "arrived" ||
+      now.status === "no_show" ||
+      (isStay && now.status === "done"))
       ? [
           {
             label:
               now.status === "arrived"
                 ? "“Geldi” işaretini kaldır"
-                : "“Gelmedi” işaretini kaldır",
+                : now.status === "done"
+                  ? "Çıkışı geri al"
+                  : "“Gelmedi” işaretini kaldır",
             onClick: () => run("calendar.reopen"),
           },
         ]
       : []),
-    ...(now.status === "arrived"
+    ...(now.status === "arrived" && !isStay
       ? [{ label: "Bitti", onClick: () => run("calendar.finish") }]
       : []),
     ...(isWaiting(now.status)
@@ -316,9 +340,13 @@ const VisitDrawer = ({
           onBook={(ask) => setShown({ kind: "book", ask })}
         />
       )}
+      {shown?.kind === "leave" && visit !== null && (
+        <LeaveDialog visit={visit} onClose={close} onDone={changed} />
+      )}
       {shown?.kind === "message" && <Message to={shown.to} onClose={close} />}
     </>
   );
 };
 
+export type { VisitPaper };
 export { useOpenEncounter, VisitDrawer };

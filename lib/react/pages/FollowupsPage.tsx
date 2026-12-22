@@ -445,7 +445,7 @@ const FollowupsPage = ({
   return (
     <>
       <ListScreen
-        title="Takip"
+        title={term("page.followups")}
         testId="followups"
         activeId={tab}
         routeOf={(id) => ({ view: "followups", tab: id as FollowupsTab })}

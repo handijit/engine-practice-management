@@ -42,6 +42,26 @@ describe("the migration chain", () => {
   });
 });
 
+describe("the test world", () => {
+  it("refuses an operation the page may not ask, and a channel nothing answers", () => {
+    const program = definePracticeProgram({
+      id: "sinama",
+      name: "Sınama",
+      glyph: "program-frame",
+      channels: { "sinama.kept": "read", "sinama.gone": "write" },
+    });
+    const kept = () => null;
+    expect(() =>
+      createTestWorld({
+        program,
+        sector: {
+          operations: () => ({ "sinama.kept": kept, "sinama.new": kept }),
+        },
+      })
+    ).toThrow("+sinama.new, -sinama.gone");
+  });
+});
+
 describe("the data process", () => {
   it("asks for the first start once and keeps its answer over a restart", () => {
     const world = open();

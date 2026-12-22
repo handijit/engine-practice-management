@@ -103,6 +103,10 @@ const ENGINE_TERMS = createTerms({
   labOrder: "Laboratuvar işi",
   "labOrder.plural": "Laboratuvar işleri",
   "labOrder.acc": "laboratuvar işini",
+  // What the menu calls the pages a sector names its own way ("Kabul ve satış", "Aşı ve takip").
+  "page.calendar": "Takvim",
+  "page.reception": "Kabul",
+  "page.followups": "Takip",
   receptionVisit: "Kabul",
   "receptionVisit.plural": "Kabuller",
   "receptionVisit.acc": "kabulü",

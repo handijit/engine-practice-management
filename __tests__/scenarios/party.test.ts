@@ -1,3 +1,4 @@
+import { definePracticeProgram } from "@handijitcom/engine-practice-management";
 import { describe, expect, it } from "vitest";
 
 import { openPractice, tl, versionOf } from "../support/practice";
@@ -145,6 +146,89 @@ describe("an animal's file", () => {
         versionOf(clinic.get("party.owner", ece.id))
       )
     ).toBe("BLOCKED");
+  });
+
+  it("is known by its chip, which no two animals have", () => {
+    const clinic = openPractice({
+      program: definePracticeProgram({
+        id: "vet",
+        name: "Vet",
+        glyph: "program-frame",
+        clients: "animals",
+      }),
+    });
+    const ece = clinic.owner("Ece Kaya");
+    const pamuk = clinic.animal("Pamuk", ece, {
+      species: "dog",
+      breed: "Golden",
+      neutered: "yes",
+      color: "Sarı",
+      microchip: "900 012 000 111 222",
+      passport_no: "TR-55",
+      alert_note: "Tavuk alerjisi",
+    });
+    expect(pamuk).toMatchObject({
+      species: "dog",
+      breed: "Golden",
+      neutered: "yes",
+      color: "Sarı",
+      microchip: "900012000111222",
+      passport_no: "TR-55",
+    });
+    const twin = clinic.animal("Pamuk", clinic.owner("Can Demir"));
+    expect(twin).toMatchObject({ neutered: "unknown", microchip: null });
+    expect(
+      clinic.refusal("party.animal:save", {
+        ...versionOf(twin),
+        microchip: "900012000111222",
+      })
+    ).toBe("CONFLICT");
+    // Saved again with its own chip, it is no other's.
+    clinic.change("party.animal", pamuk, { microchip: "900012000111222" });
+    expect(
+      clinic.list("party.animal", { search: "900012000111222" }).total
+    ).toBe(1);
+    expect(
+      clinic.list("party.animal", { filters: { species: ["dog"] } }).total
+    ).toBe(1);
+    expect(
+      clinic
+        .call<{ subtitle: string }[]>("shell.search", { text: "pamuk" })
+        .map(({ subtitle }) => subtitle.split(" · ")[0])
+    ).toEqual(["Ece Kaya", "Can Demir"]);
+  });
+
+  it("keeps what only the file that goes knew of it", () => {
+    const clinic = openPractice();
+    const ece = clinic.owner("Ece Kaya");
+    const kept = clinic.animal("Pamuk", ece, { breed: "Golden" });
+    const going = clinic.animal("Pamuk", ece, {
+      species: "dog",
+      breed: "Kırma",
+      neutered: "no",
+      microchip: "900001",
+    });
+    clinic.call("party.duplicates.merge", {
+      keep: kept.id,
+      merge: going.id,
+      version: going.version,
+    });
+    expect(clinic.get("party.animal", kept.id)).toMatchObject({
+      species: "dog",
+      breed: "Golden",
+      neutered: "no",
+      microchip: "900001",
+    });
+    // What the kept one says itself is not written over.
+    const third = clinic.animal("Pamuk", ece, { neutered: "yes" });
+    clinic.call("party.duplicates.merge", {
+      keep: kept.id,
+      merge: third.id,
+      version: third.version,
+    });
+    expect(clinic.get("party.animal", kept.id)).toMatchObject({
+      neutered: "no",
+    });
   });
 
   it("follows its new owner's account", () => {

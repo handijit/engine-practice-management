@@ -1,4 +1,8 @@
 import type { TableDefinition } from "@handijitcom/data";
+import {
+  ANIMAL_SPECIES,
+  NEUTERED,
+} from "@handijitcom/engine-practice-management";
 import { column, defineSchema } from "@handijitcom/engine-kit/sqlite";
 import type { SchemaTable } from "@handijitcom/engine-kit/sqlite";
 
@@ -19,7 +23,6 @@ const {
   optionalId,
   optionalInstant,
   optionalRef,
-  optionalScaled,
   optionalSigned,
   optionalWhole,
   quantity,
@@ -50,19 +53,33 @@ const TABLES = {
       source: text,
       first_contact_at: optionalInstant,
       alert_note: text,
+      // An animal's own, as its chip and its passport name it.
+      species: optionalChoice(ANIMAL_SPECIES.map(({ value }) => value)),
+      breed: text,
+      neutered: optionalChoice(NEUTERED.map(({ value }) => value)),
+      color: text,
+      microchip: text,
+      passport_no: text,
       account_id: optionalRef("party_account"),
       primary_staff_id: optionalRef("employee_staff"),
       // The user's own fields (domain-custom-field): each record keeps its own values.
       custom_json: object,
       custom_search: text,
     },
-    search: ["display_name", "file_no", "custom_search"],
+    search: [
+      "display_name",
+      "file_no",
+      "custom_search",
+      "microchip",
+      "passport_no",
+    ],
     unique: [["file_no_key"]],
     index: [["status"], ["contact_id"], ["display_name_sort"]],
     checks: ["kind <> 'person' OR contact_id IS NOT NULL"],
     // One file per person; an owner has as many animals as there are.
     raw: [
       "CREATE UNIQUE INDEX $_person_idx ON $ (contact_id) WHERE kind = 'person' AND deleted_at IS NULL",
+      "CREATE UNIQUE INDEX $_microchip_idx ON $ (microchip) WHERE microchip <> '' AND deleted_at IS NULL",
     ],
   },
   client_group: {
@@ -323,7 +340,6 @@ const TABLES = {
       dose: text,
       usage: text,
       duration: text,
-      weight_kg: optionalScaled("qty4"),
     },
     index: [["encounter_id"]],
   },
@@ -392,6 +408,8 @@ const TABLES = {
       used_on: day,
       staff_id: optionalRef("employee_staff"),
       status: choice(["live", "reversed"], "live"),
+      // Written as the encounter closed: its reopening puts these back, and only these.
+      at_close: flag(),
     },
     index: [["client_id"], ["encounter_id"], ["product_id", "used_on"]],
   },

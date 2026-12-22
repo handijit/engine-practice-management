@@ -41,7 +41,7 @@ import {
   STATUS_SQL,
   VISIT_JOINS,
 } from "../calendar";
-import type { PracticeCalendar } from "../calendar";
+import type { PracticeCalendar, Visit } from "../calendar";
 import { needFile } from "../client";
 import { day, id, nothing, reason } from "../input";
 import { PRACTICE_TABLE } from "../schema";
@@ -664,6 +664,11 @@ const calendarModule = (
     }
   };
 
+  /** What stands so was charged: a stay's nights, and an hour nobody came to when that has a fee. */
+  const isOwed = ({ kind, status }: Visit): boolean =>
+    (kind === "overnight" && status === "done") ||
+    (status === "no_show" && settings.read("calendar.noShowFee") !== 0);
+
   return {
     ...bridge(APPOINTMENT, appointmentRecord(world)),
     ...bridge(RESOURCE, resourceRecord(world)),
@@ -754,8 +759,13 @@ const calendarModule = (
       }),
       /** What Randevu ver opens with: the file's last one, else what is given most often lately. */
       "calendar.usualService": operation({
-        input: z.object({ client: optionalId }),
-        run: ({ client }) => {
+        input: z.object({
+          client: optionalId,
+          kind: z.enum(["overnight", "visit"]).default("visit"),
+        }),
+        run: ({ client, kind }) => {
+          // A night in a cage is not what somebody comes to be seen for, nor the other way round.
+          const same = kind === "overnight" ? "=" : "<>";
           const usual = (sql: string, ...params: string[]) =>
             all<{ id: string; name: string }>(
               `SELECT p.id AS id, p.name AS name FROM (${sql}) a
@@ -768,12 +778,13 @@ const calendarModule = (
                 ? undefined
                 : usual(
                     `SELECT service_id FROM practice_appointment
-                     WHERE client_id = ? AND deleted_at IS NULL ORDER BY id DESC LIMIT 1`,
+                     WHERE client_id = ? AND kind ${same} 'overnight' AND deleted_at IS NULL
+                     ORDER BY id DESC LIMIT 1`,
                     client
                   )) ??
               usual(
                 `SELECT service_id, COUNT(*) AS times FROM (SELECT service_id FROM practice_appointment
-                   WHERE deleted_at IS NULL ORDER BY id DESC LIMIT 200)
+                   WHERE kind ${same} 'overnight' AND deleted_at IS NULL ORDER BY id DESC LIMIT 200)
                  GROUP BY service_id ORDER BY times DESC, service_id`
               ) ??
               null,
@@ -1010,6 +1021,18 @@ const calendarModule = (
           return { id: appointment };
         },
       }),
+      "calendar.leave": operation({
+        input: z.object({
+          appointment: id,
+          nights: z.number().int().min(1).max(MAX_STAY_DAYS),
+        }),
+        // Its nights are owed from now on; “calendar.reopen” takes them back.
+        write: true,
+        run: ({ appointment, nights }) => {
+          calendar.leave(appointment, nights);
+          return { id: appointment };
+        },
+      }),
       "calendar.noShow": operation({
         input: z.object({ appointment: id, client: optionalId }),
         write: true,
@@ -1031,8 +1054,7 @@ const calendarModule = (
           undoable(
             operations,
             "Durum geri alındı",
-            calendar.visit(appointment).status === "no_show" &&
-              settings.read("calendar.noShowFee") !== 0,
+            isOwed(calendar.visit(appointment)),
             () => {
               calendar.reopen(appointment);
               return { id: appointment };

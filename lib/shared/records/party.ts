@@ -17,6 +17,23 @@ const ANIMAL_SEXES = Object.freeze([
   { value: "unknown", label: "Bilinmiyor" },
 ] as const);
 
+const ANIMAL_SPECIES = Object.freeze([
+  { value: "cat", label: "Kedi" },
+  { value: "dog", label: "Köpek" },
+  { value: "bird", label: "Kuş" },
+  { value: "rabbit", label: "Tavşan" },
+  { value: "rodent", label: "Kemirgen" },
+  { value: "reptile", label: "Sürüngen" },
+  { value: "horse", label: "At" },
+  { value: "other", label: "Diğer" },
+] as const);
+
+const NEUTERED = Object.freeze([
+  { value: "yes", label: "Kısır" },
+  { value: "no", label: "Kısır değil" },
+  { value: "unknown", label: "Bilinmiyor" },
+] as const);
+
 const CLIENT_STATUSES = Object.freeze([
   { value: "active", label: "Aktif" },
   { value: "prospect", label: "Ön kayıt" },
@@ -212,6 +229,8 @@ const ANIMAL = defineRecord({
       readOnly: true,
     },
     owner_phone: { kind: "phone", label: "Telefon", readOnly: true },
+    species: { kind: "choice", label: "Tür", options: ANIMAL_SPECIES },
+    breed: { kind: "text", label: "Irk", maxLength: 60 },
     birth_date: { kind: "date", label: "Doğum tarihi" },
     sex: {
       kind: "choice",
@@ -220,13 +239,36 @@ const ANIMAL = defineRecord({
       default: "unknown",
       options: ANIMAL_SEXES,
     },
+    neutered: {
+      kind: "choice",
+      label: "Kısırlık",
+      required: true,
+      default: "unknown",
+      options: NEUTERED,
+    },
+    color: { kind: "text", label: "Renk", maxLength: 60 },
+    microchip: {
+      kind: "code",
+      label: "Mikroçip no",
+      maxLength: 30,
+      search: true,
+    },
+    passport_no: {
+      kind: "text",
+      label: "Pasaport no",
+      maxLength: 30,
+      search: true,
+    },
     ...FILE_FIELDS,
+    alert_note: { ...FILE_FIELDS.alert_note, label: "Alerji ve uyarı" },
   } as FieldMap,
   title: "name",
   list: {
     columns: [
       { field: "name" },
       { field: "owner" },
+      { field: "species", priority: 2 },
+      { field: "breed", priority: 3 },
       { field: "owner_phone", priority: 1, sortable: false },
       { field: "file_no", priority: 2 },
       { field: "last_visit", priority: 3, sortable: false },
@@ -235,14 +277,21 @@ const ANIMAL = defineRecord({
     defaultSort: { field: "name", direction: "asc" },
     filters: [
       ...FILE_FILTERS,
+      { id: "species", label: "Tür", field: "species", kind: "choice" },
       { id: "owner", label: { term: "owner" }, field: "owner", kind: "ref" },
     ],
   },
   import: {
-    duplicates: [],
+    duplicates: ["microchip"],
     headers: {
       name: ["hayvan", "hayvan adı", "ad"],
       owner: ["sahip", "sahibi", "sahip adı"],
+      species: ["tür", "türü", "hayvan türü"],
+      breed: ["ırk", "ırkı", "cins"],
+      neutered: ["kısır", "kısırlaştırma", "kısırlık durumu"],
+      color: ["renk", "rengi"],
+      microchip: ["çip", "çip no", "mikroçip", "mikroçip numarası"],
+      passport_no: ["pasaport", "pasaport numarası"],
       birth_date: ["doğum tarihi"],
       file_no: ["dosya no", "protokol no"],
       alert_note: ["uyarı", "alerji", "not"],
@@ -254,8 +303,14 @@ const ANIMAL = defineRecord({
       "name",
       "owner",
       "owner_phone",
+      "species",
+      "breed",
       "birth_date",
       "sex",
+      "neutered",
+      "color",
+      "microchip",
+      "passport_no",
       "client_status",
       "alert_note",
     ],
@@ -582,6 +637,7 @@ const GROUP = defineRecord({
 export {
   ANIMAL,
   ANIMAL_SEXES,
+  ANIMAL_SPECIES,
   CLIENT,
   CLIENT_STATUSES,
   COVERAGE,
@@ -590,6 +646,7 @@ export {
   GROUP_KINDS,
   INSTITUTION,
   INSTITUTION_KINDS,
+  NEUTERED,
   OWNER,
   RELATION,
   RELATION_KINDS,

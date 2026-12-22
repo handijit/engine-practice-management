@@ -17,7 +17,7 @@ import { useState } from "react";
 
 import { firstGiver, GiverField } from "../dialogs/consent";
 import type { ConsentState } from "../dialogs/consent";
-import { capital, RecordChoice, useEngine } from "../kit";
+import { RecordChoice, useEngine } from "../kit";
 import type { Named, Row } from "../kit";
 import type { Route } from "../routes";
 
@@ -42,7 +42,6 @@ const ProcedurePage = ({ id }: { readonly id: string }): ReactElement => {
   const [other, setOther] = useState({
     interpreter: "",
     estimate: "",
-    animal: "",
   });
   const [giver, setGiver] = useState<string | null>(null);
   const state = useLoad(
@@ -135,14 +134,7 @@ const ProcedurePage = ({ id }: { readonly id: string }): ReactElement => {
                 />
               )}
               {isAnimal
-                ? [
-                    text(
-                      "animal",
-                      `${capital(term("animal"))} bilgisi`,
-                      "Türü, ırkı, çip numarası."
-                    ),
-                    text("estimate", "Tahmini bedel"),
-                  ]
+                ? [text("estimate", "Tahmini bedel")]
                 : text("interpreter", "Tercüman", "Varsa adı.")}
             </FormGrid>
           ),
@@ -158,7 +150,7 @@ const ProcedurePage = ({ id }: { readonly id: string }): ReactElement => {
         {
           id: "topics",
           label: "Bilgilendirme",
-          description: `Metinler ${lower("service")} kartından gelir; bu kişiye göre tamamlayın. Yazdıklarınız yalnız kâğıda geçer.`,
+          description: `Metinler ${lower("service")} sayfasından gelir; bu kişiye göre tamamlayın. Yazdıklarınız yalnız kâğıda geçer.`,
           render: () => (
             <FormGrid>
               {textOf(RISKS).trim() === "" && (

@@ -57,8 +57,14 @@ const RELATIVE = [
 const POLICY = ["policy_no", "valid_from", "valid_to"] as const;
 const ANIMAL = [
   "name",
+  "species",
+  "breed",
   "birth_date",
   "sex",
+  "neutered",
+  "color",
+  "microchip",
+  "passport_no",
   "file_no",
   "client_status",
   "primary_staff",

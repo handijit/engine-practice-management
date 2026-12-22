@@ -142,13 +142,25 @@ export const sampleOf =
             add("party.animal", { name, owner: of.id, ...more });
           return [
             animal("Pamuk", ayse, {
+              species: "dog",
+              breed: "Golden",
+              neutered: "yes",
+              color: "Sarı",
+              microchip: "900012000111222",
               sex: "female",
               birth_date: "2021-04-10",
               alert_note: "Penisilin alerjisi",
               primary_staff: elif.id,
             }),
-            animal("Karabaş", deniz, { primary_staff: murat.id }),
-            animal("Boncuk", ayse, { client_status: "prospect" }),
+            animal("Karabaş", deniz, {
+              species: "dog",
+              primary_staff: murat.id,
+            }),
+            animal("Boncuk", ayse, {
+              species: "cat",
+              client_status: "prospect",
+            }),
+            animal("Minnoş", deniz, { species: "cat" }),
             animal("Fındık", deniz, { primary_staff: elif.id }),
           ];
         })()
@@ -263,6 +275,24 @@ export const sampleOf =
     book(third, 1, "15:00", elif);
     book(first, 3, "10:30", elif, { service: procedure.id });
     add("calendar.waitlist", { client: second.id, service: control.id });
+    if (isAnimals) {
+      const night = service("Pansiyon", 600, { discipline: null });
+      const [cage] = ["Kafes 1", "Kafes 2", "Kafes 3"].map((name) =>
+        add("calendar.resource", {
+          name,
+          resource_kind: "cage",
+          all_day: true,
+        })
+      );
+      const stay = book(files[3] as Row, -2, "12:00", elif, {
+        service: night.id,
+        staff: null,
+        resources: [cage?.id],
+        kind: "overnight",
+        endsAt: `${daysFrom(today, 1)}T12:00`,
+      });
+      call("calendar.arrive", { appointment: stay });
+    }
 
     // Who is called: nobody booked an hour for this one yet.
     const quiet = files.at(-1) as Row;

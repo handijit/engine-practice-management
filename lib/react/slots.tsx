@@ -53,6 +53,8 @@ type PracticeSlots = {
   readonly encounterTabs?: readonly EncounterTab[];
   /** The tabs of a plan's page (a diet's meals), before its goals. */
   readonly planTabs?: readonly PlanTab[];
+  /** Tabs of the calendar beside the appointments (nights in a cage). */
+  readonly calendarTabs?: readonly PanelTab[];
   /** The sector's lists in the plans' page (foods, ready plans) and in the forms' (exercises). */
   readonly plansPageTabs?: readonly PanelTab[];
   readonly formsPageTabs?: readonly PanelTab[];

@@ -122,7 +122,8 @@ describe("an encounter", () => {
       statusLabel: "Açık",
       privateNote: "Gizli bir söz",
       diagnoses: [{ code: "J02" }, { text: "Yorgunluk" }],
-      medications: [{ name: "Parasetamol", weight: null }],
+      medications: [{ name: "Parasetamol" }],
+      weight: null,
       measurements: [
         {
           name: "Ateş",

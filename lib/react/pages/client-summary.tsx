@@ -14,6 +14,8 @@ import {
 import { CustomFieldDetails } from "@handijitcom/domain-custom-field/react";
 import {
   ANIMAL_SEXES,
+  ANIMAL_SPECIES,
+  NEUTERED,
   CONSENT_STATES,
   RELATION_KINDS,
   SEXES,
@@ -265,6 +267,16 @@ const SummaryTab = ({
           {value(
             "Cinsiyet",
             labelOf(isAnimal ? ANIMAL_SEXES : SEXES, client.sex)
+          )}
+          {isAnimal && (
+            <>
+              {value("Tür", labelOf(ANIMAL_SPECIES, client.species ?? ""))}
+              {value("Irk", client.breed)}
+              {value("Kısırlık", labelOf(NEUTERED, client.neutered ?? ""))}
+              {value("Renk", client.color)}
+              {value("Mikroçip no", client.microchip)}
+              {value("Pasaport no", client.passport_no)}
+            </>
           )}
           {value(
             term("staff"),

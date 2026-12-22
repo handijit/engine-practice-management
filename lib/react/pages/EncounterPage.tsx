@@ -54,6 +54,7 @@ import {
 import type { Named, Row } from "../kit";
 import type { Route } from "../routes";
 import { useSlots } from "../slots";
+import { quantityText } from "../stock";
 
 type Diagnosis = {
   readonly system: "free" | "icd10";
@@ -67,7 +68,6 @@ type Medication = {
   readonly dose: string;
   readonly usage: string;
   readonly duration: string;
-  readonly weight: number | null;
 };
 type Notes = {
   readonly kind: string;
@@ -90,6 +90,12 @@ type Encounter = Notes & {
   readonly staffName: string;
   readonly startedAt: string;
   readonly day: string;
+  /** An animal's last weight up to that day. */
+  readonly weight: {
+    readonly value: number;
+    readonly unit: string;
+    readonly on: string;
+  } | null;
   readonly closedAt: string | null;
   readonly isLocked: boolean;
   readonly status: "cancelled" | "closed" | "open";
@@ -165,12 +171,11 @@ const notesOf = ({
     rank,
     chronicGroup,
   })),
-  medications: medications.map(({ name, dose, usage, duration, weight }) => ({
+  medications: medications.map(({ name, dose, usage, duration }) => ({
     name,
     dose,
     usage,
     duration,
-    weight,
   })),
 });
 
@@ -179,7 +184,6 @@ const NEW_MEDICATION: Medication = {
   dose: "",
   usage: "",
   duration: "",
-  weight: null,
 };
 
 /** The ten or so words of a long text. */
@@ -315,8 +319,16 @@ const ClinicalCard = ({
   notes: { diagnoses, medications },
   set,
   isDisabled,
-}: EditorProps): ReactElement => {
-  const { call, term } = useEngine();
+  weight,
+}: EditorProps & Pick<Encounter, "weight">): ReactElement => {
+  const { call, profile, term } = useEngine();
+  // The doctor writes the dose; the weight only stands beside it.
+  const weighed =
+    profile.clients !== "animals"
+      ? ""
+      : weight === null
+        ? " · Kilosu yazılmamış"
+        : ` · Kilo ${quantityText(weight.value)} ${weight.unit} (${formatDay(weight.on)})`;
   const [typed, setTyped] = useState("");
   const add = (diagnosis: Pick<Diagnosis, "code" | "system" | "text">): void =>
     set({
@@ -428,7 +440,7 @@ const ClinicalCard = ({
         />
       </TableCard>
       <TableCard
-        title="İlaçlar"
+        title={`İlaçlar${weighed}`}
         toolbar={
           isDisabled ? undefined : (
             <WriteButton
@@ -851,7 +863,12 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
             content:
               notes === null ? null : (
                 <>
-                  <ClinicalCard notes={notes} set={set} isDisabled={!isOpen} />
+                  <ClinicalCard
+                    notes={notes}
+                    set={set}
+                    isDisabled={!isOpen}
+                    weight={encounter?.weight ?? null}
+                  />
                   {foot}
                 </>
               ),

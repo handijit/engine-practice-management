@@ -24,10 +24,15 @@ const FILE_COLUMNS = {
   sex: "sex",
   birth_date: "birth_date",
   primary_staff: "primary_staff_id",
+  species: "species",
+  neutered: "neutered",
 } as const;
 const FILE_TEXTS = {
   source_channel: "source",
   alert_note: "alert_note",
+  breed: "breed",
+  color: "color",
+  passport_no: "passport_no",
 } as const;
 
 const fileColumns = (

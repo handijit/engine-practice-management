@@ -206,7 +206,7 @@ test("a clinic's first day, a destruction, a backup and another computer", async
     await told(page, "Migren");
   });
 
-  await test.step("a measurement out of its range is marked", async () => {
+  await test.step("a measurement of the clinic's own is written and read back", async () => {
     await menu(page, "Formlar ve ölçümler");
     await tab(page, /^Ölçüm tipleri/);
     await click(page, "Yeni ölçüm tipi");
@@ -248,7 +248,12 @@ test("a clinic's first day, a destruction, a backup and another computer", async
       await go.first().click();
     }
     await expect.poll(() => total(page, "party.client")).toBe(before + 2);
+    // Taken back while the list that shows them is open: they leave it by themselves.
+    await menu(page, "Danışanlar");
+    await tab(page, /^Tümü/);
+    await expect(page.getByText("Hasan Topçuoğlu")).toBeVisible();
     await click(page, "Geri al");
+    await expect(page.getByText("Topçuoğlu")).toHaveCount(0);
     await expect.poll(() => total(page, "party.client")).toBe(before);
   });
 

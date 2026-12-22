@@ -221,6 +221,9 @@ const VISIT_BOXES = `<div class="hd-boxes">
 ${box("{{clientLabel}}", "{{person}}", " hd-field--2")}
 ${box("TARİH", "{{on | day}}")}
 ${box("{{staffLabel}}", '{{staff | default:"–"}}')}
+{{#if owner}}${box("SAHİP", "{{owner}}", " hd-field--2")}
+${box("KİLO", "{{weight}}")}
+${box("TÜR", '{{animal | default:"–"}}')}{{/if}}
 </div>`;
 const small = (
   code: string,
@@ -238,7 +241,7 @@ const PRESCRIPTION_NOTE = small(
 <tr><td>{{line.name}}</td><td>{{line.dose}}</td><td>{{line.usage}}</td><td>{{line.duration}}</td></tr>
 {{/each}}</tbody>
 </table>
-{{#if isPerson}}<p class="hd-note">Bu not e-Reçete yerine geçmez.</p>{{/if}}
+<p class="hd-note">Bu not {{#if isPerson}}e-Reçete{{else}}resmî reçete{{/if}} yerine geçmez.</p>
 <div class="hd-signs">
 ${sign("{{staffLabel}}", "{{staff}}")}
 ${sign("İMZA")}
@@ -254,7 +257,7 @@ const INFO_SOURCE = `${VISIT_BOXES}
 {{/each}}</tbody></table>{{/if}}
 {{#if nextControlOn}}<p>Kontrol gününüz: <strong>{{nextControlOn | day}}</strong></p>{{/if}}
 {{#if nextAt}}<p>Sıradaki randevunuz: <strong>{{nextAt}}</strong></p>{{/if}}
-<p class="hd-note">Bu not {{staff}} tarafından size özel yazılmıştır. Şikâyetiniz artarsa {{#if phone}}{{phone}} numarasını, {{/if}}acil durumda 112'yi arayınız.</p>`;
+<p class="hd-note">Bu not {{staff}} tarafından size özel yazılmıştır. Şikâyetiniz artarsa {{#if phone}}{{phone}} numarasını{{#if isPerson}}, {{/if}}{{/if}}{{#if isPerson}}acil durumda 112'yi{{else}}{{#if phone}}{{else}}bizi{{/if}}{{/if}} arayınız.</p>`;
 const INFO_NOTE = A4("info-note", "slip", INFO_SOURCE);
 const INFO_NOTE_SMALL = small("info-note", INFO_SOURCE);
 

@@ -54,6 +54,7 @@ import { act, RowButton, sayError, useEngine } from "../kit";
 import type { Row } from "../kit";
 import { ListScreen, listTab } from "../list";
 import type { CalendarTab, Route } from "../routes";
+import { useSlots } from "../slots";
 import { eventTone, isWaiting, timeOf, whenText } from "../visit";
 import type { VisitLine } from "../visit";
 import { VisitDrawer } from "../visit-drawer";
@@ -90,13 +91,21 @@ type Move = {
 const EVERYONE = "";
 const OPENS = "09:00";
 const CLOSES = "18:00";
-const TITLE = "Takvim";
 const TABS: readonly { readonly id: CalendarTab; readonly label: string }[] = [
   { id: "calendar", label: "Randevular" },
   { id: "waitlist", label: "Bekleme listesi" },
   { id: "places", label: "Odalar ve cihazlar" },
   { id: "rules", label: "Kurallar" },
 ];
+
+/** The page's tabs, with what the sector keeps in the calendar beside the appointments. */
+const useTabs = (): readonly {
+  readonly id: string;
+  readonly label: string;
+}[] => {
+  const { calendarTabs = [] } = useSlots();
+  return [...TABS.slice(0, 1), ...calendarTabs, ...TABS.slice(1)];
+};
 
 const blockId = ({ id, resource }: Block): string => `${id}|${resource}`;
 
@@ -117,6 +126,7 @@ const WAIT_FIELDS = [
 const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
   const { call, print, term } = useEngine();
   const navigation = useNavigation<Route>();
+  const tabs = useTabs();
   const isReadOnly = useReadOnly() !== null;
   const today = todayIso();
   const [day, setDay] = useState(date ?? today);
@@ -220,7 +230,7 @@ const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
   return (
     <>
       <Screen
-        title={TITLE}
+        title={term("page.calendar")}
         testId="calendar"
         actions={
           <>
@@ -261,8 +271,8 @@ const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
         toolbar={
           <>
             <StatusTabs
-              ariaLabel={TITLE}
-              items={TABS.map((tab) => ({ ...tab }))}
+              ariaLabel={term("page.calendar")}
+              items={tabs.map(({ id, label }) => ({ id, label }))}
               activeId="calendar"
               onChange={(id) =>
                 navigation.replace({ view: "calendar", tab: id as CalendarTab })
@@ -469,6 +479,8 @@ const CalendarLists = ({
 }): ReactElement => {
   const { call, lower, profile, term } = useEngine();
   const ref = useRefColumn();
+  const tabs = useTabs();
+  const sectorTabs = useSlots().calendarTabs ?? [];
   const [revision, setRevision] = useState(0);
   const [editing, setEditing] = useState<Row | "new" | null>(null);
   const [booking, setBooking] = useState<BookingAsk | null>(null);
@@ -486,11 +498,11 @@ const CalendarLists = ({
   return (
     <>
       <ListScreen
-        title={TITLE}
+        title={term("page.calendar")}
         activeId={tab}
         routeOf={(id) => ({ view: "calendar", tab: id as CalendarTab })}
         revision={revision}
-        tabs={TABS.map(({ id, label }) =>
+        tabs={tabs.map(({ id, label }) =>
           id === "waitlist"
             ? listTab<Row>({
                 id,
@@ -561,7 +573,7 @@ const CalendarLists = ({
                 ],
                 onOpen: setEditing,
               })
-            : {
+            : (sectorTabs.find((each) => each.id === id) ?? {
                 id,
                 label: id === "places" ? term("resource.plural") : label,
                 panel:
@@ -602,7 +614,7 @@ const CalendarLists = ({
                   ) : id === "rules" ? (
                     <CalendarRules />
                   ) : null,
-              }
+              })
         )}
       />
       {editing !== null && (

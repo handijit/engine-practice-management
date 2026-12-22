@@ -19,7 +19,7 @@ import type {
   PracticeProgramDefinition,
   PracticeSetup,
 } from "@handijitcom/engine-practice-management";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { FC, ReactNode } from "react";
 
 import { createDocuments, DocumentsContext } from "./documents";
@@ -99,9 +99,6 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
   slots = NO_SLOTS,
 }) => {
   const glyph = program.glyph as ProgramFrameProps<Route>["glyph"];
-  // An import may be taken back from its message while another screen is open: that screen is
-  // then drawn again and reads what is left.
-  const [imports, setImports] = useState(0);
   const items = useMemo(
     () => menuOf(program, slots.pages),
     [program, slots.pages]
@@ -129,11 +126,10 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
   const screenOf = (route: Route): ReactNode => {
     switch (route.view) {
       case "today":
-        return <TodayPage key={imports} />;
+        return <TodayPage />;
       case "calendar":
         return (
           <CalendarPage
-            key={imports}
             {...(route.tab === undefined ? {} : { tab: route.tab })}
             {...(route.date === undefined ? {} : { date: route.date })}
           />
@@ -143,7 +139,6 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
       case "clients":
         return (
           <ClientsPage
-            key={imports}
             {...(route.tab === undefined ? {} : { tab: route.tab })}
           />
         );
@@ -205,10 +200,7 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
         );
       case "stock":
         return (
-          <StockPage
-            key={imports}
-            {...(route.tab === undefined ? {} : { tab: route.tab })}
-          />
+          <StockPage {...(route.tab === undefined ? {} : { tab: route.tab })} />
         );
       case "product":
         return <ProductPage key={route.id} id={route.id} />;
@@ -227,7 +219,6 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
       case "billing":
         return (
           <BillingPage
-            key={imports}
             {...(route.tab === undefined ? {} : { tab: route.tab })}
           />
         );
@@ -246,16 +237,12 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
       case "services":
         return (
           <ServicesPage
-            key={imports}
             {...(route.tab === undefined ? {} : { tab: route.tab })}
           />
         );
       case "staff":
         return (
-          <StaffPage
-            key={imports}
-            {...(route.tab === undefined ? {} : { tab: route.tab })}
-          />
+          <StaffPage {...(route.tab === undefined ? {} : { tab: route.tab })} />
         );
       case "commission":
         return <CommissionPage />;
@@ -269,21 +256,16 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
       case "institutions":
         return (
           <InstitutionsPage
-            key={imports}
             {...(route.tab === undefined ? {} : { tab: route.tab })}
           />
         );
       case "forms":
         return (
-          <FormsPage
-            key={imports}
-            {...(route.tab === undefined ? {} : { tab: route.tab })}
-          />
+          <FormsPage {...(route.tab === undefined ? {} : { tab: route.tab })} />
         );
       case "privacy":
         return (
           <PrivacyPage
-            key={imports}
             {...(route.tab === undefined ? {} : { tab: route.tab })}
           />
         );
@@ -292,13 +274,7 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
       case "report":
         return <ReportDetailScreen key={route.id} id={route.id} />;
       case "import":
-        return (
-          <ImportPage
-            onDone={(outcome) => {
-              if (outcome !== "cancelled") setImports((count) => count + 1);
-            }}
-          />
-        );
+        return <ImportPage />;
       case "settings":
         // Not keyed by the section: a screen drawn anew would lose its unsaved fields.
         return (

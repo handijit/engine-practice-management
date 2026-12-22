@@ -14,6 +14,8 @@ const helpOf = (
   const list = program.term(`${subject}.plural`);
   const one = small(program.term(subject));
   const work = program.term("encounter");
+  const calendar = program.term("page.calendar");
+  const calls = program.term("page.followups");
   /** An article of a menu item, when the program has it. */
   const of = (
     needs: PracticeProgramDefinition["menu"][number],
@@ -39,13 +41,13 @@ const helpOf = (
     ...of("calendar", {
       id: "booking",
       title: "Randevu vermek, taşımak, iptal etmek",
-      summary: "Takvim: boş saate tıklayın ya da Randevu ver'e basın.",
+      summary: `${calendar}: boş saate tıklayın ya da Randevu ver'e basın.`,
       body: (
         <p>
           Hizmeti seçince uygun saatler çıkar; birine basıp kaydedin. Randevuyu
           sürükleyerek taşır, tıklayıp geldi, gelmedi ya da iptal olarak
           işaretlersiniz. İptal edince bekleme listesinde o saate uyanlar
-          gösterilir. Çalışma saatleri ve geç iptal ücreti Takvim &gt;
+          gösterilir. Çalışma saatleri ve geç iptal ücreti {calendar} &gt;
           Kurallar&apos;dadır.
         </p>
       ),
@@ -134,12 +136,12 @@ const helpOf = (
     ...of("followups", {
       id: "followups",
       title: "Kontrole çağırmak",
-      summary: "Takip: arayın, sonucunu yazın.",
+      summary: `${calls}: arayın, sonucunu yazın.`,
       body: (
         <p>
-          Bitirirken yazdığınız kontrol günü gelince ad Takip&apos;e düşer; uzun
-          süredir gelmeyenler de buradadır. Arayınca sonucu yazın ya da
-          randevusunu verin. Kaç gün sonra listeye düşeceğini Takip &gt;
+          Bitirirken yazdığınız kontrol günü gelince ad {calls} listesine düşer;
+          uzun süredir gelmeyenler de buradadır. Arayınca sonucu yazın ya da
+          randevusunu verin. Kaç gün sonra listeye düşeceğini {calls} &gt;
           Kurallar&apos;da değiştirirsiniz.
         </p>
       ),
@@ -219,9 +221,9 @@ const helpOf = (
         <p>
           Dosyada Form doldur&apos;a basıp formu seçin. Yarım kaydedip sonra
           sürdürebilirsiniz; Tamamla dediğiniz form kilitlenir. Ölçüm gir ile
-          kilo ya da tahlil gibi değerleri yazın; olağan aralığın dışındaki
-          değer işaretlenir. Kendi formlarınızı Formlar ve ölçümler sayfasında
-          hazırlarsınız.
+          kilo ya da tahlil gibi değerleri yazın; ölçüm tipine aralık
+          yazdıysanız değerin yanında durur, program karşılaştırmaz. Kendi
+          formlarınızı Formlar ve ölçümler sayfasında hazırlarsınız.
         </p>
       ),
       keywords: ["form", "ölçüm", "ölçek", "tahlil", "şablon"],

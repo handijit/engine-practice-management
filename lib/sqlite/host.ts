@@ -59,10 +59,16 @@ import { registerOutputs } from "./outputs";
 import { createPlans } from "./plans";
 import { createReception } from "./reception";
 import { createPracticeStock } from "./stock";
+import type { PracticeStock } from "./stock";
 import { createRights } from "./rights";
 import { ENGINE } from "./schema";
 import { createWorld } from "./world";
 import type { PracticeWorld } from "./world";
+
+/** What the sector's own work does with the engine's: a vaccine given leaves the stock and is owed. */
+type SectorEngine = {
+  readonly stock: Pick<PracticeStock, "giveBack" | "use">;
+};
 
 type PracticeDataHostOptions = {
   readonly program: PracticeProgramDefinition;
@@ -74,7 +80,10 @@ type PracticeDataHostOptions = {
    */
   readonly sector?: {
     readonly modules?: readonly EngineModule[];
-    readonly operations?: (world: PracticeWorld) => OperationTable;
+    readonly operations?: (
+      world: PracticeWorld,
+      engine: SectorEngine
+    ) => OperationTable;
     /** Raporlar's own of the sector, under the engine's headings (`REPORT_GROUPS`). */
     readonly reports?: (
       term: PracticeProgramDefinition["term"]
@@ -191,7 +200,7 @@ const createPracticeDataHost = ({
           modules: sector.modules ?? [],
           parts: sector.sampleParts ?? [],
         }),
-        ...sector.operations?.(world),
+        ...sector.operations?.(world, { stock }),
       };
       registerOutputs(world, accounts);
       registerCareOutputs(world, { calendar, encounters, plans }, operations);
@@ -202,5 +211,5 @@ const createPracticeDataHost = ({
     },
   });
 
-export type { PracticeDataHostOptions };
+export type { PracticeDataHostOptions, SectorEngine };
 export { createPracticeDataHost };

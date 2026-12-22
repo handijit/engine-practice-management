@@ -1,4 +1,7 @@
+import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
+import type { TestWorldOptions } from "@handijitcom/engine-practice-management/testing";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 
 import { DAY, openPractice, tl, versionOf } from "../support/practice";
 import type { Row, Values } from "../support/practice";
@@ -6,8 +9,8 @@ import type { Row, Values } from "../support/practice";
 const pieces = (count: number): number => Math.round(count * 10_000);
 
 /** A clinic with a doctor, a file, a supplier and an examination that uses gloves. */
-const openStore = () => {
-  const practice = openPractice();
+const openStore = (sector: TestWorldOptions["sector"] = {}) => {
+  const practice = openPractice({ sector });
   const { add, answer, call, client, employee, institution, list } = practice;
   const doctor = employee("Dr. Elif Kaya");
   const kind = (name: string): string =>
@@ -147,6 +150,12 @@ describe("a delivery", () => {
       note: "İlk ödeme",
     });
     expect(store.balance(debt)).toBe(-tl(124));
+    // The till's own list offers to take it back.
+    const { rows } = store.call<{ rows: { id: string; undo: unknown }[] }>(
+      "treasury.movements",
+      { limit: 10 }
+    );
+    expect(rows.find((row) => row.id === payment)?.undo).not.toBeNull();
     store.call("treasury.pay.reverse", { payment, reason: "Yanlış hesap" });
     expect(store.balance(debt)).toBe(-tl(324));
     store.call("stock.receive.reverse", { receipt: id, reason: "İade" });
@@ -274,6 +283,49 @@ describe("what an encounter uses", () => {
 });
 
 describe("a sale", () => {
+  it("at the desk writes all of its lines or none, and asks for their money", () => {
+    const store = openStore();
+    store.receive([{ product: store.gloves.id, quantity: pieces(20) }]);
+    const gloves = {
+      product: store.gloves.id,
+      quantity: pieces(2),
+      price: tl(10),
+    };
+    const client = store.ayse.id;
+    expect(
+      store.refusal("stock.sell", {
+        client,
+        lines: [
+          gloves,
+          { product: store.vaccine.id, quantity: pieces(1), price: tl(400) },
+        ],
+      })
+    ).toBe(
+      "“Karma aşı” için kullanılabilir lot yetmiyor (stokta 0); önce mal kabul yazın."
+    );
+    expect([store.owes(), store.held(store.gloves)]).toEqual([0, 20]);
+    const { usages } = store.call<{ usages: string[] }>("stock.sell", {
+      client,
+      lines: [gloves],
+    });
+    expect(store.held(store.gloves)).toBe(18);
+    const debt = store.call<{ account: string; open: number }>(
+      "billing.usage.debt",
+      { usages }
+    );
+    expect(debt).toMatchObject({
+      account: store.file(client).accountId,
+      open: tl(20),
+      charges: [{ amount: tl(20) }],
+    });
+    store.call("billing.collect", {
+      account: debt.account,
+      amount: debt.open,
+      method: "cash",
+    });
+    expect(store.call("billing.usage.debt", { usages })).toBeNull();
+  });
+
   it("is owed by its price, and taken back whole", () => {
     const store = openStore();
     store.receive([{ product: store.gloves.id, quantity: pieces(20) }]);
@@ -397,5 +449,76 @@ describe("the shelves", () => {
         filters: { group: [store.kind("Aşı")] },
       }).rows
     ).toMatchObject([{ name: "Karma aşı", track_lots: true }]);
+  });
+
+  it("used during an encounter stays used when that is opened again", () => {
+    const store = openStore();
+    store.receive([{ product: store.gloves.id, quantity: pieces(20) }]);
+    const [encounter] = store.call<{ ids: string[] }>("encounters.open", {
+      client: store.ayse.id,
+      staff: store.doctor.id,
+      kind: "Muayene",
+    }).ids as [string];
+    store.call("stock.consume", {
+      client: store.ayse.id,
+      encounter,
+      product: store.gloves.id,
+      quantity: pieces(3),
+      price: tl(10),
+    });
+    const close = (): unknown =>
+      store.call("encounters.close", {
+        encounter,
+        services: [{ service: store.exam.id, quantity: 1 }],
+      });
+    close();
+    expect(store.held(store.gloves)).toBe(15);
+    store.call("encounters.reopen", { encounter, reason: "Eksik" });
+    expect([store.held(store.gloves), store.owes()]).toEqual([17, tl(30)]);
+    close();
+    expect(store.held(store.gloves)).toBe(15);
+  });
+
+  it("leaves the stock through a sector's own work, and comes back with it", () => {
+    const store = openStore({
+      operations: ({ operations }, { stock }) =>
+        operationTable(operations, "core", {
+          "deneme.give": operation({
+            input: z.object({ client: z.string(), product: z.string() }),
+            write: true,
+            run: (given) => ({
+              usage: stock.use({
+                ...given,
+                quantity: pieces(1),
+                price: tl(400),
+                encounter: null,
+                staff: null,
+                on: DAY,
+              }),
+            }),
+          }),
+          "deneme.take": operation({
+            input: z.object({ usage: z.string() }),
+            write: true,
+            run: ({ usage }) => stock.giveBack(usage, "Yanlış aşı"),
+          }),
+        }),
+    });
+    const of = store.vaccine;
+    store.receive([
+      {
+        product: of.id,
+        quantity: pieces(3),
+        lot: "A1",
+        expiresOn: "2027-06-01",
+      },
+    ]);
+    const { usage } = store.call<{ usage: string }>("deneme.give", {
+      client: store.ayse.id,
+      product: of.id,
+    });
+    expect([store.held(of), store.owes()]).toEqual([2, tl(400)]);
+    store.call("deneme.take", { usage });
+    expect([store.held(of), store.owes()]).toEqual([3, 0]);
   });
 });

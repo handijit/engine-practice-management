@@ -276,6 +276,28 @@ const stockModule = (
         write: true,
         run: (supply) => ({ id: stock.use({ ...supply, on: clock.today() }) }),
       }),
+      /** What is sold at the desk: each line leaves the stock and is owed, or none does. */
+      "stock.sell": operation({
+        input: z.object({
+          client: id,
+          lines: z
+            .array(z.object({ product: id, quantity, price }))
+            .min(1, "En az bir ürün ekleyin.")
+            .max(100),
+        }),
+        write: true,
+        run: ({ client, lines }) => ({
+          usages: lines.map((line) =>
+            stock.use({
+              ...line,
+              client,
+              encounter: null,
+              staff: null,
+              on: clock.today(),
+            })
+          ),
+        }),
+      }),
       "stock.consume.reverse": operation({
         input: z.object({ usage: id, reason }),
         write: true,

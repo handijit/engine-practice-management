@@ -42,10 +42,13 @@ const movementView = (row: MovementListRow) => ({
   accountName: row.accountName,
   party: row.partyName,
   description: row.description,
-  // What was collected goes back with its receipt.
+  // What was collected goes back with its receipt; what was paid to a supplier goes back here.
   undo:
-    row.sourceType === null && row.partyAccountId === null ? row.undo : null,
-  isCollection: row.partyAccountId !== null,
+    row.sourceType === null &&
+    (row.partyAccountId === null || row.kind === "payment")
+      ? row.undo
+      : null,
+  isCollection: ["collection", "down_payment"].includes(row.kind),
   isTakenBack: row.reversedBy !== null || row.takenBackBy !== null,
 });
 

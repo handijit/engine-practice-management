@@ -90,7 +90,6 @@ type Medication = {
   readonly dose: string;
   readonly usage: string;
   readonly duration: string;
-  readonly weight: number | null;
 };
 
 type PracticeEncounters = {
@@ -352,10 +351,7 @@ const createEncounters = (
         PRACTICE_TABLE.medication,
         { encounter_id: id },
         ["name", "dose", "usage", "duration"],
-        medications.map(({ weight, ...each }) => ({
-          ...each,
-          weight_kg: weight,
-        }))
+        medications
       );
     if (measured !== undefined && measured.length > 0)
       measurements.save({
@@ -482,7 +478,12 @@ const createEncounters = (
         where: "appointment_id = ? AND status = 'open'",
         params: [row.appointment_id],
       });
-      if (others === 0) calendar.finish(row.appointment_id);
+      // Seen during its stay, it still stays.
+      if (
+        others === 0 &&
+        calendar.visit(row.appointment_id).kind !== "overnight"
+      )
+        calendar.finish(row.appointment_id);
     }
     hooks.events.emit({
       type: "practice.encounter.closed",

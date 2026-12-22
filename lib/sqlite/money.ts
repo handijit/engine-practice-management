@@ -51,6 +51,8 @@ type PracticeMoney = {
     readonly method: PayMethod;
     readonly reason: string;
   }) => Movement;
+  /** Whether the whole of it can still be taken back: once, and with none of it given back. */
+  readonly canTakeBack: (id: string) => boolean;
   /** Takes a whole receipt back; one of a closed day with a refund dated today. */
   readonly takeBack: (id: string, reason: string) => readonly Movement[];
 };
@@ -139,6 +141,8 @@ const createMoney = ({
     return taken;
   };
 
+  const isPartlyRefunded = (id: string): boolean =>
+    refundsOf(id).length > 0 && refundable(id) !== payment(id).amount;
   const refund: PracticeMoney["refund"] = ({
     payment: id,
     amount,
@@ -199,9 +203,15 @@ const createMoney = ({
     payment,
     refundable,
     refund,
+    canTakeBack: (id) => {
+      const { reversedBy, takenBackBy } = payment(id);
+      return (
+        reversedBy === null && takenBackBy === null && !isPartlyRefunded(id)
+      );
+    },
     takeBack: (id, reason) => {
-      const { amount, partyAccountId } = payment(id);
-      if (refundable(id) !== amount && refundsOf(id).length > 0)
+      const { partyAccountId } = payment(id);
+      if (isPartlyRefunded(id))
         throw practiceError(
           "WRONG_STATUS",
           "Bu tahsilatın bir kısmı iade edildi; kalanını da iadeyle geri verin."

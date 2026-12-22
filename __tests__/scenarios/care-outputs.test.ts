@@ -54,6 +54,53 @@ const openClinic = (address: string | null = "Çınar Sokak 4") => {
 };
 
 describe("what a client takes home", () => {
+  it("says an animal's owner, kind and weight of that day beside its medicines", () => {
+    const { add, animal, call, owner, print, doctor } = openClinic();
+    const pamuk = animal("Pamuk", owner("Ece Kaya"), {
+      species: "dog",
+      breed: "Golden",
+    });
+    const open = (): string =>
+      call<{ ids: string[] }>("encounters.open", {
+        client: pamuk.id,
+        staff: doctor.id,
+        kind: "Muayene",
+      }).ids[0] as string;
+    const first = open();
+    call("encounters.save", {
+      encounter: first,
+      version: 1,
+      medications: [{ name: "Amoksisilin", dose: "250 mg" }],
+      summary: "Su verin.",
+    });
+    const read = (encounter: string) =>
+      call<{ weight: unknown }>("encounters.get", { encounter }).weight;
+    expect(read(first)).toBeNull();
+    expect(print("prescription-note", first)).toContain("KİLO –");
+    const kilo = add("forms.measure-type", {
+      name: "Kilo",
+      code: "kilo",
+      unit: "kg",
+    });
+    call("forms.measure.save", {
+      client: pamuk.id,
+      on: DAY,
+      items: [{ type: kilo.id, value: 125_000 }],
+    });
+    expect(read(first)).toEqual({ value: 125_000, unit: "kg", on: DAY });
+    const paper = print("prescription-note", first);
+    for (const words of [
+      "SAHİP Ece Kaya",
+      "KİLO 12,5 kg",
+      "TÜR Köpek, Golden",
+      "250 mg",
+      "Bu not resmî reçete yerine geçmez.",
+    ])
+      expect(paper).toContain(words);
+    // Nobody calls an ambulance for an animal.
+    expect(print("info-note", first)).not.toContain("112");
+  });
+
   it("has the medicines, the shared words and the next visit, never the private note", () => {
     const clinic = openClinic();
     const { call, print } = clinic;

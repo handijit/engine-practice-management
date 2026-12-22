@@ -15,7 +15,7 @@ import { test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { PROGRAM } from "../program";
-import { click, menu, more, openRow, settings, tab } from "./drive";
+import { click, leaveTo, more, openRow, settings, tab } from "./drive";
 import { launchHost, launchReadOnlyHost, passFirstStart } from "./launch";
 
 /** qa hands its structural page; the program's page is Playwright's. */
@@ -35,7 +35,7 @@ const menuPage = (
 ) => ({
   name: `${item}: ${tabs.join(", ")}`,
   open: async (page: QaPage): Promise<void> => {
-    await menu(asPage(page), item);
+    await leaveTo(asPage(page), item);
     await tab(asPage(page), new RegExp(`^${String(tabs[0])}`, "u"));
   },
   tabs,
@@ -57,7 +57,7 @@ const row = (name: string, text: RegExp): Dialog => ({
 const listed =
   (item: string, listTab: RegExp, text: RegExp) =>
   async (page: QaPage): Promise<void> => {
-    await menu(asPage(page), item);
+    await leaveTo(asPage(page), item);
     await tab(asPage(page), listTab);
     await openRow(asPage(page), text);
   };
@@ -74,7 +74,7 @@ const then =
     await next(asPage(page));
   };
 const at = (item: string, listTab?: RegExp) => async (page: QaPage) => {
-  await menu(asPage(page), item);
+  await leaveTo(asPage(page), item);
   if (listTab !== undefined) await tab(asPage(page), listTab);
 };
 
@@ -82,7 +82,7 @@ const at = (item: string, listTab?: RegExp) => async (page: QaPage) => {
 const workRoutes = [
   {
     name: "Takvim",
-    open: { menu: "Takvim" },
+    open: at("Takvim"),
     tabs: ["Randevular", "Bekleme listesi", "Odalar ve cihazlar", "Kurallar"],
     dialogs: [pressed("Randevu ver")],
   },
@@ -200,21 +200,21 @@ const workRoutes = [
       more(page, "Geçmiş gün sonları")
     ),
   },
-  { name: "Hakediş", open: { menu: "Hakediş" } },
+  { name: "Hakediş", open: at("Hakediş") },
   {
     name: "Ayın hakedişi",
     open: then(at("Hakediş"), (page) => click(page, "Ayın hakedişini hesapla")),
   },
-  { name: "Yardım", open: { menu: "Yardım" } },
+  { name: "Yardım", open: at("Yardım") },
 ];
 
 /** Every screen of the engine; the read-only turn opens no dialog, its ways in are greyed. */
 const peopleRoutes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
   [
-    { name: "Bugün", open: { menu: "Bugün" } },
+    { name: "Bugün", open: at("Bugün") },
     {
       name: "Danışanlar",
-      open: { menu: "Danışanlar" },
+      open: at("Danışanlar"),
       tabs: ["Aktif", "Ön kayıt", "Pasif", "Borçlular", "Gruplar", "Tümü"],
     },
     {
@@ -241,7 +241,7 @@ const peopleRoutes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
           {
             name: "Yeni danışan",
             open: async (page: QaPage) => {
-              await menu(asPage(page), "Danışanlar");
+              await leaveTo(asPage(page), "Danışanlar");
               await click(asPage(page), "Yeni danışan");
             },
           },
@@ -328,7 +328,7 @@ const peopleRoutes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     menuPage("KVKK", ["Süresi dolanlar", "İmha tutanakları"]),
     menuPage("KVKK", ["Metinler"], "Tamamla ve yayınla", "Yeni metin"),
     menuPage("KVKK", ["Kurallar"], "Yeni saklama kuralı"),
-    { name: "Raporlar", open: { menu: "Raporlar" } },
+    { name: "Raporlar", open: at("Raporlar") },
     section("Kurum bilgisi"),
     section("İçe ve dışa aktarma"),
     section("Örnek veri"),
@@ -337,16 +337,16 @@ const peopleRoutes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
   ].map((route) => (hasDialogs ? route : { ...route, dialogs: undefined }));
 
 const animalRoutes = [
-  { name: "Bugün", open: { menu: "Bugün" } },
+  { name: "Bugün", open: at("Bugün") },
   {
     name: "Hayvanlar",
-    open: { menu: "Hayvanlar" },
+    open: at("Hayvanlar"),
     tabs: ["Aktif", "Borçlular", "Sahipler", "Tümü"],
   },
   {
     name: "Yeni hayvan",
     open: async (page: QaPage) => {
-      await menu(asPage(page), "Hayvanlar");
+      await leaveTo(asPage(page), "Hayvanlar");
       await click(asPage(page), "Yeni hayvan");
     },
   },
@@ -364,23 +364,26 @@ const animalRoutes = [
   },
 ];
 
-/** Where a tile of Bugün lands, whatever it counts: the list its number is of. */
+/**
+ * Where Bugün's tiles and waiting items land, whatever number they say: it follows the hour and
+ * what was pressed before.
+ */
 const targetsOf = (files: string): Record<string, string> =>
-  Object.fromEntries(
-    Object.entries({
-      "Bugünkü randevu": "Takvim",
-      Bekleyen: "Kabul",
-      Aranacak: "Takip",
-      "Ön kayıt": files,
-      "Geciken ödeme": files,
-      "Saklama süresi dolan": "KVKK",
-    }).flatMap(([tile, screen]) =>
-      Array.from({ length: 10 }, (_, count) => [
-        `${tile} ${String(count)} ${tile === "Bugünkü randevu" ? "Takvimi aç" : "Listeyi gör"} →`,
-        screen,
-      ])
-    )
-  );
+  Object.fromEntries([
+    ...Array.from({ length: 100 }, (_, at) => String(at)).flatMap((count) => [
+      [`Bugünkü randevu ${count} Takvimi aç →`, "Takvim"],
+      [`Bekleyen ${count} Listeyi gör →`, "Kabul"],
+      [`Aranacak ${count} Listeyi gör →`, "Takip"],
+      [`Ön kayıt ${count} Listeyi gör →`, files],
+      [`Geciken ödeme ${count} Listeyi gör →`, files],
+      [`Saklama süresi dolan ${count} Listeyi gör →`, "KVKK"],
+      [`Sıra ${count}`, "Kabul"],
+      [`${count} ürün azaldı`, "Stok"],
+      [`${count} lotu kontrol edin`, "Stok"],
+      [`${count} dosyanın saklama süresi doldu`, "KVKK"],
+    ]),
+    ["Laboratuvar: Ölçü kalıbı", "Laboratuvar"],
+  ]);
 
 type Host = Awaited<ReturnType<typeof launchReadOnlyHost>>;
 type Gate = {
@@ -480,7 +483,7 @@ const openImport = async (page: QaPage): Promise<void> => {
   await click(asPage(page), "İçe aktarmayı başlat");
 };
 const listTab = (item: string, name: RegExp) => async (page: QaPage) => {
-  await menu(asPage(page), item);
+  await leaveTo(asPage(page), item);
   await tab(asPage(page), name);
 };
 const IMPORTS = {
@@ -516,7 +519,7 @@ for (const [name, open] of [
         routes: [{ name: "Bugün", open: { menu: "Bugün" } }],
         viewports: [{ width: 1280, height: 800 }],
         themes: ["light"],
-        tours: { open: { menu: "Yardım" } },
+        tours: { open: at("Yardım") },
         imports: IMPORTS,
       }),
       {

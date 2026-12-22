@@ -87,6 +87,8 @@ type PracticeStock = {
       readonly encounter: string | null;
       readonly staff: string | null;
       readonly on: string;
+      /** The encounter's end uses it; its reopening puts it back. */
+      readonly isAtClose?: boolean;
     }
   ) => string;
   /** Puts a use back, and takes back what was charged for it. */
@@ -203,6 +205,7 @@ const createPracticeStock = ({
   const use: PracticeStock["use"] = ({
     client,
     encounter,
+    isAtClose = false,
     lot = null,
     on,
     price = null,
@@ -219,6 +222,7 @@ const createPracticeStock = ({
       quantity,
       used_on: on,
       staff_id: staff,
+      at_close: isAtClose,
     })["id"] as string;
     stock.post(
       { type: USAGE, id },
@@ -299,12 +303,13 @@ const createPracticeStock = ({
           encounter: encounterId,
           staff: staffId,
           on,
+          isAtClose: true,
         });
     }
   );
   hooks.events.on("practice.encounter.reopened", ({ encounterId, reason }) => {
     for (const row of usages.list({
-      where: "encounter_id = ? AND status = 'live'",
+      where: "encounter_id = ? AND status = 'live' AND at_close = 1",
       params: [encounterId],
     }))
       giveBack(row["id"] as string, reason);

@@ -105,6 +105,8 @@ type PracticeCalendar = {
   /** Who did not come is marked; `client` names one of a group. */
   readonly arrive: (id: string, clientId?: string | null) => void;
   readonly finish: (id: string) => void;
+  /** An overnight stay is over: its place is free from now on, and its nights are charged. */
+  readonly leave: (id: string, nights: number) => void;
   /** Takes "geldi", "yapıldı" or "gelmedi" back to a planned appointment. */
   readonly reopen: (id: string) => void;
   readonly noShow: (id: string, clientId?: string | null) => void;
@@ -648,8 +650,36 @@ const createCalendar = ({
         "WRONG_STATUS",
         "Gelinmemiş ya da iptal edilmiş randevu yapılmış sayılmaz."
       );
+    if (found.kind === "overnight")
+      throw practiceError("WRONG_STATUS", "Gece kalış “Çıkış yap” ile biter.");
     if (found.isGroup) attendance.close(found.sourceId);
     else setStatus(found, "done");
+  };
+
+  const leave: PracticeCalendar["leave"] = (id, nights) => {
+    const found = visit(id);
+    if (found.kind !== "overnight" || found.client === null)
+      throw practiceError("WRONG_STATUS", "Bu kayıt gece kalış değil.");
+    if (found.status !== "arrived")
+      throw practiceError(
+        "WRONG_STATUS",
+        "Çıkış yapmak için önce “Geldi” işaretlenmiş olmalı."
+      );
+    const now = nowWall();
+    // Gone before its time, it leaves its place to the next one.
+    if (now > found.startsAt && now < found.endsAt) {
+      const held = appointments.get(found.sourceId);
+      appointments.save({ ...held, endsAt: now }, written("Erken çıkış"));
+    }
+    setStatus(found, "done");
+    hooks.events.emit({
+      type: "practice.stay.ended",
+      appointmentId: id,
+      clientId: found.client,
+      service: found.service,
+      nights,
+      on: now.slice(0, 10),
+    });
   };
 
   const reopen: PracticeCalendar["reopen"] = (id) => {
@@ -666,6 +696,8 @@ const createCalendar = ({
         appointmentId: id,
         member: null,
       });
+    if (found.status === "done" && found.kind === "overnight")
+      hooks.events.emit({ type: "practice.stay.reopened", appointmentId: id });
   };
 
   const noShow: PracticeCalendar["noShow"] = (id, clientId = null) => {
@@ -786,6 +818,7 @@ const createCalendar = ({
     confirm,
     arrive,
     finish,
+    leave,
     reopen,
     noShow,
     cancel,

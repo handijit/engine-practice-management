@@ -1,7 +1,7 @@
 import { todayIso } from "@handijitcom/app-kit";
 import { useLoad } from "@handijitcom/app-kit/program-react";
 import { WholeNumberInput, WriteFormDialog } from "@handijitcom/app-kit/react";
-import { addDays } from "@handijitcom/date";
+import { addDays, daysBetween } from "@handijitcom/date";
 import {
   APPOINTMENT_KINDS,
   RESOURCE_KINDS,
@@ -33,6 +33,8 @@ type BookingAsk = {
   readonly staff?: string | null;
   /** A room or another place it was asked in. */
   readonly place?: string | null;
+  /** A stay in a cage asks for its nights; left out, an hour is given. */
+  readonly kind?: Visit["kind"];
   /** The day, or the moment when it is known. */
   readonly startsAt?: string;
   /** What it answers: a row of Takip, a waiting request, a plan's item. */
@@ -56,6 +58,8 @@ const SLOTS = 12;
 /** A full day offers the first times of the weeks after it. */
 const NEXT_SLOTS = 6;
 const LOOK_AHEAD_DAYS = 30;
+/** When a stay begins and ends until another hour is written. */
+const STAY_TIME = "12:00";
 
 type Choice = { readonly id: string; readonly name: string };
 
@@ -182,6 +186,10 @@ const BookingDialog = ({
       ? (ask.service ?? undefined)
       : { id: visit.service, name: visit.serviceName }
   );
+  const [kind, setKind] = useState<Visit["kind"]>(
+    visit?.kind ?? ask.kind ?? "normal"
+  );
+  const isStay = kind === "overnight";
   // Until one is chosen here: the file's last service, or the one given most often.
   const usual = useLoad(
     async () =>
@@ -189,21 +197,21 @@ const BookingDialog = ({
         ? (
             await call<{ service: Named | null }>("calendar.usualService", {
               client: isGroup ? null : (client?.id ?? null),
+              kind: isStay ? "overnight" : "visit",
             })
           ).service
         : null,
-    [client?.id, picked == null, isGroup]
+    [client?.id, picked == null, isGroup, isStay]
   );
   const service = picked === undefined ? (usual.data ?? null) : picked;
   const holders = useHolders();
   const [staff, setStaff] = useState(staffOf(visit) ?? ask.staff ?? ANYONE);
   const [place, setPlace] = useState(placeOf(visit) ?? ask.place ?? ANYONE);
-  const [kind, setKind] = useState<Visit["kind"]>(visit?.kind ?? "normal");
   const [address, setAddress] = useState(visit?.address ?? "");
   const [note, setNote] = useState(visit?.note ?? "");
   const first = visit?.startsAt ?? ask.startsAt;
   const [day, setDay] = useState(first?.slice(0, 10) ?? today);
-  const [time, setTime] = useState(
+  const [written, setTime] = useState(
     first !== undefined && first.length > 10 ? timeOf(first) : ""
   );
   const [minutes, setMinutes] = useState(
@@ -211,10 +219,18 @@ const BookingDialog = ({
       ? ""
       : String(minutesBetween(visit.startsAt, visit.endsAt))
   );
-  const [leaves, setLeaves] = useState({
-    day: visit?.kind === "overnight" ? visit.endsAt.slice(0, 10) : "",
-    time: visit?.kind === "overnight" ? timeOf(visit.endsAt) : "12:00",
-  });
+  const time = written === "" && isStay ? STAY_TIME : written;
+  const stay = visit?.kind === "overnight" ? visit : null;
+  const [nights, setNights] = useState(
+    stay === null
+      ? "1"
+      : String(
+          daysBetween(stay.startsAt.slice(0, 10), stay.endsAt.slice(0, 10))
+        )
+  );
+  const [leavesAt, setLeavesAt] = useState(
+    stay === null ? STAY_TIME : timeOf(stay.endsAt)
+  );
   const [override, setOverride] = useState("");
   const save = useSave([
     "client",
@@ -226,7 +242,8 @@ const BookingDialog = ({
     "address",
     "override",
   ]);
-  const isStay = kind === "overnight";
+  const leavesOn =
+    day === "" || nights === "" ? "" : addDays(day, Number(nights));
   const holds = {
     staff: staff === ANYONE ? null : staff,
     resources: [
@@ -290,7 +307,7 @@ const BookingDialog = ({
         staff: holds.staff ?? free ?? null,
         startsAt,
         minutes: isStay ? null : length,
-        endsAt: isStay ? `${leaves.day}T${leaves.time}` : null,
+        endsAt: isStay ? `${leavesOn}T${leavesAt}` : null,
         kind,
         address,
         note,
@@ -307,7 +324,9 @@ const BookingDialog = ({
       ),
       ...unfilled("service", service?.id ?? "", "Hizmeti seçin."),
       ...unfilled("startsAt", time, "Saati seçin."),
-      ...(isStay ? unfilled("endsAt", leaves.day, "Çıkış gününü yazın.") : []),
+      ...(isStay
+        ? unfilled("endsAt", leavesOn, "Kaç gece kalacağını yazın.")
+        : []),
     ]);
     if (!isDone || booked === null) return;
     const id: string = booked;
@@ -317,7 +336,7 @@ const BookingDialog = ({
         : "Randevu değişti.",
       {
         action: {
-          label: "Kartı yazdır",
+          label: "Randevuyu yazdır",
           onClick: () => void print({ output: "appointment-card", record: id }),
         },
       }
@@ -438,18 +457,20 @@ const BookingDialog = ({
           <>
             <FormGridItem span={4}>
               <Field
-                label="Çıkış günü"
+                label="Kaç gece"
                 isRequired
+                hint={
+                  leavesOn === ""
+                    ? undefined
+                    : `Çıkış: ${whenText(`${leavesOn}T${leavesAt}`)}`
+                }
                 error={save.fieldError("endsAt")}
               >
                 {(props) => (
-                  <DateField
+                  <WholeNumberInput
                     {...props}
-                    min={day}
-                    value={leaves.day}
-                    onChange={(event) =>
-                      setLeaves({ ...leaves, day: event.target.value })
-                    }
+                    value={nights}
+                    onChange={setNights}
                   />
                 )}
               </Field>
@@ -457,8 +478,8 @@ const BookingDialog = ({
             <FormGridItem span={4}>
               <TimeField
                 label="Çıkış saati"
-                value={leaves.time}
-                onChange={(next) => setLeaves({ ...leaves, time: next })}
+                value={leavesAt}
+                onChange={setLeavesAt}
               />
             </FormGridItem>
           </>

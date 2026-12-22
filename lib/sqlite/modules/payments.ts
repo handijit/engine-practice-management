@@ -258,6 +258,7 @@ const paymentsModule = (
             account: row.partyAccountId,
             note: row.description,
             isTakenBack: row.reversedBy !== null || row.takenBackBy !== null,
+            canTakeBack: money.canTakeBack(payment),
             paid: ledger
               .allocations(row.partyMovementId as never)
               .map(({ amount, debitId }) => ({ debt: debitId, amount })),

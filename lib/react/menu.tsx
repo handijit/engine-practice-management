@@ -47,7 +47,7 @@ const menuOf = (
   > = {
     today: { label: "Bugün", route: { view: "today" }, icon: <House /> },
     calendar: {
-      label: "Takvim",
+      label: program.term("page.calendar"),
       route: { view: "calendar" },
       icon: <Calendar3 />,
     },
@@ -71,7 +71,7 @@ const menuOf = (
       icon: <ListCheck />,
     },
     reception: {
-      label: "Kabul",
+      label: program.term("page.reception"),
       route: { view: "reception" },
       icon: <DoorOpen />,
     },
@@ -87,7 +87,7 @@ const menuOf = (
       icon: <BoxSeam />,
     },
     followups: {
-      label: "Takip",
+      label: program.term("page.followups"),
       route: { view: "followups" },
       icon: <Telephone />,
     },

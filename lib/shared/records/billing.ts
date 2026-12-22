@@ -8,7 +8,7 @@ const CHARGE_SOURCES = Object.freeze([
   { value: "practice.encounter", label: "Görüşme" },
   { value: "practice.plan_item", label: "Plan kalemi" },
   { value: "practice.package_sale", label: "Paket satışı" },
-  { value: "practice.appointment", label: "Randevu iptali" },
+  { value: "practice.appointment", label: "Randevu" },
   { value: "practice.usage", label: "Ürün" },
   { value: "practice.reception", label: "Kabul" },
   { value: "practice.sale", label: "Elle yazılan" },

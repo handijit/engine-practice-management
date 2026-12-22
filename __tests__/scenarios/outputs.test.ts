@@ -198,14 +198,17 @@ describe("a procedure's form", () => {
   it("of an animal is the owner's approval, with the estimated cost", () => {
     const clinic = openPractice();
     setUp(clinic);
-    const animal = clinic.animal("Boncuk", clinic.owner("Deniz Ak"));
+    const animal = clinic.animal("Boncuk", clinic.owner("Deniz Ak"), {
+      species: "cat",
+      microchip: "9000001",
+    });
     const service = clinic.add("services.service", {
       name: "Kısırlaştırma",
       sale_price: 10_000_000,
       vat_rate: 1000,
       consent_risks: "Anestezi riski",
     });
-    const asked = { service: service.id, animal: "Kedi, 9000001" };
+    const asked = { service: service.id };
     expect(refused(clinic, "procedure-consent", animal.id, asked)).toBe(
       "INVALID"
     );
@@ -213,7 +216,9 @@ describe("a procedure's form", () => {
       ...asked,
       estimate: "5.000,00 TL",
     });
-    expect(paper).toContain("Boncuk (Kedi, 9000001) için Kısırlaştırma");
+    expect(paper).toContain(
+      "Boncuk (Kedi, mikroçip 9000001) için Kısırlaştırma"
+    );
     expect(paper).toContain("Deniz Ak");
     expect(paper.match(/Anestezi riski/g)).toHaveLength(1);
   });
