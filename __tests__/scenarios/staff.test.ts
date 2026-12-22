@@ -82,7 +82,11 @@ describe("S12: a person who leaves", () => {
     expect(
       clinic.call("staff.handover.preview", { staff: leaving.id, leftOn })
     ).toMatchObject({
-      work: [{ key: "clients", label: "Danışanlar", count: 5 }],
+      work: [
+        { key: "clients", label: "Danışanlar", count: 5 },
+        { key: "plans", count: 0 },
+        { key: "appointments", label: "Gelecek randevular", count: 0 },
+      ],
       clients: { length: 5 },
     });
     expect(

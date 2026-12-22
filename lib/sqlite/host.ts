@@ -13,7 +13,9 @@ import type {
 
 import { createAccounts } from "./account";
 import { PRACTICE_MIGRATION_CHAIN } from "./chain";
+import { createCalendar } from "./calendar";
 import { attachmentsModule } from "./modules/attachments";
+import { calendarModule } from "./modules/calendar";
 import { consentModule } from "./modules/consent";
 import { coreModule } from "./modules/core";
 import { dashboardModule } from "./modules/dashboard";
@@ -79,6 +81,7 @@ const createPracticeDataHost = ({
     operations: (engine) => {
       const world = createWorld(engine, { program, stylesheet });
       const accounts = createAccounts(world);
+      const calendar = createCalendar(world);
       const operations = {
         ...coreModule(world),
         ...attachmentsModule(world),
@@ -88,6 +91,7 @@ const createPracticeDataHost = ({
         ...staffModule(world),
         ...servicesModule(world),
         ...plansModule(world),
+        ...calendarModule(world, calendar),
         ...retentionModule(world),
         ...shellModule(world),
         ...dashboardModule(world),

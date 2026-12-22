@@ -156,7 +156,7 @@ const registerOutputs = (
     if (missing.length > 0)
       throw practiceError(
         "INVALID",
-        `Metindeki şu yerler boş: ${missing.join(", ")}. Kurum bilgisini Ayarlar'dan, ötekileri buradan doldurun.`,
+        `Metindeki şu yerler boş: ${missing.join(", ")}. Kurum bilgisini Ayarlar › Kurum bilgisi'nden, ötekileri buradan doldurun.`,
         "blanks"
       );
     return fillMarks(text, { ...blanks, ...own });

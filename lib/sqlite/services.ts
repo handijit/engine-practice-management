@@ -25,7 +25,10 @@ import type { StaffResources } from "@handijitcom/domain-scheduling/sqlite";
 import { createStockService } from "@handijitcom/domain-stock/sqlite";
 import { createTreasuryService } from "@handijitcom/domain-treasury/sqlite";
 import type { TreasuryService } from "@handijitcom/domain-treasury/sqlite";
-import { PRACTICE_RECORD_TYPES } from "@handijitcom/engine-practice-management";
+import {
+  PRACTICE_RECORD_TYPES,
+  RESOURCE_KINDS,
+} from "@handijitcom/engine-practice-management";
 import type { EngineContext } from "@handijitcom/engine-kit/sqlite";
 import { sortKeyTr } from "@handijitcom/tr";
 
@@ -284,7 +287,18 @@ const createServices = (
   const forms = createDynamicFormService(data, { onEvent });
   const products = createProductService(data, { onEvent });
   const stock = createStockService(data, { onEvent });
-  const scheduling = createSchedulingService(data, { onEvent });
+  const scheduling = createSchedulingService(data, {
+    onEvent,
+    resources: Object.fromEntries(
+      RESOURCE_KINDS.map(({ value }) => [
+        value,
+        {
+          capacity: ({ attributes }) =>
+            (attributes["capacity"] as number | undefined) ?? 1,
+        },
+      ])
+    ),
+  });
   const entitlement = createEntitlementService(data, { onEvent });
   const commission = createCommissionService(data, {
     staff: employee.staff as never,

@@ -1,0 +1,1171 @@
+import { createStore } from "@handijitcom/data/sqlite";
+import { addDays, addMonths, getIsoWeekday } from "@handijitcom/date";
+import type { WorkingCalendar } from "@handijitcom/domain-scheduling";
+import { SCHEDULING_TABLES } from "@handijitcom/domain-scheduling/sqlite";
+import { EngineError } from "@handijitcom/engine-kit";
+import type { RecordService } from "@handijitcom/engine-kit";
+import {
+  allOf,
+  inClause,
+  operation,
+  operationTable,
+  tableRecord,
+  tableView,
+} from "@handijitcom/engine-kit/sqlite";
+import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import {
+  APPOINTMENT,
+  APPOINTMENT_STATUSES,
+  practiceError,
+  PRACTICE_RECORD_TYPES,
+  RESOURCE,
+  RESOURCE_KINDS,
+  WAITLIST,
+} from "@handijitcom/engine-practice-management";
+import { occurrencesBetween } from "@handijitcom/recurrence";
+import { z } from "zod";
+
+import {
+  APPOINTMENT_TYPE,
+  ENDS_AT,
+  MAX_STAY_DAYS,
+  SESSION_TYPE,
+  sessionEnd,
+  STARTS_AT,
+  STATUS_SQL,
+  VISIT_JOINS,
+} from "../calendar";
+import type { PracticeCalendar } from "../calendar";
+import { needFile } from "../client";
+import { day, id, nothing, reason } from "../input";
+import { PRACTICE_TABLE } from "../schema";
+import type { PracticeWorld } from "../world";
+
+const wallTime = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Gün ve saat seçin.");
+const timeOfDay = z.string().regex(/^\d{2}:\d{2}$/, "Saat yazın.");
+const optionalId = id.nullable().optional();
+const minutes = z.number().int().min(5).max(1440).nullable().optional();
+const override = z
+  .string()
+  .trim()
+  .min(1, "Nedenini yazın.")
+  .max(300)
+  .nullable()
+  .optional();
+const holds = {
+  staff: optionalId,
+  resources: z.array(id).max(10).optional(),
+};
+
+/** The hours a new file is open: weekdays, until the user writes theirs. */
+const FIRST_HOURS = Object.fromEntries(
+  [1, 2, 3, 4, 5].map((weekday) => [
+    String(weekday),
+    [{ start: "09:00", end: "18:00" }],
+  ])
+);
+const NIGHT_AND_DAY = Object.fromEntries(
+  [1, 2, 3, 4, 5, 6, 7].map((weekday) => [
+    String(weekday),
+    [{ start: "00:00", end: "00:00" }],
+  ])
+);
+const ALL_DAY_CALENDAR = "Gece gündüz";
+/** How far ahead a make-up hour is looked for. */
+const MAKEUP_DAYS = 14;
+/** A question about a stretch of days asks for no more than this. */
+const MAX_BOARD_DAYS = 31;
+
+const kindList = RESOURCE_KINDS.map(({ value }) => `'${value}'`).join(",");
+const STAFF_OF = `(SELECT r.subject_id FROM scheduling_allocation h
+  JOIN scheduling_resource r ON r.id = h.resource_id AND r.subject_type = '${PRACTICE_RECORD_TYPES.staff}'
+  WHERE h.owner_type = t.source_type AND h.owner_id = t.source_id LIMIT 1)`;
+const WHO = "COALESCE(c.display_name, g.name)";
+
+const appointmentRecord = ({ data }: PracticeWorld): RecordService => {
+  const refuse = (): never => {
+    throw practiceError(
+      "WRONG_STATUS",
+      "Randevu Takvim'den verilir, taşınır ve iptal edilir."
+    );
+  };
+  return {
+    ...tableRecord(data, {
+      table: PRACTICE_TABLE.appointment,
+      joins: `${VISIT_JOINS}
+        LEFT JOIN practice_client c ON c.id = t.client_id
+        LEFT JOIN practice_client_group g ON g.id = t.group_id`,
+      select: `substr(${STARTS_AT}, 1, 10) AS date, substr(${STARTS_AT}, 12) AS time,
+        ${WHO} AS who, t.client_id AS client, t.group_id AS "group",
+        ${STAFF_OF} AS staff, t.service_id AS service, t.kind AS appointment_kind,
+        t.cancel_class AS cancel_class, ${STATUS_SQL} AS appointment_status`,
+      search: "COALESCE(c.search, '')",
+      name: STARTS_AT,
+      sorts: { date: STARTS_AT },
+      filters: {
+        client: "t.client_id",
+        staff: (value) => {
+          const chosen = inClause("r.subject_id", value);
+          return {
+            sql: `t.source_id IN (SELECT h.owner_id FROM scheduling_allocation h
+              JOIN scheduling_resource r ON r.id = h.resource_id WHERE ${chosen.sql})`,
+            params: chosen.params,
+          };
+        },
+        status: (value) => inClause(STATUS_SQL, value),
+        // The day is asked of the tables that keep it: they are indexed by it.
+        date: (value) => {
+          const { from = null, to = null } = value as {
+            from?: string | null;
+            to?: string | null;
+          };
+          const range = allOf([
+            {
+              sql: from === null ? "" : "starts_at >= ?",
+              params: from === null ? [] : [from],
+            },
+            {
+              sql: to === null ? "" : "starts_at < ?",
+              params: to === null ? [] : [addDays(to, 1)],
+            },
+          ]);
+          return {
+            sql: `t.source_id IN (SELECT id FROM scheduling_appointment WHERE ${range.sql}
+              UNION ALL SELECT id FROM scheduling_session WHERE ${range.sql})`,
+            params: [...range.params, ...range.params],
+          };
+        },
+      },
+      write: refuse,
+    }),
+    remove: refuse,
+    restore: refuse,
+  };
+};
+
+const resourceRecord = ({
+  data,
+  services: { scheduling },
+}: PracticeWorld): RecordService => {
+  const { calendar, resources } = scheduling;
+  const allDay = (): WorkingCalendar =>
+    calendar.list().find(({ name }) => name === ALL_DAY_CALENDAR) ??
+    calendar.save({
+      name: ALL_DAY_CALENDAR,
+      hours: NIGHT_AND_DAY,
+      forResources: true,
+      observeHolidays: false,
+    });
+  const view = tableView(data, {
+    table: SCHEDULING_TABLES.resource,
+    where: `t.kind IN (${kindList})`,
+    select: `t.name AS name, t.kind AS resource_kind,
+      COALESCE(json_extract(t.attributes, '$.capacity'), 1) AS capacity,
+      t.calendar_id IS NOT NULL AS all_day, t.status = 'in_service' AS in_service`,
+    booleans: ["all_day", "in_service"],
+    search: "practice_fold(t.name)",
+    filters: { kind: "t.kind" },
+  });
+  return {
+    ...view,
+    save: ({ id: resourceId, version, values }, previous) => {
+      const row = { ...previous, ...values };
+      if (
+        resources
+          .list()
+          .some(
+            ({ id: other, name }) =>
+              other !== resourceId &&
+              name.toLocaleLowerCase("tr") ===
+                (row["name"] as string).toLocaleLowerCase("tr")
+          )
+      )
+        throw practiceError("CONFLICT", "Bu adda bir kaynak var.", "name");
+      return resources.save({
+        ...(resourceId === null
+          ? {}
+          : { id: resourceId, version: version as number }),
+        kind: row["resource_kind"] as string,
+        name: row["name"] as string,
+        status: row["in_service"] === false ? "broken" : "in_service",
+        attributes: { capacity: row["capacity"] ?? 1 },
+        calendarId: row["all_day"] === true ? allDay().id : null,
+      }).id;
+    },
+    remove: ({ id: resourceId, version }) => {
+      if (
+        data.db
+          .prepare(
+            "SELECT 1 FROM scheduling_allocation WHERE resource_id = ? LIMIT 1"
+          )
+          .get(resourceId) !== undefined
+      )
+        throw practiceError(
+          "BLOCKED",
+          "Randevusu olan kaynak silinmez; “Kullanımda” işaretini kaldırın."
+        );
+      resources.remove(resourceId, version);
+    },
+  };
+};
+
+const waitlistRecord = (world: PracticeWorld): RecordService =>
+  tableRecord(world.data, {
+    table: PRACTICE_TABLE.waitlist,
+    joins: "JOIN practice_client c ON c.id = t.client_id",
+    select: `t.client_id AS client, t.service_id AS service, t.staff_id AS staff,
+      t.wanted_from AS wanted_from, t.wanted_to AS wanted_to, t.note AS note,
+      json_extract(t.preference_json, '$.after') AS after,
+      json_extract(t.preference_json, '$.before') AS before,
+      t.preference_json AS preference_json, t.status AS waitlist_status,
+      t.appointment_id AS appointment`,
+    read: (row) => ({
+      weekdays: preferenceOf(row).weekdays.map((weekday) => ({ day: weekday })),
+    }),
+    search: "c.search",
+    name: "t.created_at",
+    sorts: { wanted_from: "COALESCE(t.wanted_from, '')" },
+    filters: { status: "t.status", client: "t.client_id", staff: "t.staff_id" },
+    write: ({ value, previous }) => {
+      needFile(world, value("client") as string);
+      const from = value("wanted_from") as string | null;
+      const to = value("wanted_to") as string | null;
+      if (from !== null && to !== null && to < from)
+        throw practiceError(
+          "INVALID",
+          "Bitiş başlangıçtan önce olamaz.",
+          "wanted_to"
+        );
+      const after = value("after") as string | null;
+      const before = value("before") as string | null;
+      if (after !== null && before !== null && before <= after)
+        throw practiceError(
+          "INVALID",
+          "Bitiş saati başlangıçtan sonra olmalı.",
+          "before"
+        );
+      return {
+        client_id: value("client"),
+        service_id: value("service"),
+        staff_id: value("staff"),
+        wanted_from: from,
+        wanted_to: to,
+        note: value("note") ?? "",
+        preference_json: {
+          weekdays: [
+            ...new Set(
+              ((value("weekdays") ?? []) as readonly { day: string }[]).map(
+                ({ day: weekday }) => weekday
+              )
+            ),
+          ],
+          after,
+          before,
+        },
+        ...(previous === null ? { status: "open" } : {}),
+      };
+    },
+  });
+
+type Preference = {
+  readonly weekdays: readonly string[];
+  readonly after: string | null;
+  readonly before: string | null;
+};
+const preferenceOf = (row: Readonly<Record<string, unknown>>): Preference => ({
+  weekdays: [],
+  after: null,
+  before: null,
+  ...(JSON.parse(row["preference_json"] as string) as Partial<Preference>),
+});
+
+/** `calendar`: the hours that are given, and to whom. */
+const calendarModule = (
+  world: PracticeWorld,
+  calendar: PracticeCalendar
+): OperationTable => {
+  const { bridge, clock, data, hooks, operations, program, services } = world;
+  const { plan, scheduling } = services;
+  const waiting = createStore(data, PRACTICE_TABLE.waitlist);
+  const all = <Row>(sql: string, ...params: (string | number)[]): Row[] =>
+    data.db.prepare(sql).all(...params) as Row[];
+
+  /** The practice's own calendar: made with a new file. */
+  const company = (): WorkingCalendar =>
+    scheduling.calendar.list().find(({ name }) => name !== ALL_DAY_CALENDAR) ??
+    scheduling.calendar.save({
+      name: "Çalışma saatleri",
+      hours: FIRST_HOURS,
+      // Whether a public holiday is worked is the practice's own to say.
+      observeHolidays: false,
+    });
+  data.transaction(company);
+
+  // --- Reads ---------------------------------------------------------------------------------
+  type Line = {
+    readonly id: string;
+    readonly startsAt: string;
+    readonly endsAt: string;
+    readonly client: string | null;
+    readonly group: string | null;
+    readonly who: string;
+    readonly service: string;
+    readonly serviceName: string;
+    readonly kind: string;
+    readonly status: string;
+    readonly staff: string | null;
+    readonly note: string | null;
+  };
+  /** Appointments with a condition over the tables that keep the time (`x`), in their order. */
+  const lines = (
+    where: string,
+    params: readonly (string | number)[],
+    {
+      of = "1 = 1",
+      ofParams = [],
+      order = "ASC",
+      limit = 100_000,
+    }: {
+      readonly of?: string;
+      readonly ofParams?: readonly (string | number)[];
+      readonly order?: "ASC" | "DESC";
+      readonly limit?: number;
+    } = {}
+  ): Line[] =>
+    all<Line>(
+      `WITH x (type, id) AS (
+         SELECT '${APPOINTMENT_TYPE}', x.id FROM scheduling_appointment x WHERE ${where}
+         UNION ALL SELECT '${SESSION_TYPE}', x.id FROM scheduling_session x
+           WHERE ${where.replaceAll("x.ends_at", sessionEnd("x"))})
+       SELECT t.id AS id, ${STARTS_AT} AS startsAt, ${ENDS_AT} AS endsAt,
+         t.client_id AS client, t.group_id AS "group", ${WHO} AS who,
+         t.service_id AS service, p.name AS serviceName, t.kind AS kind, ${STATUS_SQL} AS status,
+         ${STAFF_OF} AS staff, COALESCE(s.note, n.note) AS note
+       FROM x JOIN practice_appointment t ON t.source_type = x.type AND t.source_id = x.id
+         AND t.deleted_at IS NULL
+       ${VISIT_JOINS}
+       LEFT JOIN practice_client c ON c.id = t.client_id
+       LEFT JOIN practice_client_group g ON g.id = t.group_id
+       JOIN product_product p ON p.id = t.service_id
+       WHERE ${of} ORDER BY 2 ${order}, t.id LIMIT ?`,
+      ...params,
+      ...params,
+      ...ofParams,
+      limit
+    );
+  const between = (from: string, to: string): Line[] =>
+    lines("x.starts_at >= ? AND x.starts_at < ?", [from, addDays(to, 1)]);
+  /** Of one file, alone or with its group; the file's own rows are few. */
+  const ofClient = (
+    clientId: string,
+    condition: string,
+    params: readonly (string | number)[],
+    order: "ASC" | "DESC",
+    limit: number
+  ): Line[] =>
+    lines(
+      `x.id IN (SELECT source_id FROM practice_appointment WHERE deleted_at IS NULL
+          AND (client_id = ? OR group_id IN (SELECT group_id FROM practice_client_group_member
+            WHERE client_id = ? AND deleted_at IS NULL)))
+        AND ${condition}`,
+      [clientId, clientId, ...params],
+      { order, limit }
+    );
+  const nameOfStaff = (staffId: string | null): string | null =>
+    staffId === null
+      ? null
+      : (services.employee.staff.get(staffId as never)?.name ?? null);
+  const labelOf = (status: string): string =>
+    (
+      APPOINTMENT_STATUSES.find(({ value }) => value === status) as {
+        label: string;
+      }
+    ).label;
+
+  /** The stretches of the day a column does not work in, inside the practice's hours. */
+  const awayOf = (resource: string, from: string, to: string) => {
+    const open = new Map(
+      scheduling.availability
+        .openHours({ resourceId: resource, from, to })
+        .map(({ date, hours }) => [date, hours])
+    );
+    return scheduling.calendar.days({ from, to }).flatMap(({ date, hours }) =>
+      hours.flatMap(({ start, end }) => {
+        const gaps: { startsAt: string; endsAt: string }[] = [];
+        let at = start;
+        for (const own of (open.get(date) ?? []).filter(
+          (each) => each.end > start && each.start < end
+        )) {
+          if (own.start > at)
+            gaps.push({
+              startsAt: `${date}T${at}`,
+              endsAt: `${date}T${own.start}`,
+            });
+          at = own.end;
+        }
+        if (at < end)
+          gaps.push({ startsAt: `${date}T${at}`, endsAt: `${date}T${end}` });
+        return gaps.map((gap) => ({ resource, ...gap }));
+      })
+    );
+  };
+
+  const detail = (appointmentId: string) => {
+    const found = calendar.visit(appointmentId);
+    const names = new Map(
+      scheduling.resources.list().map((each) => [each.id as string, each])
+    );
+    const held = found.resources.flatMap(({ resourceId }) => {
+      const resource = names.get(resourceId);
+      return resource === undefined ? [] : [resource];
+    });
+    const marks = new Map(
+      found.isGroup
+        ? scheduling.attendance
+            .list(found.sourceId)
+            .map(({ contactId, status }) => [contactId, status])
+        : []
+    );
+    const file = found.client === null ? null : needFile(world, found.client);
+    return {
+      ...found,
+      statusLabel: labelOf(found.status),
+      who:
+        file?.display_name ??
+        (
+          data.db
+            .prepare("SELECT name FROM practice_client_group WHERE id = ?")
+            .get(found.group) as { name: string }
+        ).name,
+      fileNo: file?.file_no ?? null,
+      serviceName: (
+        data.db
+          .prepare("SELECT name FROM product_product WHERE id = ?")
+          .get(found.service) as { name: string }
+      ).name,
+      holds: held.map(({ id: resourceId, kind, name, subjectId }) => ({
+        id: resourceId,
+        kind,
+        name,
+        staff: kind === "person" ? subjectId : null,
+      })),
+      members:
+        found.group === null
+          ? []
+          : calendar.membersOf(found.group).map(({ client, contact }) => ({
+              client,
+              name: needFile(world, client).display_name,
+              mark: marks.get(contact) ?? "enrolled",
+            })),
+    };
+  };
+
+  // --- What the calendar gives the others ------------------------------------------------------
+  hooks.timeline.push({
+    kind: "appointment",
+    label: program.term("appointment"),
+    // The time a person came at is a wall time; the history is read by it.
+    find: (clientId, { before, limit }) =>
+      ofClient(
+        clientId,
+        "x.starts_at < ?",
+        [before.slice(0, 16)],
+        "DESC",
+        limit
+      ).map((line) => ({
+        kind: "appointment",
+        id: line.id,
+        at: `${line.startsAt}:00.000Z`,
+        title: line.serviceName,
+        detail: labelOf(line.status),
+      })),
+  });
+  hooks.clientSummary.push((clientId) => {
+    const coming = ofClient(
+      clientId,
+      "x.status IN ('booked','planned','arrived') AND x.starts_at >= ?",
+      [clock.today()],
+      "ASC",
+      5
+    );
+    return {
+      appointments: coming.map((line) => ({
+        ...line,
+        staffName: nameOfStaff(line.staff),
+      })),
+      noShows: (
+        data.db
+          .prepare(
+            `SELECT COUNT(*) AS count FROM practice_appointment t
+             JOIN scheduling_appointment s ON s.id = t.source_id AND s.status = 'no_show'
+             WHERE t.client_id = ? AND t.deleted_at IS NULL`
+          )
+          .get(clientId) as { count: number }
+      ).count,
+    };
+  });
+  /** What a person of the staff has promised from a day on. */
+  const promisedBy = (staffId: string, from: string): Line[] => {
+    const column = plan.ofPerson(staffId);
+    return column === null
+      ? []
+      : lines(
+          `x.status IN ('booked','planned') AND x.starts_at >= ? AND x.id IN
+            (SELECT owner_id FROM scheduling_allocation WHERE resource_id = ?)`,
+          [from, column.id]
+        );
+  };
+  hooks.staffWork.push({
+    preview: (staffId, leftOn) => [
+      {
+        key: "appointments",
+        label: `Gelecek ${program.term("appointment.plural").toLocaleLowerCase("tr")}`,
+        count: promisedBy(staffId, leftOn).length,
+      },
+    ],
+    handover: (staffId, targets, targetOf, leftOn) => {
+      const going = plan.ofPerson(staffId)?.id;
+      promisedBy(staffId, leftOn).forEach((line, index) => {
+        const target =
+          targetOf.get(line.client ?? "") ??
+          (targets[index % targets.length] as string);
+        const found = calendar.visit(line.id);
+        calendar.move(line.id, {
+          startsAt: found.startsAt,
+          staff: target,
+          resources: found.resources
+            .map(({ resourceId }) => resourceId as string)
+            .filter(
+              (resourceId) =>
+                resourceId !== going &&
+                resourceId !== calendar.resourceOf(target)
+            ),
+          // Two hours that meet are the new person's to sort out; none is lost.
+          override: `${program.term("staff")} ayrıldı; işleri devredildi.`,
+        });
+      });
+    },
+  });
+  hooks.dossier.push((clientId) => [
+    {
+      name: program.term("appointment.plural"),
+      columns: [
+        { header: "Tarih", kind: "datetime" },
+        { header: program.term("service"), width: 30 },
+        { header: program.term("staff"), width: 24 },
+        { header: "Durum" },
+      ],
+      rows: ofClient(clientId, "1 = 1", [], "ASC", 10_000).map((line) => [
+        new Date(`${line.startsAt}:00Z`),
+        line.serviceName,
+        nameOfStaff(line.staff),
+        labelOf(line.status),
+      ]),
+    },
+  ]);
+  hooks.disposalGroups.push(({ contacts, files }) => {
+    const idsOf = (sql: string, ids: readonly string[]): string[] =>
+      all<{ id: string }>(sql, JSON.stringify(ids)).map((row) => row.id);
+    return [
+      {
+        table: SCHEDULING_TABLES.appointment,
+        ids: idsOf(
+          `SELECT id FROM scheduling_appointment WHERE subject_type = '${PRACTICE_RECORD_TYPES.client}'
+            AND subject_id IN (SELECT value FROM json_each(?))`,
+          files
+        ),
+        action: "delete",
+      },
+      {
+        table: SCHEDULING_TABLES.attendance,
+        ids: idsOf(
+          "SELECT id FROM scheduling_attendance WHERE contact_id IN (SELECT value FROM json_each(?))",
+          contacts
+        ),
+        action: "delete",
+      },
+    ];
+  });
+
+  /** The requests an hour that came free would suit, the oldest first. */
+  const suitable = (
+    startsAt: string,
+    staff: string | null,
+    service: string | null
+  ) =>
+    waiting
+      .list({
+        where: "status IN ('open','offered')",
+        params: [],
+        orderBy: "created_at, id",
+      })
+      .filter((row) => {
+        const on = startsAt.slice(0, 10);
+        const time = startsAt.slice(11);
+        const { weekdays, after, before } = preferenceOf(row);
+        return (
+          (service === null || row["service_id"] === service) &&
+          (staff === null ||
+            row["staff_id"] === null ||
+            row["staff_id"] === staff) &&
+          ((row["wanted_from"] as string | null) ?? on) <= on &&
+          ((row["wanted_to"] as string | null) ?? on) >= on &&
+          (weekdays.length === 0 ||
+            weekdays.includes(String(getIsoWeekday(on)))) &&
+          (after === null || time >= after) &&
+          (before === null || time < before)
+        );
+      })
+      .map((row) => ({
+        id: row["id"] as string,
+        client: row["client_id"] as string,
+        name: needFile(world, row["client_id"] as string).display_name,
+        note: row["note"] as string,
+        status: row["status"] as string,
+      }));
+
+  /** Books what it can and tells why the others were left; nothing is written half. */
+  const attempt = (
+    startsAt: string,
+    write: () => string
+  ): { startsAt: string; id: string | null; message: string } => {
+    try {
+      return { startsAt, id: data.transaction(write), message: "" };
+    } catch (error) {
+      const { code, message } = error as EngineError;
+      if (code !== "CONFLICT") throw error;
+      return { startsAt, id: null, message };
+    }
+  };
+
+  return {
+    ...bridge(APPOINTMENT, appointmentRecord(world)),
+    ...bridge(RESOURCE, resourceRecord(world)),
+    ...bridge(WAITLIST, waitlistRecord(world)),
+    ...operationTable(operations, "calendar", {
+      "calendar.board": operation({
+        input: z
+          .object({
+            from: day,
+            to: day,
+            axis: z.enum(["staff", "place"]).default("staff"),
+          })
+          .refine(
+            ({ from, to }) => from <= to && addDays(from, MAX_BOARD_DAYS) > to,
+            { message: "En çok bir ay gösterilir.", path: ["to"] }
+          ),
+        run: ({ from, to, axis }) => {
+          const board = scheduling.plan.board({ from, to });
+          const oldest = addDays(from, -MAX_STAY_DAYS);
+          const rows = new Map(
+            // A stay that began before the first day still fills its cage.
+            lines("x.starts_at >= ? AND x.starts_at < ? AND x.ends_at > ?", [
+              oldest,
+              addDays(to, 1),
+              from,
+            ]).map((line) => [line.id, line])
+          );
+          const holdings = all<{
+            appointment: string;
+            resource: string;
+          }>(
+            `SELECT t.id AS appointment, h.resource_id AS resource
+             FROM scheduling_allocation h JOIN practice_appointment t
+               ON t.source_type = h.owner_type AND t.source_id = h.owner_id AND t.deleted_at IS NULL
+             WHERE h.starts_at >= ? AND h.starts_at < ? AND h.ends_at > ?`,
+            oldest,
+            addDays(to, 1),
+            from
+          );
+          const used = new Set(holdings.map(({ resource }) => resource));
+          const columns = board.resources.filter(
+            ({ id: column, kind, status }) =>
+              (kind === "person") === (axis === "staff") &&
+              (status === "in_service" || used.has(column))
+          );
+          const shown = new Set<string>(columns.map((column) => column.id));
+          const days = scheduling.calendar.days({ from, to });
+          const hours = days.flatMap((each) => each.hours);
+          return {
+            columns: columns.map(({ id: column, name, kind, subjectId }) => ({
+              id: column,
+              name,
+              kind,
+              staff: kind === "person" ? subjectId : null,
+            })),
+            blocks: holdings.flatMap(({ appointment, resource }) => {
+              const line = rows.get(appointment);
+              return line === undefined || !shown.has(resource)
+                ? []
+                : [{ ...line, resource }];
+            }),
+            away: columns.flatMap(({ id: column }) => awayOf(column, from, to)),
+            opensAt: hours.map(({ start }) => start).sort()[0] ?? null,
+            closesAt:
+              hours
+                .map(({ end }) => end)
+                .sort()
+                .at(-1) ?? null,
+            closed: days
+              .filter((each) => each.hours.length === 0)
+              .map(({ date }) => date),
+          };
+        },
+      }),
+      "calendar.day": operation({
+        input: z.object({ from: day, to: day.optional() }),
+        run: ({ from, to = from }) => ({
+          rows: between(from, to).map((line) => ({
+            ...line,
+            staffName: nameOfStaff(line.staff),
+          })),
+        }),
+      }),
+      "calendar.open": operation({
+        input: z.object({ appointment: id }),
+        run: ({ appointment }) => detail(appointment),
+      }),
+      "calendar.slots.suggest": operation({
+        input: z.object({
+          service: id,
+          from: day,
+          to: day,
+          client: optionalId,
+          minutes,
+          kinds: z
+            .array(z.enum(RESOURCE_KINDS.map(({ value }) => value)))
+            .max(3)
+            .optional(),
+          limit: z.number().int().min(1).max(50).optional(),
+          appointment: optionalId,
+          ...holds,
+        }),
+        run: (question) => ({
+          slots: calendar.suggest(question).map((slot) => ({
+            startsAt: slot.startsAt,
+            endsAt: slot.endsAt,
+            preferred: slot.preferred,
+            holds: slot.steps.flatMap(({ resources }) =>
+              resources.map(({ resourceId }) => {
+                const { kind, name, subjectId } =
+                  scheduling.resources.get(resourceId);
+                return {
+                  id: resourceId,
+                  name,
+                  staff: kind === "person" ? subjectId : null,
+                };
+              })
+            ),
+          })),
+        }),
+      }),
+      "calendar.book": operation({
+        input: z.object({
+          appointment: optionalId,
+          client: optionalId,
+          group: optionalId,
+          service: id,
+          planItem: optionalId,
+          startsAt: wallTime,
+          endsAt: wallTime.nullable().optional(),
+          minutes,
+          kind: z.enum(["normal", "home_visit", "overnight"]).optional(),
+          address: z.string().max(300).optional(),
+          note: z.string().max(1000).optional(),
+          waitlist: optionalId,
+          override,
+          ...holds,
+        }),
+        undo: "Randevu yazıldı",
+        run: (booking) => ({ id: calendar.book(booking) }),
+      }),
+      /** Repeats an appointment by a rule, or gives a plan's items an hour each. */
+      "calendar.bookSeries": operation({
+        input: z
+          .object({
+            client: optionalId,
+            group: optionalId,
+            service: optionalId,
+            /** Items of an accepted plan, one appointment each, in their order. */
+            planItems: z.array(id).max(60).optional(),
+            from: day,
+            time: timeOfDay,
+            weekdays: z
+              .array(z.number().int().min(1).max(7))
+              .max(7)
+              .default([]),
+            /** Every how many weeks. */
+            interval: z.number().int().min(1).max(12).default(1),
+            count: z.number().int().min(1).max(120).optional(),
+            until: day.optional(),
+            minutes,
+            note: z.string().max(1000).optional(),
+            ...holds,
+          })
+          .refine(
+            ({ count, planItems, until }) =>
+              count !== undefined ||
+              until !== undefined ||
+              planItems !== undefined,
+            { message: "Kaç randevu olacağını yazın.", path: ["count"] }
+          ),
+        undo: "Randevular yazıldı",
+        run: ({
+          planItems,
+          from,
+          time,
+          weekdays,
+          interval,
+          count = planItems?.length ?? 120,
+          until,
+          service,
+          ...booking
+        }) => {
+          const last = until ?? addMonths(from, 36);
+          const days = occurrencesBetween(
+            {
+              schema: 1,
+              frequency: "weekly",
+              interval,
+              start: from,
+              time,
+              ...(weekdays.length === 0
+                ? {}
+                : { weekdays: weekdays as (1 | 2 | 3 | 4 | 5 | 6 | 7)[] }),
+              end: { count },
+            },
+            from,
+            last
+          );
+          const results = days.map(({ date }, index) => {
+            const planItem = planItems?.[index];
+            const chosen =
+              planItem === undefined
+                ? service
+                : (
+                    data.db
+                      .prepare(
+                        "SELECT service_id AS id FROM practice_plan_item WHERE id = ?"
+                      )
+                      .get(planItem) as { id: string } | undefined
+                  )?.id;
+            if (typeof chosen !== "string")
+              throw practiceError("INVALID", "Hizmet seçin.", "service");
+            const startsAt = `${date}T${time}`;
+            return attempt(startsAt, () =>
+              calendar.book({
+                ...booking,
+                service: chosen,
+                planItem: planItem ?? null,
+                startsAt,
+              })
+            );
+          });
+          return {
+            booked: results.filter((result) => result.id !== null),
+            clashes: results.filter((result) => result.id === null),
+          };
+        },
+      }),
+      /** One service for many files, each at the next free hour (a school's screening). */
+      "calendar.bookBatch": operation({
+        input: z.object({
+          clients: z.array(id).min(1, "Dosya seçin.").max(300),
+          service: id,
+          from: day,
+          to: day,
+          minutes,
+          ...holds,
+        }),
+        undo: "Randevular yazıldı",
+        run: ({ clients, ...question }) => {
+          const booked: { id: string; client: string; startsAt: string }[] = [];
+          const left: string[] = [];
+          for (const client of clients) {
+            const [slot] = calendar.suggest({ ...question, client, limit: 1 });
+            if (slot === undefined) {
+              left.push(client);
+              continue;
+            }
+            const [first] = (slot.steps[0] as (typeof slot.steps)[number])
+              .resources;
+            const { subjectId } = scheduling.resources.get(
+              (first as { resourceId: string }).resourceId
+            );
+            booked.push({
+              id: calendar.book({
+                client,
+                service: question.service,
+                minutes: question.minutes,
+                staff: subjectId,
+                resources: question.resources,
+                startsAt: slot.startsAt,
+              }),
+              client,
+              startsAt: slot.startsAt,
+            });
+          }
+          return { booked, left };
+        },
+      }),
+      "calendar.move": operation({
+        input: z.object({
+          appointment: id,
+          startsAt: wallTime,
+          endsAt: wallTime.nullable().optional(),
+          override,
+          ...holds,
+        }),
+        undo: "Randevu taşındı",
+        run: ({ appointment, ...to }) => {
+          calendar.move(appointment, to);
+          return { id: appointment };
+        },
+      }),
+      "calendar.confirm": operation({
+        input: z.object({ appointment: id }),
+        undo: "Randevu onaylandı",
+        run: ({ appointment }) => {
+          calendar.confirm(appointment);
+          return { id: appointment };
+        },
+      }),
+      "calendar.arrive": operation({
+        input: z.object({ appointment: id, client: optionalId }),
+        undo: "Geldi",
+        run: ({ appointment, client }) => {
+          calendar.arrive(appointment, client);
+          return { id: appointment };
+        },
+      }),
+      "calendar.finish": operation({
+        input: z.object({ appointment: id }),
+        undo: "Yapıldı",
+        run: ({ appointment }) => {
+          calendar.finish(appointment);
+          return { id: appointment };
+        },
+      }),
+      "calendar.noShow": operation({
+        input: z.object({ appointment: id, client: optionalId }),
+        undo: "Gelmedi",
+        run: ({ appointment, client }) => {
+          calendar.noShow(appointment, client);
+          return { id: appointment };
+        },
+      }),
+      "calendar.reopen": operation({
+        input: z.object({ appointment: id }),
+        undo: "Durum geri alındı",
+        run: ({ appointment }) => {
+          calendar.reopen(appointment);
+          return { id: appointment };
+        },
+      }),
+      "calendar.cancel": operation({
+        input: z.object({
+          appointment: id,
+          reason,
+          by: z.enum(["client", "practice"]),
+        }),
+        undo: "Randevu iptal edildi",
+        run: ({ appointment, reason: why, by }) => {
+          const found = calendar.visit(appointment);
+          const cancelClass = calendar.cancel(appointment, { reason: why, by });
+          const line = detail(appointment);
+          const staff = line.holds.find((held) => held.staff !== null)?.staff;
+          const isActive =
+            staff != null &&
+            services.employee.staff.get(staff as never)?.status === "active";
+          const today = clock.today();
+          return {
+            cancelClass,
+            /** Hours the missed appointment could be made up in. */
+            makeup: calendar
+              .suggest({
+                service: found.service,
+                client: found.client,
+                staff: isActive ? staff : null,
+                from: today,
+                to: addDays(today, MAKEUP_DAYS),
+                limit: 5,
+              })
+              .map(({ startsAt, endsAt }) => ({ startsAt, endsAt })),
+            /** Who waits for the hour that came free. */
+            waiting: suitable(found.startsAt, staff ?? null, found.service),
+          };
+        },
+      }),
+      "calendar.waitlist.candidates": operation({
+        input: z.object({
+          startsAt: wallTime,
+          staff: optionalId,
+          service: optionalId,
+        }),
+        run: ({ startsAt, staff = null, service = null }) => ({
+          rows: suitable(startsAt, staff, service),
+        }),
+      }),
+      "calendar.waitlist.offer": operation({
+        input: z.object({ waitlist: id }),
+        undo: "Saat önerildi",
+        run: ({ waitlist }) => {
+          const row = waiting.require(waitlist);
+          if (row["status"] === "booked" || row["status"] === "closed")
+            throw practiceError("WRONG_STATUS", "Bu istek kapanmış.");
+          waiting.update(waitlist, row["version"] as number, {
+            status: "offered",
+          });
+          return { id: waitlist };
+        },
+      }),
+      "calendar.waitlist.close": operation({
+        input: z.object({ waitlist: id }),
+        undo: "İstek kapatıldı",
+        run: ({ waitlist }) => {
+          const row = waiting.require(waitlist);
+          waiting.update(waitlist, row["version"] as number, {
+            status: "closed",
+          });
+          return { id: waitlist };
+        },
+      }),
+      "calendar.hours.get": operation({
+        input: nothing,
+        run: () => {
+          const own = company();
+          return {
+            hours: Object.entries(own.hours).flatMap(([weekday, ranges]) =>
+              ranges.map(({ start, end }) => ({ day: weekday, start, end }))
+            ),
+            closedDays: scheduling.calendar
+              .exceptions(own.id)
+              .filter(({ date }) => date >= clock.today())
+              .map(({ id: exception, version, date, hours, name }) => ({
+                id: exception,
+                version,
+                date,
+                name,
+                start: hours[0]?.start ?? null,
+                end: hours[0]?.end ?? null,
+              })),
+          };
+        },
+      }),
+      "calendar.hours.save": operation({
+        input: z.object({
+          hours: z
+            .array(
+              z
+                .object({
+                  day: z.enum(["1", "2", "3", "4", "5", "6", "7"]),
+                  start: timeOfDay,
+                  end: timeOfDay,
+                })
+                .refine(
+                  ({ start, end }) => start < end,
+                  "Bitiş başlangıçtan sonra olmalı."
+                )
+            )
+            .min(1, "En az bir gün için saat yazın."),
+        }),
+        undo: "Çalışma saatleri kaydedildi",
+        run: ({ hours }) => {
+          const { id: own, version, name } = company();
+          scheduling.calendar.save({
+            id: own,
+            version,
+            name,
+            observeHolidays: false,
+            hours: Object.fromEntries(
+              [...new Set(hours.map((row) => row.day))].map((weekday) => [
+                weekday,
+                hours
+                  .filter((row) => row.day === weekday)
+                  .map(({ start, end }) => ({ start, end })),
+              ])
+            ),
+          });
+          return { id: own };
+        },
+      }),
+      "calendar.closedDays.save": operation({
+        input: z.object({
+          date: day,
+          name: z.string().trim().min(1, "Nedenini yazın.").max(80),
+          start: timeOfDay.nullable().default(null),
+          end: timeOfDay.nullable().default(null),
+        }),
+        undo: "Kapalı gün yazıldı",
+        run: ({ date, name, start, end }) => ({
+          id: scheduling.calendar.saveException({
+            calendarId: company().id,
+            date,
+            name,
+            hours: start === null || end === null ? [] : [{ start, end }],
+          }).id,
+          appointments: between(date, date).filter(
+            ({ status }) => status === "planned" || status === "confirmed"
+          ).length,
+        }),
+      }),
+      "calendar.closedDays.remove": operation({
+        input: z.object({ id, version: z.number().int() }),
+        undo: "Kapalı gün silindi",
+        run: ({ id: exception, version }) => {
+          scheduling.calendar.removeException(exception, version);
+          return { id: exception };
+        },
+      }),
+    }),
+    ...operationTable(operations, "staff", {
+      "staff.absence.list": operation({
+        input: z.object({ staff: id }),
+        run: ({ staff }) => {
+          const column = plan.ofPerson(staff);
+          return {
+            rows:
+              column === null
+                ? []
+                : scheduling.availability
+                    .list({ resourceId: column.id, from: clock.today() })
+                    .filter((row) => row.date !== null && !row.available)
+                    .sort((a, b) =>
+                      (a.date as string).localeCompare(b.date as string)
+                    ),
+          };
+        },
+      }),
+      "staff.absence.add": operation({
+        input: z.object({
+          staff: id,
+          from: day,
+          to: day,
+          start: timeOfDay.nullable().default(null),
+          end: timeOfDay.nullable().default(null),
+          note: z.string().max(200).nullable().default(null),
+        }),
+        undo: "İzin yazıldı",
+        run: ({ staff, ...away }) => {
+          calendar.resourceOf(staff);
+          return {
+            appointments: plan.markAbsent({ personId: staff, ...away }).affected
+              .length,
+          };
+        },
+      }),
+      "staff.absence.remove": operation({
+        input: z.object({ id, version: z.number().int() }),
+        undo: "İzin silindi",
+        run: ({ id: row, version }) => {
+          scheduling.availability.remove(row, version);
+          return { id: row };
+        },
+      }),
+    }),
+  };
+};
+
+export { calendarModule };

@@ -65,6 +65,15 @@ export {
   SEXES,
 } from "./shared/records/party";
 export {
+  APPOINTMENT,
+  APPOINTMENT_KINDS,
+  APPOINTMENT_STATUSES,
+  RESOURCE,
+  RESOURCE_KINDS,
+  WAITLIST,
+  WAITLIST_STATUSES,
+} from "./shared/records/calendar";
+export {
   CONSENT_CHANNELS,
   CONSENT_NOTICE,
   CONSENT_RECORD,

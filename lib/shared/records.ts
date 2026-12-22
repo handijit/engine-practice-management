@@ -11,6 +11,7 @@ import {
   RELATION,
 } from "./records/party";
 
+import { APPOINTMENT, RESOURCE, WAITLIST } from "./records/calendar";
 import { CONSENT_NOTICE, CONSENT_RECORD } from "./records/consent";
 import { DIAGNOSIS_CODE, FORM_TEMPLATE, MEASURE_TYPE } from "./records/forms";
 import { GOAL, PLAN, PLAN_ITEM } from "./records/plans";
@@ -45,6 +46,9 @@ const SERVICE_RECORDS: readonly RecordDefinition[] = Object.freeze([
   PLAN,
   PLAN_ITEM,
   GOAL,
+  APPOINTMENT,
+  RESOURCE,
+  WAITLIST,
   FORM_TEMPLATE,
   MEASURE_TYPE,
   DIAGNOSIS_CODE,
