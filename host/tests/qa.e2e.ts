@@ -339,13 +339,23 @@ const animalRoutes = [
   },
 ];
 
-/** Where a tile of Bugün lands: the list its number counts. */
-const targetsOf = (list: string): Record<string, string> => ({
-  "Ön kayıt 1 Listeyi gör →": list,
-  "Ön kayıt 0 Listeyi gör →": list,
-  "Geciken ödeme 0 Listeyi gör →": list,
-  "Saklama süresi dolan 0 Listeyi gör →": "KVKK",
-});
+/** Where a tile of Bugün lands, whatever it counts: the list its number is of. */
+const targetsOf = (files: string): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries({
+      "Bugünkü randevu": "Takvim",
+      Bekleyen: "Kabul",
+      Aranacak: "Takip",
+      "Ön kayıt": files,
+      "Geciken ödeme": files,
+      "Saklama süresi dolan": "KVKK",
+    }).flatMap(([tile, screen]) =>
+      Array.from({ length: 10 }, (_, count) => [
+        `${tile} ${String(count)} ${tile === "Bugünkü randevu" ? "Takvimi aç" : "Listeyi gör"} →`,
+        screen,
+      ])
+    )
+  );
 
 type Host = Awaited<ReturnType<typeof launchReadOnlyHost>>;
 type Gate = {

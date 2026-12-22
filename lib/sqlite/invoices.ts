@@ -103,9 +103,7 @@ const createInvoices = (
   };
 
   const chargesOf: PracticeInvoices["chargesOf"] = ({ lines }) =>
-    lines.flatMap(({ origin }) =>
-      origin === null ? [] : [charges.get(origin.id)]
-    );
+    lines.map(({ origin }) => charges.get((origin as { id: string }).id));
 
   return {
     need,
@@ -169,9 +167,12 @@ const createInvoices = (
         );
       const left = documents
         .remaining(id, SALES_INVOICE_TYPES[1])
-        .filter(({ remaining }) => (remaining ?? 0) > 0);
+        .filter(({ remaining }) => Number(remaining) > 0);
       const originOf = new Map(
-        invoice.lines.map((line) => [line.id, line.origin?.id ?? null])
+        invoice.lines.map((line) => [
+          line.id,
+          (line.origin as { id: string }).id,
+        ])
       );
       const taken = left.filter(
         ({ lineId }) =>

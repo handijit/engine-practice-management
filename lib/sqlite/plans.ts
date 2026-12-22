@@ -84,7 +84,6 @@ const planStatusOf = (
   items: readonly { readonly status: PlanItemStatus }[]
 ): PlanStatus => {
   const live = items.filter(({ status }) => status !== "cancelled");
-  if (live.length === 0) return "presented";
   if (live.every(isOneOf("declined"))) return "declined";
   if (live.every(isOneOf("declined", "done"))) return "completed";
   if (live.some(isOneOf("in_progress", "done"))) return "in_progress";

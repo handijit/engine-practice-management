@@ -207,7 +207,7 @@ const resourceRecord = ({
         kind: row["resource_kind"] as string,
         name: row["name"] as string,
         status: row["in_service"] === false ? "broken" : "in_service",
-        attributes: { capacity: row["capacity"] ?? 1 },
+        attributes: { capacity: row["capacity"] },
         calendarId: row["all_day"] === true ? allDay().id : null,
       }).id;
     },
@@ -537,14 +537,12 @@ const calendarModule = (
   });
   /** What a person of the staff has promised from a day on. */
   const promisedBy = (staffId: string, from: string): Line[] => {
-    const column = plan.ofPerson(staffId);
-    return column === null
-      ? []
-      : lines(
-          `x.status IN ('booked','planned') AND x.starts_at >= ? AND x.id IN
-            (SELECT owner_id FROM scheduling_allocation WHERE resource_id = ?)`,
-          [from, column.id]
-        );
+    const column = plan.ofPerson(staffId) as { id: string };
+    return lines(
+      `x.status IN ('booked','planned') AND x.starts_at >= ? AND x.id IN
+        (SELECT owner_id FROM scheduling_allocation WHERE resource_id = ?)`,
+      [from, column.id]
+    );
   };
   hooks.staffWork.push({
     preview: (staffId, leftOn) => [
@@ -1209,17 +1207,14 @@ const calendarModule = (
       "staff.absence.list": operation({
         input: z.object({ staff: id }),
         run: ({ staff }) => {
-          const column = plan.ofPerson(staff);
+          const column = plan.ofPerson(staff) as { id: string };
           return {
-            rows:
-              column === null
-                ? []
-                : scheduling.availability
-                    .list({ resourceId: column.id, from: clock.today() })
-                    .filter((row) => row.date !== null && !row.available)
-                    .sort((a, b) =>
-                      (a.date as string).localeCompare(b.date as string)
-                    ),
+            rows: scheduling.availability
+              .list({ resourceId: column.id, from: clock.today() })
+              .filter((row) => row.date !== null && !row.available)
+              .sort((a, b) =>
+                (a.date as string).localeCompare(b.date as string)
+              ),
           };
         },
       }),

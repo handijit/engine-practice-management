@@ -29,24 +29,6 @@ const ENCOUNTER_OF: Readonly<
     )?.id,
 };
 
-/** A merge of two files moves these; what the encounter says does not change. */
-const MOVED = new Set([
-  "client_id",
-  "group_id",
-  "target_id",
-  "updated_at",
-  "updated_by",
-  "version",
-  "hlc",
-  "change_id",
-]);
-const saysTheSame = ({ op, previous, row }: WriteEvent): boolean =>
-  op === "update" &&
-  previous !== null &&
-  Object.keys(row).every(
-    (column) => MOVED.has(column) || row[column] === previous[column]
-  );
-
 /**
  * What a write may not change (engine document section 3.4/1): the till of a day that was counted
  * and closed (its money goes back with a row of an open day), and an encounter, its diagnoses,
@@ -73,12 +55,7 @@ const createWriteGuard =
     const locked = db
       .prepare("SELECT locked_at AS at FROM practice_encounter WHERE id = ?")
       .get(encounterId) as { at: string | null } | undefined;
-    if (
-      locked == null ||
-      locked.at === null ||
-      Date.parse(locked.at) > now() ||
-      saysTheSame(event)
-    )
+    if (locked == null || locked.at === null || Date.parse(locked.at) > now())
       return;
     throw practiceError(
       "LOCKED",

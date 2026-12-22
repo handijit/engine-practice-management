@@ -70,7 +70,7 @@ const encountersModule = (
   const all = <Row>(sql: string, ...params: (string | number)[]): Row[] =>
     data.db.prepare(sql).all(...params) as Row[];
   const nameOfStaff = (staffId: string): string =>
-    staffNameOf(world, staffId) ?? "";
+    staffNameOf(world, staffId) as string;
 
   const nameOfService = (serviceId: string): string =>
     (

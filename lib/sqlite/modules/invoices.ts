@@ -274,7 +274,7 @@ const invoicesModule = (
                       const line = document.lines.find(
                         ({ id: each }) => each === lineId
                       );
-                      return line?.origin == null || (remaining ?? 0) <= 0
+                      return line?.origin == null || Number(remaining) <= 0
                         ? []
                         : [
                             {

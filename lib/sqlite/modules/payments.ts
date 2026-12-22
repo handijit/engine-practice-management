@@ -113,15 +113,8 @@ const paymentsModule = (
   };
 
   hooks.statementSources.set(ACCRUAL_TYPE, (accrual) => {
-    const found = instalments.labelOf(accrual);
-    return found === null
-      ? null
-      : {
-          document: "instalmentPlan",
-          documentId: found.plan,
-          number: "",
-          label: found.label,
-        };
+    const { plan, label } = instalments.labelOf(accrual);
+    return { document: "instalmentPlan", documentId: plan, number: "", label };
   });
   hooks.timeline.push({
     kind: "payment",

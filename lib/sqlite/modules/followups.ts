@@ -82,9 +82,7 @@ const whenOf = ({ params, trigger }: FollowupRule): string => {
         ? // "Kontrol gününden 0 gün önce" is the day itself.
           kind.rule.replace(/n kaç gün önce$/u, "")
         : kind.rule
-    )
-      .replace(/kaç/iu, String(params["value"]))
-      .replace(/^\p{Ll}/u, (letter) => letter.toLocaleUpperCase("tr"));
+    ).replace(/kaç/iu, String(params["value"]));
   const steps = params["steps"] as readonly number[];
   const every = params["every"] as number | null;
   return [

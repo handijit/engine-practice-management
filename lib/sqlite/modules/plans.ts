@@ -194,7 +194,7 @@ const itemRecord = (
           institution: institutionOf(plan.client_id),
           date: clock.today(),
         }).price;
-      const discount = (value("discount") ?? 0) as number;
+      const discount = value("discount") as number;
       if (itemTotal({ quantity, unit_price: unitPrice, discount }) < 0)
         throw practiceError(
           "INVALID",
@@ -373,10 +373,11 @@ const plansModule = (
         id: right.id,
         service: serviceOf(right.kind),
         serviceName: nameOf(serviceOf(right.kind)),
-        source:
+        source: (
           Object.entries(ENTITLEMENT_SOURCES).find(
             ([, type]) => type === right.sourceType
-          )?.[0] ?? "package",
+          ) as [string, string]
+        )[0],
         saleId:
           right.sourceType === ENTITLEMENT_SOURCES.package
             ? right.sourceId

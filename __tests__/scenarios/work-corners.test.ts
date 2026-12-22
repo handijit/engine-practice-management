@@ -466,12 +466,18 @@ describe("what a merge moves", () => {
     const clinic = openClinic();
     const { call, client, later } = clinic;
     const other = client("Ayşe Demir");
+    const fever = clinic.add("forms.measure-type", {
+      code: "ates",
+      name: "Ateş",
+      unit: "°C",
+    });
     const encounter = clinic.see({ client: other.id });
     call("encounters.save", {
       encounter,
       version: 1,
       diagnoses: [{ text: "Farenjit" }],
       medications: [{ name: "Parasetamol" }],
+      measurements: [{ type: fever.id, value: 385_000 }],
     });
     call("encounters.close", { encounter, services: [] });
     later(3);
@@ -484,6 +490,7 @@ describe("what a merge moves", () => {
       client: clinic.ayse.id,
       isLocked: true,
       diagnoses: [{ text: "Farenjit" }],
+      measurements: [{ value: 385_000 }],
     });
   });
 });
@@ -626,5 +633,311 @@ describe("the rules of Takip", () => {
       )
       .run();
     expect(() => clinic.call("followups.scan")).toThrow();
+  });
+});
+
+describe("what is left of the corners", () => {
+  it("moves a room's hour, prints it, and writes a waiting request again", () => {
+    const clinic = openClinic();
+    const { add, call, change } = clinic;
+    const room = add("calendar.resource", { name: "Havuz" });
+    const held = clinic.book({ staff: null, resources: [room.id] });
+    call("calendar.move", { appointment: held, startsAt: at("13:00") });
+    expect(clinic.print("day-list", TOMORROW)).toContain("BELİRTİLMEMİŞ");
+    const wait = add("calendar.waitlist", {
+      client: clinic.ayse.id,
+      service: clinic.exam.id,
+    });
+    expect(change("calendar.waitlist", wait, { note: "Sabah" })).toMatchObject({
+      note: "Sabah",
+    });
+    call("calendar.confirm", { appointment: held });
+    expect(
+      call("calendar.closedDays.save", { date: TOMORROW, name: "Eğitim" })
+    ).toMatchObject({ appointments: 1 });
+    // The whole of what is asked for is closed: the grid keeps its own hours.
+    expect(
+      call("calendar.board", { from: TOMORROW, to: TOMORROW })
+    ).toMatchObject({ closed: [TOMORROW], opensAt: null, closesAt: null });
+  });
+
+  it("knows a member who came to the group after its hour was given", () => {
+    const clinic = openClinic();
+    const { add, call, change, client } = clinic;
+    const members = [clinic.ayse.id, client("Oya Ak").id];
+    const group = add("party.group", { name: "Aile", members });
+    const session = clinic.book({ client: null, group: group.id });
+    change("party.group", group, {
+      members: [...members, client("Mert Demir").id],
+    });
+    expect(
+      call<{ members: { mark: string }[] }>("calendar.open", {
+        appointment: session,
+      }).members.map(({ mark }) => mark)
+    ).toEqual(["enrolled", "enrolled", "enrolled"]);
+  });
+
+  it("says how many of a service were done, and sells one without VAT", () => {
+    const clinic = openClinic();
+    const { call } = clinic;
+    const encounter = clinic.see();
+    const free = clinic.service("Muafiyetli hizmet", { vat_rate: 0 });
+    call("encounters.close", {
+      encounter,
+      services: [
+        { service: clinic.exam.id, quantity: 2 },
+        { service: free.id, quantity: 1 },
+      ],
+    });
+    expect(clinic.print("session-sheet", encounter)).toContain("Muayene × 2");
+    const waiting = call<{ charge: string; what: string }[]>(
+      "billing.invoice.waiting",
+      { account: clinic.account }
+    );
+    const { id } = call<{ id: string }>("billing.invoice.draft", {
+      account: clinic.account,
+      charges: waiting
+        .filter(({ what }) => what === "Muafiyetli hizmet")
+        .map(({ charge }) => charge),
+    });
+    expect(call("billing.invoice:get", id)).toMatchObject({ vat_total: 0 });
+  });
+
+  it("has no debt of the client's to plan where the institution pays all", () => {
+    const clinic = openClinic();
+    const { add, call, institution } = clinic;
+    const axa = institution("AXA Sigorta");
+    add("party.coverage", { client: clinic.ayse.id, institution: axa.id });
+    add("services.coverage-rule", {
+      institution: axa["account_id"],
+      share_kind: "percent",
+      rate: 10_000,
+    });
+    const charge = clinic.charge(100);
+    expect(
+      clinic.says("billing.plan.create", {
+        client: clinic.ayse.id,
+        charges: [charge],
+        planItems: [],
+        downPayment: 0,
+        count: 2,
+        firstDue: "2027-01-10",
+      })
+    ).toMatch(/borcu yok/u);
+    const lab = institution("Örnek Laboratuvarı", { kind: "laboratory" });
+    expect(
+      call("party.account.holder", { account: lab["account_id"] })
+    ).toMatchObject({ page: { view: "institution" } });
+  });
+
+  it("keeps a file whose laboratory work or agreed plan is not over", () => {
+    const clinic = openClinic();
+    const { add, call, institution } = clinic;
+    const holds = (): string =>
+      clinic
+        .engine()
+        .hooks.disposalHolds.flatMap((find) => find(clinic.ayse.id) ?? [])
+        .join(" ");
+    const { id: order } = call<{ id: string }>("labwork.send", {
+      client: clinic.ayse.id,
+      laboratory: institution("Örnek Laboratuvarı", { kind: "laboratory" })[
+        "account_id"
+      ],
+      workType: "Kron",
+      expectedOn: "2026-12-29",
+    });
+    call("labwork.change", { order, shade: "A2" });
+    const plan = clinic.plan();
+    const item = add("plans.item", {
+      plan: plan.id,
+      service: clinic.exam.id,
+      quantity: 1,
+    });
+    clinic.change("plans.plan", clinic.get("plans.plan", plan.id), {
+      title: "Kron planı",
+    });
+    call("plans.present", { plan: plan.id });
+    call("plans.decide", {
+      plan: plan.id,
+      items: [{ item: item.id, decision: "accepted" }],
+    });
+    expect(holds()).toMatch(/Bitmemiş plan var\..*Laboratuvardan dönmemiş iş/u);
+    clinic.book({ planItem: item.id });
+    const { id: next } = call<{ id: string }>("plans.revise", {
+      plan: plan.id,
+      reason: "Renk değişti",
+    });
+    const [moved] = clinic.list("plans.item", {
+      filters: { plan: [next] },
+    }).rows;
+    expect(clinic.says("plans.item:remove", versionOf(moved as Row))).toMatch(
+      /randevusu/u
+    );
+  });
+
+  it("gives a person all that is kept of them, and lets their hours go with them", async () => {
+    const clinic = openClinic();
+    const { add, call } = clinic;
+    clinic.book();
+    const plan = clinic.plan();
+    add("plans.item", { plan: plan.id, service: clinic.exam.id, quantity: 1 });
+    add("plans.goal", { plan: plan.id, text: "Yürümek", level: "long" });
+    for (const months of [6, null]) {
+      const pack = add("services.package", {
+        name: `Paket ${String(months)}`,
+        sale_price: 10_000_000,
+        vat_rate: 1000,
+        valid_days: months,
+        service: clinic.exam.id,
+        sessions: 1,
+      });
+      call("plans.package.sell", { client: clinic.ayse.id, package: pack.id });
+    }
+    const sheets = clinic
+      .engine()
+      .hooks.dossier.flatMap((find) => find(clinic.ayse.id));
+    for (const name of ["Randevular", "Planlar", "Hedefler"])
+      expect(
+        sheets.find((sheet) => sheet.name === name)?.rows,
+        name
+      ).toHaveLength(1);
+    const done = await clinic.engine().privacy.disposal.execute({
+      reason: "request",
+      items: [
+        {
+          subject: "party.contact",
+          id: clinic.ayse["contact_id"] as string,
+          method: "anonymize",
+        },
+      ],
+    });
+    expect(done.items).toHaveLength(1);
+  });
+
+  it("calls the relative who is called first", () => {
+    const clinic = openClinic();
+    const { add, call, client } = clinic;
+    const child = client("Can Ak", { phone: null, birth_date: "2020-01-01" });
+    for (const [name, phone, isPrimary] of [
+      ["Oya Ak", "0533 111 22 33", false],
+      ["Efe Ak", "0533 111 22 44", true],
+    ] as const)
+      add("party.relation", {
+        client: child.id,
+        name,
+        phone,
+        can_be_informed: true,
+        is_primary: isPrimary,
+      });
+    call("followups.add", {
+      client: child.id,
+      dueOn: DAY,
+      detail: "Sonuç soracak",
+    });
+    expect(
+      call<{ rows: { recipient: { name: string } }[] }>("followups.list", {})
+        .rows[0]?.recipient.name
+    ).toBe("Efe Ak");
+  });
+
+  it("offers every report with its choices", () => {
+    const clinic = openClinic();
+    const groups = clinic.call<{ reports: { id: string }[] }[]>(
+      "dashboard.report.list"
+    );
+    for (const { id } of groups.flatMap(({ reports }) => reports))
+      expect(clinic.call("dashboard.report.get", { id })).toBeDefined();
+  });
+
+  it("tells a right used up, and calls again every so often", () => {
+    const clinic = openClinic();
+    const { add, call, later } = clinic;
+    const pack = add("services.package", {
+      name: "Tek seans",
+      sale_price: 10_000_000,
+      vat_rate: 1000,
+      service: clinic.exam.id,
+      sessions: 1,
+    });
+    call("plans.package.sell", { client: clinic.ayse.id, package: pack.id });
+    const rule = add("followups.rule", {
+      name: "Pansuman",
+      trigger: "service_done",
+      steps: "3",
+      every: 5,
+    });
+    const dressing = clinic.service("Pansuman", { followup_rule: rule.id });
+    const encounter = clinic.see();
+    call("encounters.close", {
+      encounter,
+      services: [
+        { service: clinic.exam.id, quantity: 1 },
+        { service: dressing.id, quantity: 1 },
+      ],
+    });
+    later(20);
+    call("followups.scan");
+    const { rows } = call<{ rows: { detail: string }[] }>("followups.list", {});
+    expect(rows.map(({ detail }) => detail).join(" ")).toMatch(/bitti/u);
+  });
+
+  it("keeps the called day of a control that was already tried", () => {
+    const clinic = openClinic();
+    const { call } = clinic;
+    const encounter = clinic.see();
+    call("encounters.close", {
+      encounter,
+      services: [],
+      nextControlOn: "2027-03-22",
+    });
+    const calls = () =>
+      call<{ rows: (Row & { nextOn: string })[] }>("followups.list", {
+        view: "later",
+      }).rows;
+    const again = (nextControlOn: string): void => {
+      call("encounters.reopen", { encounter, reason: "Gün yanlış" });
+      call("encounters.close", { encounter, nextControlOn });
+    };
+    again("2027-03-22");
+    call("followups.result", {
+      ...versionOf(calls()[0] as Row),
+      outcome: "unreachable",
+      note: "",
+      nextOn: "2027-01-05",
+    });
+    again("2027-04-22");
+    expect(calls()[0]?.nextOn).toBe("2027-01-05");
+  });
+
+  it("asks a recipe's products lot by lot, without the one that is gone", () => {
+    const clinic = openClinic();
+    const { add, call, list } = clinic;
+    const group = list("catalog.group").rows[0]?.id;
+    const product = (name: string, more: Values = {}): Row =>
+      add("catalog.product", { name, group, vat_rate: 2000, ...more });
+    const vaccine = product("Aşı", { track_lots: true });
+    const gone = product("Eldiven");
+    const service = clinic.service("Aşılama", {
+      supplies: [
+        { product: vaccine.id, quantity: 10_000 },
+        { product: gone.id, quantity: 10_000 },
+      ],
+    });
+    call("stock.receive", {
+      lines: [
+        {
+          product: vaccine.id,
+          quantity: 50_000,
+          lot: "A1",
+          expiresOn: "2027-09-30",
+        },
+      ],
+    });
+    call("catalog.product:remove", versionOf(gone));
+    expect(
+      JSON.stringify(
+        call("stock.recipe", { services: [{ service: service.id }] })
+      )
+    ).toContain('"lotNo":"A1"');
   });
 });

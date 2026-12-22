@@ -52,7 +52,7 @@ type PracticeInstalments = {
   readonly labelOf: (accrual: string) => {
     readonly plan: string;
     readonly label: string;
-  } | null;
+  };
   readonly chargesOf: (plan: string) => readonly ChargeRow[];
 };
 
@@ -265,11 +265,8 @@ const createInstalments = (
            JOIN billingschedule_installment i ON i.id = a.installment_id
            JOIN billingschedule_plan p ON p.id = i.plan_id WHERE a.id = ?`
         )
-        .get(accrual) as
-        { plan: string; seq: number; count: number } | undefined;
-      return row === undefined
-        ? null
-        : { plan: row.plan, label: lineLabel(row.seq, row.count) };
+        .get(accrual) as { plan: string; seq: number; count: number };
+      return { plan: row.plan, label: lineLabel(row.seq, row.count) };
     },
   };
 };

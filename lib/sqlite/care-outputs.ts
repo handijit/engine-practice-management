@@ -34,7 +34,8 @@ const wallText = (at: string): string =>
 const labelIn = (
   options: readonly { readonly value: string; readonly label: string }[],
   value: unknown
-): string => options.find((option) => option.value === value)?.label ?? "";
+): string =>
+  (options.find((option) => option.value === value) as { label: string }).label;
 
 type DayLine = {
   readonly startsAt: string;
@@ -267,7 +268,7 @@ const registerCareOutputs = (
         );
       const phases = new Map<string, (typeof items)[number][]>();
       for (const item of items) {
-        const phase = (item["phase"] as string | null) ?? "";
+        const phase = item["phase"] as string;
         phases.set(phase, [...(phases.get(phase) ?? []), item]);
       }
       return {
@@ -296,7 +297,7 @@ const registerCareOutputs = (
         goals: goals.map((goal) => ({
           level: labelIn(GOAL_LEVELS, goal["level"]),
           text: goal["text"],
-          criterion: goal["criterion"] ?? "",
+          criterion: goal["criterion"],
           progress: String(goal["progress"]),
         })),
       };

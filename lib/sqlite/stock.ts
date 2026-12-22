@@ -400,7 +400,7 @@ const createPracticeStock = ({
           variantId: variantOf(product).id,
           warehouseId: warehouse(),
           quantity: line.quantity as Qty4,
-          lot: line.lot ?? "",
+          lot: line.lot,
           expiresOn: line.expiresOn ?? null,
           unitCost:
             price === null

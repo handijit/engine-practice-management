@@ -593,6 +593,8 @@ it("keeps the money's promises in random worlds", { timeout: 240_000 }, () => {
         }),
     })
   ).toEqual([]);
+  // Another count of worlds is asked for by hand; it meets other writes.
+  if (process.env["WORLDS"] !== undefined) return;
   // Every kind of write went through at least once.
   expect([...done].sort()).toMatchInlineSnapshot(`
     [
