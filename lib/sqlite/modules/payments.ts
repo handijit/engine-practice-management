@@ -321,4 +321,4 @@ const paymentsModule = (
   };
 };
 
-export { paymentsModule };
+export { readOnly, paymentsModule };

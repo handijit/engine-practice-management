@@ -30,7 +30,12 @@ import type { PracticeWorld } from "../world";
 
 const PACKAGE_SALE = "practice.package_sale";
 const MANUAL_SALE = "practice.sale";
-const { appointment, encounter, planItem } = PRACTICE_RECORD_TYPES;
+const {
+  appointment,
+  encounter,
+  planItem,
+  usage: USAGE,
+} = PRACTICE_RECORD_TYPES;
 
 /** What is still open of a charge on both of its accounts. */
 const OPEN = `COALESCE((SELECT SUM(o.open_amount) FROM party_movement m
@@ -192,6 +197,24 @@ const billingModule = (
         });
     }
   );
+  hooks.events.on(
+    "practice.usage.recorded",
+    ({ clientId, on, price, product, quantity, usageId }) => {
+      const isWhole = quantity % 10_000 === 0;
+      charges.post({
+        client: clientId,
+        product,
+        on,
+        quantity: isWhole ? quantity / 10_000 : 1,
+        price: isWhole ? price : Math.round((price * quantity) / 10_000),
+        source: { type: USAGE, id: usageId },
+        institution: null,
+      });
+    }
+  );
+  hooks.events.on("practice.usage.reversed", ({ reason: why, usageId }) => {
+    cancelAll({ type: USAGE, id: usageId }, why);
+  });
   /** The people of a group each owe for the one appointment. */
   const feeSource = (appointmentId: string, member: string | null) => ({
     type: appointment,

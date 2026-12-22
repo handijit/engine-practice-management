@@ -142,6 +142,7 @@ const serviceRecord = (world: PracticeWorld): RecordService =>
       prep_time: row["prep_min"],
       discipline: row["discipline"] === "" ? null : row["discipline"],
       followup_rule: row["followup_rule_id"],
+      supplies: JSON.parse(row["consumables_json"] as string) as unknown,
       checklist: titlesOf(row).map((title) => ({
         title,
       })),
@@ -164,6 +165,7 @@ const serviceRecord = (world: PracticeWorld): RecordService =>
         world,
         value("followup_rule") as string | null
       ),
+      consumables_json: value("supplies") ?? [],
       checklist_json: (
         (value("checklist") ?? []) as readonly { title: string }[]
       ).map(({ title }) => title),

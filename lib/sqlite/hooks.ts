@@ -124,12 +124,33 @@ type PracticeEvent =
         /** How many of them a right of the file covered: they are not charged. */
         readonly covered: number;
       }[];
-      readonly supplies: readonly {
-        readonly product: string;
-        readonly quantity: number;
-        readonly lot: string | null;
-      }[];
+      /** Null: what the services use by their cards. */
+      readonly supplies:
+        | readonly {
+            readonly product: string;
+            readonly quantity: number;
+            readonly lot: string | null;
+            /** What the client pays for one, in kuruş; null: it is part of the service. */
+            readonly price: number | null;
+          }[]
+        | null;
       readonly nextControlOn: string | null;
+    }
+  /** A product was sold, or used at a price of its own. */
+  | {
+      readonly type: "practice.usage.recorded";
+      readonly usageId: string;
+      readonly clientId: string;
+      readonly product: string;
+      /** Ten thousandths of its unit. */
+      readonly quantity: number;
+      readonly price: number;
+      readonly on: string;
+    }
+  | {
+      readonly type: "practice.usage.reversed";
+      readonly usageId: string;
+      readonly reason: string;
     }
   | {
       readonly type: "practice.encounter.reopened";

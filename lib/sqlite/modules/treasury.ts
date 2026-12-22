@@ -19,7 +19,7 @@ import {
 } from "@handijitcom/engine-practice-management";
 import { z } from "zod";
 
-import { day, id, kurus, nothing, reason } from "../input";
+import { day, id, kurus, nothing, optionalText, reason } from "../input";
 import type { PracticeWorld } from "../world";
 
 /** What a till's page shows of a movement of money. */
@@ -87,7 +87,7 @@ const treasuryModule = (world: PracticeWorld): OperationTable => {
     data,
     operations,
     outputs,
-    services: { treasury },
+    services: { party, treasury },
   } = world;
 
   /** What the day's work left unpaid. */
@@ -241,6 +241,48 @@ const treasuryModule = (world: PracticeWorld): OperationTable => {
             ...(paidTo === "" ? {} : { partyName: paidTo }),
           }).id,
         }),
+      }),
+      /** What the practice owes a supplier or a laboratory. */
+      "treasury.pay": operation({
+        input: z.object({
+          account: id,
+          amount: kurus,
+          method: z.enum(["cash", "wire_transfer"]),
+          note: optionalText,
+        }),
+        write: true,
+        run: ({ account, amount, method, note }) => {
+          const { balance } = party.ledger.balance(account as never);
+          if (amount > -balance)
+            throw practiceError(
+              "INVALID",
+              "Bu hesaba olan borcumuzdan fazla ödenemez.",
+              "amount"
+            );
+          const { id: paid } = treasury.recordMovement({
+            kind: "payment",
+            accountId: treasury.accountFor({ method }).id,
+            amount: amount as Kurus,
+            date: clock.today(),
+            method,
+            partyAccountId: account as never,
+            description: note === "" ? null : note,
+          });
+          party.ledger.settle(account as never);
+          return { id: paid };
+        },
+      }),
+      "treasury.pay.reverse": operation({
+        input: z.object({ payment: id, reason }),
+        write: true,
+        run: ({ payment, reason: why }) => {
+          const row = treasury.getMovement(payment as never);
+          if (row.kind !== "payment")
+            throw practiceError("WRONG_STATUS", "Bu bir ödeme değil.");
+          treasury.takeBack(row.id, { reason: why });
+          party.ledger.settle(row.partyAccountId as never);
+          return { id: payment };
+        },
       }),
       /** Cash taken to the bank, or brought from it. */
       "treasury.transfer": operation({

@@ -44,10 +44,12 @@ import { sampleModule } from "./modules/sample";
 import { createPrices, servicesModule } from "./modules/services";
 import { shellModule } from "./modules/shell";
 import { staffModule } from "./modules/staff";
+import { stockModule } from "./modules/stock";
 import { transferModule } from "./modules/transfer";
 import { treasuryModule } from "./modules/treasury";
 import { registerOutputs } from "./outputs";
 import { createPlans } from "./plans";
+import { createPracticeStock } from "./stock";
 import { createRights } from "./rights";
 import { ENGINE } from "./schema";
 import { createWorld } from "./world";
@@ -116,6 +118,7 @@ const createPracticeDataHost = ({
         world.services.invoices.ensureSeries();
         ensureQuoteSeries(world);
       });
+      const stock = createPracticeStock(world);
       const operations = {
         ...coreModule(world),
         ...attachmentsModule(world),
@@ -138,6 +141,7 @@ const createPracticeDataHost = ({
         ...treasuryModule(world),
         ...invoicesModule(world, invoices),
         ...commissionModule(world, createCommission(world)),
+        ...stockModule(world, stock),
         ...retentionModule(world),
         ...shellModule(world),
         ...dashboardModule(world),

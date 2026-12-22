@@ -301,7 +301,11 @@ const createServices = (
   const customFields = createCustomFieldStore(data);
   const forms = createDynamicFormService(data, { onEvent });
   const products = createProductService(data, { onEvent });
-  const stock = createStockService(data, { onEvent });
+  const stock = createStockService(data, {
+    onEvent,
+    // Work never waits for the stock; a lot still never goes below zero.
+    negativeStock: () => "allow",
+  });
   const scheduling = createSchedulingService(data, {
     onEvent,
     resources: Object.fromEntries(

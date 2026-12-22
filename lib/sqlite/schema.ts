@@ -382,6 +382,30 @@ const TABLES = {
     },
     index: [["client_id", "measure_type_id", "measured_on"], ["encounter_id"]],
   },
+  // stock
+  usage: {
+    columns: {
+      client_id: ref("practice_client"),
+      encounter_id: optionalRef("practice_encounter"),
+      product_id: ref("product_product"),
+      quantity,
+      used_on: day,
+      staff_id: optionalRef("employee_staff"),
+      status: choice(["live", "reversed"], "live"),
+    },
+    index: [["client_id"], ["encounter_id"], ["product_id", "used_on"]],
+  },
+  goods_receipt: {
+    columns: {
+      supplier_account_id: optionalRef("party_account"),
+      received_on: day,
+      document_no: text,
+      total: scaled("kurus"),
+      note: text,
+      status: choice(["live", "reversed"], "live"),
+    },
+    index: [["received_on"], ["supplier_account_id"]],
+  },
   // labwork
   lab_order: {
     columns: {

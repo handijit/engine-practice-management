@@ -30,6 +30,8 @@ type UsedSupply = {
   /** At 1/10 000. */
   readonly quantity: number;
   readonly lot?: string | null | undefined;
+  /** What the client pays for one, in kuruş; null: it is part of the service. */
+  readonly price?: number | null | undefined;
 };
 
 /** What was done, as the encounter keeps it for its reopening. */
@@ -116,7 +118,8 @@ type PracticeEncounters = {
     id: string,
     what: {
       readonly services: readonly DoneService[];
-      readonly supplies: readonly UsedSupply[];
+      /** Left out: what the services use by their cards. */
+      readonly supplies?: readonly UsedSupply[] | undefined;
       readonly nextControlOn?: string | null | undefined;
       readonly next?: Omit<Booking, "client" | "group"> | null | undefined;
     }
@@ -440,11 +443,13 @@ const createEncounters = (
       receptionId: row.reception_id,
       on,
       services: kept,
-      supplies: supplies.map(({ product, quantity, lot = null }) => ({
-        product,
-        quantity,
-        lot,
-      })),
+      supplies:
+        supplies?.map(({ product, quantity, lot = null, price = null }) => ({
+          product,
+          quantity,
+          lot,
+          price,
+        })) ?? null,
       nextControlOn: need(id).next_control_on,
     });
     return {

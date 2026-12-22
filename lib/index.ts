@@ -102,6 +102,15 @@ export {
   PRACTICE_COMMISSION_TEXTS,
 } from "./shared/commission";
 export { COMMISSION_BASES, COMMISSION_RULE } from "./shared/records/commission";
+export {
+  GOODS_RECEIPT,
+  LOT,
+  LOT_STATUSES,
+  PRODUCT,
+  PRODUCT_GROUP,
+  PRODUCT_GROUPS,
+  USAGE,
+} from "./shared/records/stock";
 export { INVOICE, QUOTE, QUOTE_DECISIONS } from "./shared/records/invoices";
 export { FOLLOWUP_RULE, measureField } from "./shared/records/followups";
 export {

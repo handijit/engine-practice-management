@@ -29,6 +29,8 @@ const INSTITUTION_KINDS = Object.freeze([
   { value: "company", label: "Firma" },
   { value: "public", label: "Kamu kurumu" },
   { value: "association", label: "Dernek ya da vakıf" },
+  { value: "supplier", label: "Tedarikçi" },
+  { value: "laboratory", label: "Laboratuvar" },
   { value: "other", label: "Diğer" },
 ] as const);
 

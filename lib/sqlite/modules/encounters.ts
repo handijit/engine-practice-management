@@ -371,10 +371,17 @@ const encountersModule = (
                 product: id,
                 quantity: z.number().int().min(1, "Miktar yazın."),
                 lot: id.nullable().optional(),
+                price: z
+                  .number()
+                  .int()
+                  .min(0)
+                  .max(100_000_000_000)
+                  .nullable()
+                  .optional(),
               })
             )
             .max(100)
-            .default([]),
+            .optional(),
           nextControlOn: day.nullable().optional(),
           next: z
             .object({

@@ -1,0 +1,371 @@
+import type { ProductId } from "@handijitcom/domain-product";
+import { productRecord } from "@handijitcom/domain-product/sqlite";
+import { PRODUCT_TABLES } from "@handijitcom/domain-product/sqlite";
+import { STOCK_TABLES } from "@handijitcom/domain-stock/sqlite";
+import { addDays } from "@handijitcom/date";
+import type { RecordService } from "@handijitcom/engine-kit";
+import {
+  fieldOf,
+  inClause,
+  operation,
+  operationTable,
+  rangeClause,
+  tableView,
+} from "@handijitcom/engine-kit/sqlite";
+import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import {
+  GOODS_RECEIPT,
+  LOT,
+  practiceError,
+  PRODUCT,
+  PRODUCT_GROUP,
+  PRODUCT_GROUPS,
+  USAGE,
+} from "@handijitcom/engine-practice-management";
+import { z } from "zod";
+
+import { needFile } from "../client";
+import { day, id, optionalText, reason } from "../input";
+import { PRACTICE_TABLE } from "../schema";
+import type { PracticeStock } from "../stock";
+import type { PracticeWorld } from "../world";
+import { readOnly } from "./payments";
+
+/** Ten thousandths of a unit. */
+const quantity = z.number().int().min(1, "Miktarı yazın.").max(10_000_000_000);
+const price = z.number().int().min(0).max(100_000_000_000);
+
+/** What is on hand of a product's lots, the first to expire first. */
+const HELD = `COALESCE((SELECT SUM(b.quantity) FROM stock_balance b WHERE b.lot_key = t.id), 0)`;
+
+const productsRecord = (
+  { data, services: { products } }: PracticeWorld,
+  { item }: PracticeStock
+): RecordService => {
+  const nextExpiry = data.db.prepare(
+    `SELECT MIN(t.expires_on) AS day FROM stock_lot t WHERE t.product_id = ?
+       AND t.deleted_at IS NULL AND ${HELD} > 0`
+  );
+  return productRecord(data, products, {
+    kinds: ["stock"],
+    codePrefix: "U-",
+    priceIncludesVat: true,
+    onHand: item.onHand as never,
+    extra: {
+      read: ({ id: product, tracking }) => ({
+        track_lots: tracking === "lot",
+        critical: item.view({ product }).critical,
+        is_critical: item.view({ product }).belowCritical,
+        next_expiry: (nextExpiry.get(product) as { day: string | null }).day,
+      }),
+      input: (draft, { value }) => ({
+        ...draft,
+        tracking: value("track_lots") === true ? "lot" : "none",
+        expiryKind: value("track_lots") === true ? "use_by" : "none",
+        issueRule: "fefo",
+      }),
+      save: (product, { values }) => {
+        if (values["critical"] !== undefined)
+          item.settings({ product, critical: values["critical"] as never });
+      },
+      filter: ({ critical }) =>
+        critical === true ? item.belowCritical() : null,
+    },
+  }) as unknown as RecordService;
+};
+
+/** The practice's kinds of product; a new file begins with the usual ones. */
+const groupRecord = ({
+  data,
+  operations,
+  services: { products },
+}: PracticeWorld): RecordService => {
+  operations.transaction(() => {
+    if (data.db.prepare("SELECT 1 FROM product_group").get() !== undefined)
+      return;
+    for (const name of PRODUCT_GROUPS)
+      products.groups.save({ id: null, parentId: null, name });
+  });
+  return {
+    ...tableView(data, {
+      table: PRODUCT_TABLES.group,
+      select: `t.name AS name, (SELECT COUNT(*) FROM product_product p
+        WHERE p.group_id = t.id AND p.deleted_at IS NULL) AS products`,
+      search: "practice_fold(t.name)",
+    }),
+    save: ({ id: kept, version, values }, previous) =>
+      products.groups.save({
+        id: kept as never,
+        ...(version === null ? {} : { version }),
+        parentId: null,
+        name: fieldOf(values, previous)("name") as string,
+      }),
+    remove: ({ id: gone }, previous) => {
+      if ((previous["products"] as number) > 0)
+        throw practiceError(
+          "BLOCKED",
+          "Bu türde ürün var; önce ürünlerin türünü değiştirin."
+        );
+      products.groups.remove(gone as never);
+    },
+  };
+};
+
+const lotRecord = ({ clock, data }: PracticeWorld): RecordService => {
+  const status = (): string => {
+    const today = clock.today();
+    return `CASE WHEN t.expires_on < '${today}' THEN 'expired'
+      WHEN t.expires_on <= '${addDays(today, 30)}' THEN 'soon'
+      WHEN t.expires_on <= '${addDays(today, 90)}' THEN 'later' ELSE 'ok' END`;
+  };
+  return readOnly(
+    tableView(data, {
+      table: STOCK_TABLES.lot,
+      joins: "JOIN product_product p ON p.id = t.product_id",
+      select:
+        () => `t.product_id AS product, t.lot_no AS lot_no, t.expires_on AS expires_on,
+        ${HELD} AS on_hand, ${status()} AS lot_status`,
+      where: `${HELD} <> 0`,
+      search: "p.search || ' ' || practice_fold(t.lot_no)",
+      sorts: { expires_on: "t.expires_on" },
+      name: "p.name_sort",
+      filters: {
+        product: "t.product_id",
+        status: (value) => inClause(status(), value),
+      },
+    }),
+    "Lot mal kabulle girer, kullanımla çıkar."
+  );
+};
+
+const receiptRecord = ({ data }: PracticeWorld): RecordService =>
+  readOnly(
+    tableView(data, {
+      table: PRACTICE_TABLE.goods_receipt,
+      joins: "LEFT JOIN party_account a ON a.id = t.supplier_account_id",
+      select: `t.received_on AS received_on, a.name AS supplier, t.document_no AS document_no,
+        t.total AS total, t.status AS receipt_status,
+        (SELECT COUNT(*) FROM stock_movement m WHERE m.source_type = 'practice.goods'
+          AND m.source_id = t.id AND m.reverses_id IS NULL) AS line_count`,
+      search: "COALESCE(a.search, '') || ' ' || practice_fold(t.document_no)",
+      name: "t.created_at",
+      sorts: { received_on: "t.received_on" },
+      filters: { date: (value) => rangeClause("t.received_on", value) },
+    }),
+    "Mal kabul değiştirilmez; geri alıp yeniden yazın."
+  );
+
+const usageRecord = ({ data }: PracticeWorld): RecordService =>
+  readOnly(
+    tableView(data, {
+      table: PRACTICE_TABLE.usage,
+      joins: `JOIN product_product p ON p.id = t.product_id
+        JOIN practice_client c ON c.id = t.client_id`,
+      select: `t.used_on AS used_on, t.client_id AS client, t.product_id AS product,
+        t.quantity AS quantity, t.staff_id AS staff, t.status AS usage_status,
+        (SELECT GROUP_CONCAT(DISTINCT l.lot_no) FROM stock_movement m
+          JOIN stock_lot l ON l.id = m.lot_id
+          WHERE m.source_type = 'practice.usage' AND m.source_id = t.id) AS lots`,
+      search: `p.search || ' ' || c.search || ' ' || COALESCE((SELECT GROUP_CONCAT(practice_fold(l.lot_no), ' ')
+        FROM stock_movement m JOIN stock_lot l ON l.id = m.lot_id
+        WHERE m.source_type = 'practice.usage' AND m.source_id = t.id), '')`,
+      name: "t.created_at",
+      sorts: { used_on: "t.used_on" },
+      filters: {
+        client: "t.client_id",
+        product: "t.product_id",
+        date: (value) => rangeClause("t.used_on", value),
+      },
+    }),
+    "Kullanım değiştirilmez; geri alıp yeniden yazın."
+  );
+
+/** `stock`: what is kept, what came, what was used and for whom, and until when it is good. */
+const stockModule = (
+  world: PracticeWorld,
+  stock: PracticeStock
+): OperationTable => {
+  const { bridge, clock, data, hooks, operations } = world;
+  const { item } = stock;
+  const product = id.transform((value) => value as ProductId);
+
+  hooks.fileUses.push(
+    (clientId) =>
+      data.db
+        .prepare("SELECT 1 FROM practice_usage WHERE client_id = ? LIMIT 1")
+        .get(clientId) !== undefined
+  );
+
+  return {
+    ...bridge(PRODUCT, productsRecord(world, stock)),
+    ...bridge(PRODUCT_GROUP, groupRecord(world)),
+    ...bridge(LOT, lotRecord(world)),
+    ...bridge(GOODS_RECEIPT, receiptRecord(world)),
+    ...bridge(USAGE, usageRecord(world)),
+    ...operationTable(operations, "stock", {
+      "stock.item.view": operation({
+        input: z.object({ product }),
+        run: (input) => item.view(input),
+      }),
+      "stock.item.movements": operation({
+        input: z.object({
+          product,
+          offset: z.number().int().min(0).default(0),
+          limit: z.number().int().min(1).max(500).default(100),
+        }),
+        run: (input) => item.movements(input),
+      }),
+      "stock.item.itemLabel": operation({
+        input: z.object({
+          product,
+          count: z.number().int().min(1).max(500).default(1),
+          size: z.string().optional(),
+        }),
+        run: ({ size, ...input }) =>
+          item.itemLabel({
+            ...input,
+            ...(size === undefined ? {} : { size: size as "40x30" }),
+          }),
+      }),
+      "stock.recipe": operation({
+        input: z.object({
+          services: z
+            .array(
+              z.object({
+                service: id,
+                quantity: z.number().int().min(1).max(999).default(1),
+              })
+            )
+            .max(50),
+        }),
+        run: ({ services }) => stock.recipe(services),
+      }),
+      "stock.consume": operation({
+        input: z.object({
+          client: id,
+          encounter: id.nullable().default(null),
+          staff: id.nullable().default(null),
+          product: id,
+          quantity,
+          lot: id.nullable().default(null),
+          /** What the client pays for one; null: it is part of the work. */
+          price: price.nullable().default(null),
+        }),
+        write: true,
+        run: (supply) => ({ id: stock.use({ ...supply, on: clock.today() }) }),
+      }),
+      "stock.consume.reverse": operation({
+        input: z.object({ usage: id, reason }),
+        write: true,
+        run: ({ usage, reason: why }) => {
+          stock.giveBack(usage, why);
+          return { id: usage };
+        },
+      }),
+      "stock.receive": operation({
+        input: z.object({
+          supplier: id.nullable().default(null),
+          on: day.optional(),
+          documentNo: optionalText,
+          note: optionalText,
+          lines: z
+            .array(
+              z.object({
+                product: id,
+                quantity,
+                unitPrice: price.nullable().default(null),
+                lot: z.string().trim().max(60).default(""),
+                expiresOn: day.nullable().default(null),
+              })
+            )
+            .min(1, "En az bir ürün ekleyin.")
+            .max(500),
+        }),
+        write: true,
+        run: ({ on = clock.today(), ...input }) => ({
+          id: stock.receive({ ...input, on }),
+        }),
+      }),
+      "stock.receive.open": operation({
+        input: z.object({ receipt: id }),
+        run: ({ receipt }) => {
+          const row = stock.goods(receipt);
+          return {
+            id: row.id,
+            on: row.received_on,
+            supplier: row.supplier_account_id,
+            documentNo: row.document_no,
+            note: row.note,
+            total: row.total,
+            isReversed: row.status === "reversed",
+            lines: data.db
+              .prepare(
+                `SELECT p.id AS product, p.name AS name, m.quantity AS quantity,
+                   m.unit_cost AS unitCost, l.lot_no AS lotNo, l.expires_on AS expiresOn
+                 FROM stock_movement m JOIN product_variant v ON v.id = m.variant_id
+                 JOIN product_product p ON p.id = v.product_id
+                 LEFT JOIN stock_lot l ON l.id = m.lot_id
+                 WHERE m.source_type = 'practice.goods' AND m.source_id = ? AND m.reverses_id IS NULL
+                 ORDER BY m.created_at, m.id`
+              )
+              .all(receipt),
+          };
+        },
+      }),
+      "stock.receive.reverse": operation({
+        input: z.object({ receipt: id, reason }),
+        write: true,
+        run: ({ receipt, reason: why }) => {
+          stock.takeBackGoods(receipt, why);
+          return { id: receipt };
+        },
+      }),
+      "stock.count": operation({
+        input: z.object({
+          lines: z
+            .array(
+              z.object({
+                product: id,
+                lot: id.nullable().default(null),
+                counted: z.number().int().min(0).max(10_000_000_000),
+              })
+            )
+            .min(1, "En az bir ürün sayın.")
+            .max(2000),
+        }),
+        write: true,
+        run: ({ lines }) => ({ differences: stock.count(lines) }),
+      }),
+      "stock.discard": operation({
+        input: z.object({
+          product: id,
+          lot: id.nullable().default(null),
+          quantity,
+          reason,
+        }),
+        write: true,
+        run: (input) => {
+          stock.discard(input);
+          return { product: input.product };
+        },
+      }),
+      "stock.usage.ofClient": operation({
+        input: z.object({ client: id }),
+        run: ({ client }) => {
+          needFile(world, client);
+          return data.db
+            .prepare(
+              `SELECT u.id AS id, u.used_on AS "on", u.quantity AS quantity, p.name AS name,
+                 u.encounter_id AS encounter FROM practice_usage u
+               JOIN product_product p ON p.id = u.product_id
+               WHERE u.client_id = ? AND u.status = 'live' AND u.deleted_at IS NULL
+               ORDER BY u.used_on DESC, u.id DESC LIMIT 200`
+            )
+            .all(client);
+        },
+      }),
+    }),
+  };
+};
+
+export { stockModule };

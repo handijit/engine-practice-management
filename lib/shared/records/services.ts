@@ -4,6 +4,7 @@ import { defineRecord } from "@handijitcom/engine-kit";
 import type { FieldMap } from "@handijitcom/engine-kit";
 
 import { PROCEDURE_TOPICS } from "../procedure-consent";
+import { PRODUCT_REF } from "./stock";
 
 const active = {
   kind: "boolean",
@@ -78,6 +79,21 @@ const SERVICE = defineRecord({
       display: "name",
       table: "reminder_followup_rule",
       help: "Hizmet yapıldıktan sonra ne zaman aranacağı; kuralı Takip › Kurallar'da yazılır.",
+    },
+    supplies: {
+      kind: "rows",
+      label: "Kullanılan malzeme",
+      maxRows: 30,
+      columns: {
+        product: { ...PRODUCT_REF, required: true },
+        quantity: {
+          kind: "number",
+          label: "Miktar",
+          scale: "qty4",
+          required: true,
+          min: 1,
+        },
+      },
     },
     checklist: {
       kind: "rows",

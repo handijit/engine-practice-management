@@ -16,6 +16,13 @@ import { CONSENT_NOTICE, CONSENT_RECORD } from "./records/consent";
 import { ENCOUNTER } from "./records/encounters";
 import { CHARGE, EXPENSE_KIND, INSTALMENT, PAYMENT } from "./records/billing";
 import { COMMISSION_RULE } from "./records/commission";
+import {
+  GOODS_RECEIPT,
+  LOT,
+  PRODUCT,
+  PRODUCT_GROUP,
+  USAGE,
+} from "./records/stock";
 import { INVOICE, QUOTE } from "./records/invoices";
 import { FOLLOWUP_RULE } from "./records/followups";
 import { DIAGNOSIS_CODE, FORM_TEMPLATE, MEASURE_TYPE } from "./records/forms";
@@ -63,6 +70,11 @@ const SERVICE_RECORDS: readonly RecordDefinition[] = Object.freeze([
   INVOICE,
   QUOTE,
   COMMISSION_RULE,
+  PRODUCT_GROUP,
+  PRODUCT,
+  LOT,
+  GOODS_RECEIPT,
+  USAGE,
   FORM_TEMPLATE,
   MEASURE_TYPE,
   DIAGNOSIS_CODE,
