@@ -5,6 +5,7 @@ import {
   ENGINE_KIT_INTERNAL_CHANNELS,
   ENGINE_KIT_OPERATIONS,
   engineChannels,
+  SETUP_CHANNELS,
 } from "@handijitcom/engine-kit";
 import type { ChannelAccess } from "@handijitcom/engine-kit";
 
@@ -187,6 +188,7 @@ const PRACTICE_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "staff.handover.run": "write",
     "staff.return": "write",
     "shell.day.start": "write",
+    [SETUP_CHANNELS.setup]: "write",
     "dashboard.report.list": "read",
     "dashboard.report.get": "read",
     "dashboard.report.page": "read",
