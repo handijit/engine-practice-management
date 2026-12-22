@@ -86,8 +86,6 @@ const TodayPage = (): ReactElement => {
     []
   );
   const data = load.data;
-  const settings = (section: "company" | "consents" | "services" | "staff") =>
-    navigation.navigate({ view: "settings", section });
   const newFile = {
     label: `Yeni ${lower(subject)}`,
     isWrite: true,
@@ -127,28 +125,29 @@ const TodayPage = (): ReactElement => {
       label: "Kurum bilgilerinizi girin",
       hint: "Yazdırdığınız her belgenin başında adınız ve adresiniz yazar.",
       isDone: data?.company?.address != null || data?.company?.phone != null,
-      onSelect: () => settings("company"),
+      onSelect: () =>
+        navigation.navigate({ view: "settings", section: "company" }),
     },
     {
       id: "consents",
       label: "Aydınlatma metninizi yayınlayın",
       hint: "Hazır metni tamamlayın; her yeni dosyada kaydı istenir.",
       isDone: (data?.texts?.total ?? 0) > 0,
-      onSelect: () => settings("consents"),
+      onSelect: () => navigation.navigate({ view: "privacy", tab: "texts" }),
     },
     {
       id: "staff",
       label: `${term("staff.plural")} kimler, yazın`,
       hint: "Dosyada sorumlu kişi seçilir.",
       isDone: (data?.staff?.total ?? 0) > 0,
-      onSelect: () => settings("staff"),
+      onSelect: () => navigation.navigate({ view: "staff" }),
     },
     {
       id: "services",
       label: "Hizmetlerinizi ve fiyatlarını yazın",
-      hint: "Excel listeniz varsa Ayarlar'dan içe aktarın.",
+      hint: "Excel listeniz varsa Ayarlar › İçe ve dışa aktarma'dan alın.",
       isDone: (data?.services?.total ?? 0) > 0,
-      onSelect: () => settings("services"),
+      onSelect: () => navigation.navigate({ view: "services" }),
     },
     {
       id: "client",
@@ -187,8 +186,7 @@ const TodayPage = (): ReactElement => {
           label: "Saklama süresi dolan",
           count: data?.retention?.dueCount ?? 0,
           tone: "neutral",
-          onOpen: () =>
-            navigation.navigate({ view: "settings", section: "retention" }),
+          onOpen: () => navigation.navigate({ view: "privacy" }),
         },
         ...(slots.homeTiles ?? []),
       ]}

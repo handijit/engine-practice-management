@@ -137,7 +137,7 @@ const MergeDialog = ({
   );
 };
 
-/** The program's own fields of a file, as Ayarlar › Formlar ve ölçümler defines them. */
+/** The program's own fields of a file, as Formlar ve ölçümler › Dosya alanları defines them. */
 type Custom = {
   readonly version: number;
   readonly fields: readonly CustomFieldDefinition[];

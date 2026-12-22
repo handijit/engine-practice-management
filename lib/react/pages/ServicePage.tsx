@@ -29,7 +29,8 @@ import { useFields } from "../fields";
 import { act, useEngine, useSave } from "../kit";
 import type { Named, Row } from "../kit";
 import type { Route } from "../routes";
-import { priceText, SERVICE_CARD } from "./settings-lists";
+import { priceText } from "./records-page";
+import { SERVICE_CARD } from "./ServicesPage";
 
 type ServiceRow = Row &
   Named & {
@@ -133,8 +134,7 @@ const ServicePage = ({ id }: { readonly id: string }): ReactElement => {
             })}
         back={{
           label: "Hizmet ve paketler",
-          onClick: () =>
-            navigation.navigate({ view: "settings", section: "services" }),
+          onClick: () => navigation.navigate({ view: "services" }),
         }}
         actions={[
           edit("card", "Bilgileri düzenle"),
@@ -213,7 +213,7 @@ const ServicePage = ({ id }: { readonly id: string }): ReactElement => {
                 version: row.version,
               });
               toast.success(`${row.name} silindi.`);
-              navigation.navigate({ view: "settings", section: "services" });
+              navigation.navigate({ view: "services" });
             })
           }
         />

@@ -168,8 +168,8 @@ const MeasurementDialog = ({
         {types.data !== null && drawn.length === 0 && (
           <FormGridItem span={12}>
             <Text>
-              Önce Ayarlar › Formlar ve ölçümler bölümünde{" "}
-              {lower("measureType")} ekleyin.
+              Önce Formlar ve ölçümler sayfasında {lower("measureType")}{" "}
+              ekleyin.
             </Text>
           </FormGridItem>
         )}

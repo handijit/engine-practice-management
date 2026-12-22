@@ -1,6 +1,16 @@
 import type { PracticeProgramDefinition } from "@handijitcom/engine-practice-management";
 import type { ReactNode } from "react";
-import { BarChart, Gear, House, People } from "react-bootstrap-icons";
+import {
+  BarChart,
+  Building,
+  Gear,
+  House,
+  People,
+  PersonBadge,
+  ShieldLock,
+  Tags,
+  UiChecks,
+} from "react-bootstrap-icons";
 
 import type { Route } from "./routes";
 
@@ -32,6 +42,36 @@ const menuOf = (
       matches: ["client", "new-client", "owner", "procedure", "form"],
       icon: <People />,
     },
+    services: {
+      label: "Hizmetler ve paketler",
+      route: { view: "services" },
+      matches: ["service"],
+      icon: <Tags />,
+    },
+    staff: {
+      label: "Personel",
+      route: { view: "staff" },
+      matches: ["employee"],
+      icon: <PersonBadge />,
+    },
+    institutions: {
+      label: program.term("institution.plural"),
+      route: { view: "institutions" },
+      matches: ["institution"],
+      icon: <Building />,
+    },
+    forms: {
+      label: "Formlar ve ölçümler",
+      route: { view: "forms" },
+      matches: ["form-template"],
+      icon: <UiChecks />,
+    },
+    privacy: {
+      label: "KVKK",
+      route: { view: "privacy" },
+      matches: ["disposal"],
+      icon: <ShieldLock />,
+    },
     reports: {
       label: "Raporlar",
       route: { view: "reports" },
@@ -45,14 +85,7 @@ const menuOf = (
 const SETTINGS_ITEM = {
   id: "settings",
   route: { view: "settings" } as Route,
-  matches: [
-    "import",
-    "institution",
-    "form-template",
-    "employee",
-    "service",
-    "disposal",
-  ] as const,
+  matches: ["import"] as const,
   icon: <Gear />,
 };
 

@@ -137,8 +137,7 @@ const TemplatePage = ({ id }: { readonly id: string }): ReactElement => {
             })}
         back={{
           label: "Formlar ve ölçümler",
-          onClick: () =>
-            navigation.navigate({ view: "settings", section: "forms" }),
+          onClick: () => navigation.navigate({ view: "forms" }),
         }}
         nextStep={{
           label: "Yayınla",
@@ -337,7 +336,7 @@ const TemplatePage = ({ id }: { readonly id: string }): ReactElement => {
                 version: data.template.version,
               });
               toast.success(`${data.template.name} silindi.`);
-              navigation.navigate({ view: "settings", section: "forms" });
+              navigation.navigate({ view: "forms" });
             })
           }
         />
@@ -440,7 +439,7 @@ const NewTemplateDialog = ({
     <WriteFormDialog
       isOpen
       onClose={onClose}
-      title="Form şablonu ekle"
+      title="Yeni form şablonu"
       submitLabel="Şablonu aç"
       isSubmitting={save.isSaving}
       isDirty={name !== ""}

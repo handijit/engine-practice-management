@@ -38,13 +38,13 @@ const helpOf = (
           Aydınlatma bilgilendirmedir, açık rıza ayrı bir izindir; her biri ayrı
           kâğıttır. Rıza sekmesinde metni yazdırın, imzalatın ve cevabı
           kaydedin. Kişi vazgeçerse Geri çek&apos;e basın: eski kayıt silinmez,
-          yanına yenisi yazılır. Metinleri Ayarlar &gt; Aydınlatma ve rıza
-          metinleri&apos;nde yayınlarsınız.
+          yanına yenisi yazılır. Metinleri KVKK &gt; Metinler sekmesinde
+          yayınlarsınız.
         </p>
       ),
       keywords: ["kvkk", "rıza", "aydınlatma", "onam", "imza"],
-      screens: ["clients"],
-      route: { view: "settings", section: "consents" },
+      screens: ["clients", "privacy"],
+      route: { view: "privacy", tab: "texts" },
     },
     {
       id: "forms",
@@ -55,13 +55,13 @@ const helpOf = (
           Dosyada Form doldur&apos;a basıp formu seçin. Yarım kaydedip sonra
           sürdürebilirsiniz; Tamamla dediğiniz form kilitlenir. Ölçüm gir ile
           kilo ya da tahlil gibi değerleri yazın; olağan aralığın dışındaki
-          değer işaretlenir. Kendi formlarınızı Ayarlar &gt; Formlar ve
-          ölçümler&apos;de hazırlarsınız.
+          değer işaretlenir. Kendi formlarınızı Formlar ve ölçümler sayfasında
+          hazırlarsınız.
         </p>
       ),
       keywords: ["form", "ölçüm", "ölçek", "tahlil", "şablon"],
-      screens: ["clients", "settings"],
-      route: { view: "settings", section: "forms" },
+      screens: ["clients", "forms"],
+      route: { view: "forms" },
     },
     {
       id: "merge",
@@ -82,19 +82,18 @@ const helpOf = (
     {
       id: "disposal",
       title: "Kişisel veriyi imha etmek",
-      summary:
-        "Dosya > Kişisel veriyi imha et ya da Ayarlar > Saklama ve imha.",
+      summary: "Dosya > Kişisel veriyi imha et ya da KVKK > Süresi dolanlar.",
       body: (
         <p>
-          Saklama sürenizi ve dayanağını hukuk danışmanınıza sorup Ayarlar &gt;
-          Saklama ve imha&apos;ya yazın; süresi dolanlar orada listelenir. Borç
-          ya da ödemesi olan dosyada rakamlar kalır, kişi bilgisi kaldırılır.
-          İmha geri alınmaz; tutanağında ad yazmaz.
+          Saklama sürenizi ve dayanağını hukuk danışmanınıza sorup KVKK &gt;
+          Kurallar sekmesine yazın; süresi dolanlar aynı sayfada listelenir.
+          Borç ya da ödemesi olan dosyada rakamlar kalır, kişi bilgisi
+          kaldırılır. İmha geri alınmaz; tutanağında ad yazmaz.
         </p>
       ),
       keywords: ["imha", "sil", "saklama", "anonim", "kvkk"],
-      screens: ["settings", "clients"],
-      route: { view: "settings", section: "retention" },
+      screens: ["privacy", "clients"],
+      route: { view: "privacy" },
     },
     {
       id: "privacy",

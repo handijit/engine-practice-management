@@ -151,13 +151,13 @@ const ConsentsTab = ({
           empty={{
             title: "Yayınlanmış metin yok.",
             description:
-              "Ayarlar › Aydınlatma ve rıza metinleri bölümünde hazır metinleri tamamlayıp yayınlayın.",
+              "KVKK › Metinler sekmesinde hazır metinleri tamamlayıp yayınlayın.",
             action: (
               <Button
                 type="button"
                 variant={UIVariant.SECONDARY}
                 onClick={() =>
-                  navigation.navigate({ view: "settings", section: "consents" })
+                  navigation.navigate({ view: "privacy", tab: "texts" })
                 }
               >
                 Metinleri aç

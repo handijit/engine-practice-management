@@ -21,6 +21,11 @@ import { ClientPage } from "./pages/ClientPage";
 import { ClientsPage } from "./pages/ClientsPage";
 import { DisposalPage } from "./pages/DisposalPage";
 import { EmployeePage } from "./pages/EmployeePage";
+import { FormsPage } from "./pages/FormsPage";
+import { InstitutionsPage } from "./pages/InstitutionsPage";
+import { PrivacyPage } from "./pages/PrivacyPage";
+import { ServicesPage } from "./pages/ServicesPage";
+import { StaffPage } from "./pages/StaffPage";
 import { FormPage } from "./pages/FormPage";
 import { NewClientPage } from "./pages/NewClientPage";
 import { PartyPage } from "./pages/PartyPage";
@@ -115,6 +120,41 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
         return <ServicePage key={route.id} id={route.id} />;
       case "disposal":
         return <DisposalPage key={route.id} id={route.id} />;
+      case "services":
+        return (
+          <ServicesPage
+            key={imports}
+            {...(route.tab === undefined ? {} : { tab: route.tab })}
+          />
+        );
+      case "staff":
+        return (
+          <StaffPage
+            key={imports}
+            {...(route.tab === undefined ? {} : { tab: route.tab })}
+          />
+        );
+      case "institutions":
+        return (
+          <InstitutionsPage
+            key={imports}
+            {...(route.tab === undefined ? {} : { tab: route.tab })}
+          />
+        );
+      case "forms":
+        return (
+          <FormsPage
+            key={imports}
+            {...(route.tab === undefined ? {} : { tab: route.tab })}
+          />
+        );
+      case "privacy":
+        return (
+          <PrivacyPage
+            key={imports}
+            {...(route.tab === undefined ? {} : { tab: route.tab })}
+          />
+        );
       case "reports":
         return <ReportsScreen />;
       case "report":

@@ -61,7 +61,7 @@ const KINDS: Readonly<Record<PartyKind["record"], PartyKind>> = {
   },
   institution: {
     record: "institution",
-    back: { view: "settings", section: "institutions" },
+    back: { view: "institutions" },
     fields: ["name", "kind", "tax_number", "tax_office", "e_invoice"],
     accountOf: (row) => row.id,
   },

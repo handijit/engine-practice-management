@@ -85,9 +85,9 @@ const DisposalPage = ({ id }: { readonly id: string }): ReactElement => {
             ].join(" · "),
           })}
       back={{
-        label: "Saklama ve imha",
+        label: "KVKK",
         onClick: () =>
-          navigation.navigate({ view: "settings", section: "retention" }),
+          navigation.navigate({ view: "privacy", tab: "disposals" }),
       }}
       actions={[
         {

@@ -7,7 +7,16 @@ import { MODULE_LIST, MODULE_NEEDS } from "./modules";
 import { ENGINE_TERMS } from "./terms";
 
 /** The sidebar's items the engine has, Bugün first and Raporlar last. */
-const MENU_ITEMS = Object.freeze(["today", "clients", "reports"] as const);
+const MENU_ITEMS = Object.freeze([
+  "today",
+  "clients",
+  "services",
+  "staff",
+  "institutions",
+  "forms",
+  "privacy",
+  "reports",
+] as const);
 
 type MenuItemId = (typeof MENU_ITEMS)[number];
 

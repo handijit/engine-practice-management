@@ -1,7 +1,7 @@
 // The parts every program shares, driven in the built host as a user does.
 import { expect, test } from "@playwright/test";
 
-import { menu, openRow, settings } from "./drive";
+import { menu, openRow, settings, tab } from "./drive";
 import { launchHost, launchReadOnlyHost, passFirstStart } from "./launch";
 
 test("the shared parts work in the built host", async () => {
@@ -56,9 +56,17 @@ test("the program is read-only while its license is not valid", async () => {
   await expect(
     page.getByRole("button", { name: "Dosya dökümünü yazdır" })
   ).toBeEnabled();
-  await settings(page, "Hizmet ve paketler");
-  for (const name of ["Hizmet ekle", "Paket ekle", "Saklama kuralı ekle"])
-    await expect(page.getByRole("button", { name })).toBeDisabled();
+  for (const [item, listTab, name] of [
+    ["Hizmetler ve paketler", /^Hizmetler/, "Yeni hizmet"],
+    ["Hizmetler ve paketler", /^Paketler/, "Yeni paket"],
+    ["KVKK", /^Kurallar/, "Yeni saklama kuralı"],
+  ] as const) {
+    await menu(page, item);
+    await tab(page, listTab);
+    await expect(
+      page.getByRole("button", { name, exact: true })
+    ).toBeDisabled();
+  }
   await settings(page, "Yedekleme");
   await expect(
     page.getByRole("button", { name: "Şimdi yedek al" })

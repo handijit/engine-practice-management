@@ -1,4 +1,4 @@
-/** A ready wording the user completes and publishes (Ayarlar › Aydınlatma ve rıza metinleri). */
+/** A ready wording the user completes and publishes (KVKK › Metinler). */
 type ConsentDraft = {
   /** The topic, as domain-privacy keeps it; one wording at a time is in force for it. */
   readonly code: string;

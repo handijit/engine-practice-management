@@ -85,12 +85,13 @@ test("a clinic's first day, a destruction, a backup and another computer", async
   });
 
   await test.step("the ready notice is completed and published", async () => {
-    await settings(page, "Aydınlatma ve rıza metinleri");
+    await menu(page, "KVKK");
+    await tab(page, /^Metinler/);
     await click(page, "Tamamla ve yayınla");
     await dialogOf(page).getByRole("button", { name: "Yayınla" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(await total(page, "consent.notice")).toBe(1);
-    await click(page, "Metin ekle");
+    await click(page, "Yeni metin");
     await asked(page, "Konu").fill("Mesajla hatırlatma");
     await dialogOf(page)
       .getByRole("textbox", { name: "Metin" })
@@ -146,8 +147,8 @@ test("a clinic's first day, a destruction, a backup and another computer", async
   });
 
   await test.step("a form is made, published, filled and completed", async () => {
-    await settings(page, "Formlar ve ölçümler");
-    await click(page, "Form şablonu ekle");
+    await menu(page, "Formlar ve ölçümler");
+    await click(page, "Yeni form şablonu");
     await asked(page, "Formun adı").fill("Başvuru formu");
     await click(page, "Şablonu aç");
     await click(page, "Soru ekle");
@@ -174,8 +175,9 @@ test("a clinic's first day, a destruction, a backup and another computer", async
   });
 
   await test.step("a measurement out of its range is marked", async () => {
-    await settings(page, "Formlar ve ölçümler");
-    await click(page, "Ölçüm tipi ekle");
+    await menu(page, "Formlar ve ölçümler");
+    await tab(page, /^Ölçüm tipleri/);
+    await click(page, "Yeni ölçüm tipi");
     await asked(page, "Ad").fill("Nabız");
     await asked(page, "Kod").fill("nabiz");
     await asked(page, "Referans üst sınırı").fill("100");

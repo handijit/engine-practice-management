@@ -378,8 +378,8 @@ const StartFormDialog = ({
     >
       {templates.data !== null && published.length === 0 ? (
         <Text>
-          Yayınlanmış form yok. Ayarlar › Formlar ve ölçümler bölümünde bir
-          şablon hazırlayıp yayınlayın.
+          Yayınlanmış form yok. Formlar ve ölçümler sayfasında bir şablon
+          hazırlayıp yayınlayın.
         </Text>
       ) : (
         <Field label="Form" isRequired error={save.fieldError("template")}>

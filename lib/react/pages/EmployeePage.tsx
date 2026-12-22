@@ -114,8 +114,7 @@ const EmployeePage = ({ id }: { readonly id: string }): ReactElement => {
             })}
         back={{
           label: "Personel",
-          onClick: () =>
-            navigation.navigate({ view: "settings", section: "staff" }),
+          onClick: () => navigation.navigate({ view: "staff" }),
         }}
         actions={
           person === null
@@ -260,7 +259,7 @@ const EmployeePage = ({ id }: { readonly id: string }): ReactElement => {
                 "staff.employee:remove",
                 { id, version: person.version }
               );
-              navigation.navigate({ view: "settings", section: "staff" });
+              navigation.navigate({ view: "staff" });
               toast.success(`${person.name} silindi.`, {
                 action: {
                   label: "Geri al",

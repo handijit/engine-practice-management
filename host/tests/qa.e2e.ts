@@ -26,6 +26,20 @@ const section = (name: string, dialogs: readonly string[] = []) => ({
   open: (page: QaPage) => settings(asPage(page), name),
   dialogs: dialogs.map(pressed),
 });
+/** A page of the menu on some of its tabs, with the dialogs those tabs open. */
+const menuPage = (
+  item: string,
+  tabs: readonly string[],
+  ...dialogs: readonly string[]
+) => ({
+  name: `${item}: ${tabs.join(", ")}`,
+  open: async (page: QaPage): Promise<void> => {
+    await menu(asPage(page), item);
+    await tab(asPage(page), new RegExp(`^${String(tabs[0])}`, "u"));
+  },
+  tabs,
+  dialogs: dialogs.map(pressed),
+});
 const pressed = (name: string): Dialog => ({
   name,
   open: (page) => click(asPage(page), name),
@@ -44,13 +58,6 @@ const listed =
   async (page: QaPage): Promise<void> => {
     await menu(asPage(page), item);
     await tab(asPage(page), listTab);
-    await openRow(asPage(page), text);
-  };
-/** Opens the page of a row in a settings list. */
-const kept =
-  (name: string, text: RegExp) =>
-  async (page: QaPage): Promise<void> => {
-    await settings(asPage(page), name);
     await openRow(asPage(page), text);
   };
 const FILE_TABS = ["Özet", "Formlar ve ölçümler", "Belgeler", "Hesap", "Rıza"];
@@ -120,7 +127,7 @@ const peopleRoutes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     },
     {
       name: "Uzman",
-      open: kept("Personel", /Elif Demir/),
+      open: listed("Personel", /^Tümü/, /Elif Demir/),
       tabs: ["Bilgiler", "Danışanlar"],
       dialogs: [
         act("Bilgileri düzenle"),
@@ -130,19 +137,19 @@ const peopleRoutes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     },
     {
       name: "Hizmet",
-      open: kept("Hizmet ve paketler", /Küçük girişim/),
+      open: listed("Hizmetler ve paketler", /^Hizmetler/, /Küçük girişim/),
       tabs: ["Bilgiler", "Onam metinleri"],
       dialogs: [act("Bilgileri düzenle"), act("Gereken belgeler ve durum")],
     },
     {
       name: "Kurum",
-      open: kept("Kurumlar", /Güven Sigorta .*Sigorta 1$/),
+      open: listed("Kurumlar", /^Kurumlar/, /Güven Sigorta .*Sigorta 1$/),
       tabs: ["Bilgiler", "Hesap"],
       dialogs: [act("Bilgileri düzenle")],
     },
     {
       name: "Form şablonu",
-      open: kept("Formlar ve ölçümler", /Başvuru formu/),
+      open: listed("Formlar ve ölçümler", /^Form şab/, /Başvuru formu/),
       tabs: ["Sorular", "Puanlar"],
       dialogs: [
         pressed("Soru ekle"),
@@ -152,26 +159,26 @@ const peopleRoutes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
         act("Adını ve türünü düzenle"),
       ],
     },
+    menuPage("Hizmetler ve paketler", ["Hizmetler"], "Yeni hizmet"),
+    menuPage("Hizmetler ve paketler", ["Paketler"], "Yeni paket"),
+    menuPage(
+      "Hizmetler ve paketler",
+      ["Fiyat listeleri"],
+      "Yeni fiyat listesi"
+    ),
+    menuPage("Personel", ["Çalışan", "Ayrılan", "Tümü"], "Yeni uzman"),
+    menuPage("Personel", ["Branşlar"], "Yeni branş"),
+    menuPage("Kurumlar", ["Kurumlar"], "Yeni kurum"),
+    menuPage("Kurumlar", ["Katkı payı kuralları"], "Yeni katkı payı kuralı"),
+    menuPage("Formlar ve ölçümler", ["Form şablonları"], "Yeni form şablonu"),
+    menuPage("Formlar ve ölçümler", ["Ölçüm tipleri"], "Yeni ölçüm tipi"),
+    menuPage("Formlar ve ölçümler", ["Tanı listesi"], "Yeni tanı"),
+    menuPage("Formlar ve ölçümler", ["Dosya alanları"]),
+    menuPage("KVKK", ["Süresi dolanlar", "İmha tutanakları"]),
+    menuPage("KVKK", ["Metinler"], "Tamamla ve yayınla", "Yeni metin"),
+    menuPage("KVKK", ["Kurallar"], "Yeni saklama kuralı"),
     { name: "Raporlar", open: { menu: "Raporlar" } },
     section("Kurum bilgisi"),
-    section("Personel", ["Uzman ekle", "Branş ekle"]),
-    section("Hizmet ve paketler", [
-      "Hizmet ekle",
-      "Paket ekle",
-      "Fiyat listesi ekle",
-      "Katkı payı kuralı ekle",
-    ]),
-    section("Kurumlar", ["Kurum ekle"]),
-    section("Formlar ve ölçümler", [
-      "Form şablonu ekle",
-      "Ölçüm tipi ekle",
-      "Tanı ekle",
-    ]),
-    section("Aydınlatma ve rıza metinleri", [
-      "Tamamla ve yayınla",
-      "Metin ekle",
-    ]),
-    section("Saklama ve imha", ["Saklama kuralı ekle"]),
     section("İçe ve dışa aktarma"),
     section("Örnek veri"),
     section("Yedekleme"),
@@ -211,7 +218,7 @@ const targetsOf = (list: string): Record<string, string> => ({
   "Ön kayıt 1 Listeyi gör →": list,
   "Ön kayıt 0 Listeyi gör →": list,
   "Geciken ödeme 0 Listeyi gör →": list,
-  "Saklama süresi dolan 0 Listeyi gör →": "Ayarlar",
+  "Saklama süresi dolan 0 Listeyi gör →": "KVKK",
 });
 
 type Host = Awaited<ReturnType<typeof launchReadOnlyHost>>;

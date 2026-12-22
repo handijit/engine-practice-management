@@ -3,13 +3,13 @@ import {
   BackupSettings,
   ExportSettings,
   ImportSettings,
-  LICENSE_SECTION,
   LicenseSettingsSection,
   SampleSettings,
   useCompanySettings,
   useMessageTextSettings,
 } from "@handijitcom/app-kit/program-react";
 import { SettingsPage, useNavigation } from "@handijitcom/app-kit/react";
+import type { SettingsSectionId } from "@handijitcom/app-kit/react";
 import {
   ALL_RECORDS,
   isImported,
@@ -18,26 +18,16 @@ import {
 import { Alert } from "@handijitcom/ui";
 import type { FC } from "react";
 
-import { useEngine } from "../kit";
-import type { Route, SettingsSection } from "../routes";
-import {
-  ConsentSettings,
-  FormSettings,
-  InstitutionSettings,
-  ServiceSettings,
-  StaffSettings,
-  useConsentSettings,
-} from "./settings-lists";
-import { RetentionSettings } from "./settings-retention";
+import type { Route } from "../routes";
 
 type SettingsScreenProps = {
   readonly bridge: ProgramBridge;
-  readonly section?: SettingsSection;
+  readonly section?: SettingsSectionId;
 };
 
 const HAS_IMPORT = ALL_RECORDS.some(isImported);
 
-/** Ayarlar (TASARIM section 3): app-kit's sections, the engine's own above Yedekleme. */
+/** Ayarlar (TASARIM section 2): app-kit's closed list of sections. */
 const SettingsScreen: FC<SettingsScreenProps> = ({
   bridge,
   section = "company",
@@ -51,10 +41,8 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
     },
   });
   const messages = useMessageTextSettings({ texts: MESSAGE_TEXTS });
-  const consents = useConsentSettings();
-  const { term } = useEngine();
   return (
-    <SettingsPage<SettingsSection>
+    <SettingsPage
       sections={[
         {
           id: "company",
@@ -62,62 +50,16 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
           description: "Yazdırdığınız her belgenin başında görünür.",
           ...company,
         },
-        {
-          id: "staff",
-          label: "Personel",
-          description: `Dosyada sorumlu olan ${term("staff.plural").toLocaleLowerCase("tr-TR")}. Programa girişle ilgisi yoktur.`,
-          content: <StaffSettings />,
-        },
-        {
-          id: "services",
-          label: "Hizmet ve paketler",
-          description: "Fiyatlar KDV dahildir; belgede böyle geçer.",
-          content: <ServiceSettings />,
-        },
-        {
-          id: "institutions",
-          label: term("institution.plural"),
-          description:
-            "Ücretin bir bölümünü ödeyen sigorta, firma ve kurumlar.",
-          content: <InstitutionSettings />,
-        },
-        {
-          id: "forms",
-          label: "Formlar ve ölçümler",
-          content: <FormSettings />,
-        },
-        {
-          id: "consents",
-          label: "Aydınlatma ve rıza metinleri",
-          description:
-            "Aydınlatma ile her açık rıza ayrı metindir, ayrı basılır ve ayrı imzalanır.",
-          content: (
-            <ConsentSettings
-              isHealth={consents.form?.isHealth ?? true}
-              onHealth={(isHealth) => consents.setForm({ isHealth })}
-            />
-          ),
-          onSave: consents.save,
-          isDirty: consents.isDirty,
-          isSaving: consents.isSaving,
-        },
-        {
-          id: "retention",
-          label: "Saklama ve imha",
-          content: <RetentionSettings />,
-        },
         ...(MESSAGE_TEXTS.length === 0
           ? []
           : [
               {
                 id: "messages" as const,
-                label: "Mesaj metinleri",
                 ...messages,
               },
             ]),
         {
-          id: "import",
-          label: HAS_IMPORT ? "İçe ve dışa aktarma" : "Dışa aktarma",
+          id: "transfer",
           content: (
             <>
               {HAS_IMPORT && (
@@ -129,10 +71,9 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
             </>
           ),
         },
-        { id: "sample", label: "Örnek veri", content: <SampleSettings /> },
+        { id: "sample", content: <SampleSettings /> },
         {
           id: "backup",
-          label: "Yedekleme",
           content: (
             <div className="hd-practice-stack">
               <Alert
@@ -149,8 +90,7 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
           ),
         },
         {
-          id: LICENSE_SECTION,
-          label: "Lisans",
+          id: "license",
           content: <LicenseSettingsSection />,
         },
       ]}

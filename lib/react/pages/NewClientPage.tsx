@@ -120,9 +120,9 @@ const useTold = () => {
         <FormGridItem span={12}>
           {load.isLoading ? null : notice === null ? (
             <Alert tone="warning" title="Aydınlatma metniniz yayınlanmamış">
-              Ayarlar › Aydınlatma ve rıza metinleri bölümünde hazır metni
-              tamamlayıp yayınlayın. Kaydı şimdi bitirebilir, bilgilendirmeyi
-              sonra dosyanın Rıza sekmesinden yazabilirsiniz.
+              KVKK › Metinler sekmesinde hazır metni tamamlayıp yayınlayın.
+              Kaydı şimdi bitirebilir, bilgilendirmeyi sonra dosyanın Rıza
+              sekmesinden yazabilirsiniz.
             </Alert>
           ) : (
             <Checkbox
@@ -263,7 +263,7 @@ const NewPerson = (): ReactElement => {
                 }}
                 placeholder="Kurum adı"
                 error={missing ? "Poliçe için kurumu seçin." : undefined}
-                hint="Listede yoksa önce Ayarlar › Kurumlar'dan ekleyin."
+                hint="Listede yoksa önce Kurumlar sayfasından ekleyin."
               />
               {policy.draw(POLICY)}
             </>

@@ -1,23 +1,14 @@
-import type { LICENSE_SECTION } from "@handijitcom/app-kit/program-react";
-
-/** Ayarlar's sections (ux/practice-management.md section 1.1). */
-type SettingsSection =
-  | "company"
-  | "staff"
-  | "services"
-  | "institutions"
-  | "forms"
-  | "consents"
-  | "retention"
-  | "messages"
-  | "import"
-  | "sample"
-  | "backup"
-  | typeof LICENSE_SECTION;
+import type { SettingsSectionId } from "@handijitcom/app-kit/react";
 
 /** The files' tabs: by their state, those who owe, the owners of animals, the groups. */
 type ClientsTab =
   "active" | "prospect" | "passive" | "debtors" | "all" | "owners" | "groups";
+
+type StaffTab = "working" | "left" | "all" | "branches";
+type ServicesTab = "services" | "packages" | "price-lists";
+type InstitutionsTab = "institutions" | "coverage";
+type FormsTab = "templates" | "measures" | "diagnoses" | "fields";
+type PrivacyTab = "due" | "disposals" | "texts" | "rules";
 
 /** Every screen of the program: one route per screen, a record's page carries its id. */
 type Route =
@@ -33,9 +24,22 @@ type Route =
   | { readonly view: "employee"; readonly id: string }
   | { readonly view: "service"; readonly id: string }
   | { readonly view: "disposal"; readonly id: string }
+  | { readonly view: "staff"; readonly tab?: StaffTab }
+  | { readonly view: "services"; readonly tab?: ServicesTab }
+  | { readonly view: "institutions"; readonly tab?: InstitutionsTab }
+  | { readonly view: "forms"; readonly tab?: FormsTab }
+  | { readonly view: "privacy"; readonly tab?: PrivacyTab }
   | { readonly view: "reports" }
   | { readonly view: "report"; readonly id: string }
   | { readonly view: "import" }
-  | { readonly view: "settings"; readonly section?: SettingsSection };
+  | { readonly view: "settings"; readonly section?: SettingsSectionId };
 
-export type { ClientsTab, Route, SettingsSection };
+export type {
+  ClientsTab,
+  FormsTab,
+  InstitutionsTab,
+  PrivacyTab,
+  Route,
+  ServicesTab,
+  StaffTab,
+};
