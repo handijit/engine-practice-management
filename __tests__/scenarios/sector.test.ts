@@ -8,6 +8,7 @@ import {
   operationTable,
 } from "@handijitcom/engine-kit/sqlite";
 import type { SampleScript, SetupScript } from "@handijitcom/engine-kit/sqlite";
+import { findText } from "@handijitcom/domain-privacy/testing";
 import { phasesOf } from "@handijitcom/engine-practice-management";
 import type { PracticeWorld } from "@handijitcom/engine-practice-management/sqlite";
 import { describe, expect, it } from "vitest";
@@ -135,6 +136,53 @@ describe("a program's sector", () => {
     });
     used.call("sample.clear");
     expect(notes(used)).toEqual([{ body: "Örnek not" }]);
+  });
+});
+
+describe("a sector's own table", () => {
+  const open = () => {
+    const practice = openPractice({
+      sector: { modules: [MODULE], operations },
+    });
+    const write = (client: Row, body: string) =>
+      practice.call("deneme.note", { client: client.id, body });
+    const notes = () =>
+      practice.read("SELECT client_id, body FROM paket_deneme_note");
+    return { ...practice, notes, write };
+  };
+
+  it("keeps a file from being removed, and goes with it to the one it is merged into", () => {
+    const { call, client, get, notes, refusal, write } = open();
+    const [kept, going] = [client("Ali Can"), client("Ali Can")];
+    write(going, "Not");
+    expect(
+      refusal("party.client:remove", { id: going.id, version: going.version })
+    ).toBe("BLOCKED");
+    call("party.duplicates.merge", {
+      keep: kept.id,
+      merge: going.id,
+      version: get("party.client", going.id).version,
+    });
+    expect(notes()).toEqual([{ client_id: kept.id, body: "Not" }]);
+  });
+
+  it("is destroyed with the file", async () => {
+    const { client, engine, notes, write } = open();
+    const going = client("Ali Can");
+    write(going, "Yok edilecek not");
+    write(client("Ece Can"), "Kalan not");
+    await engine().privacy.disposal.execute({
+      reason: "request",
+      items: [
+        {
+          subject: "party.contact",
+          id: going["contact_id"] as string,
+          method: "delete",
+        },
+      ],
+    });
+    expect(notes().map(({ body }) => body)).toEqual(["Kalan not"]);
+    expect(findText(engine().data.db, "Yok edilecek")).toEqual([]);
   });
 });
 

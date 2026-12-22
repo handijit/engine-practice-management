@@ -76,16 +76,19 @@ const KEPT_BASIS = "VUK md. 253";
 /** The money's record of a file: it says what was charged, not what was found. */
 const CHARGE = PRACTICE_TABLE.charge;
 
-/** The engine's own rows of a file: every table that names it, or a row that does. */
-const PRACTICE_OWNED: readonly Owned[] = PRACTICE_TABLES.filter(
-  ({ name }) => name !== CHARGE.name
-).flatMap((table) => {
-  const columns = Object.entries(table.columns).flatMap(
-    ([column, { references }]) =>
-      references?.startsWith("practice_") === true ? [column] : []
-  );
-  return columns.length === 0 ? [] : [{ table, columns }];
-});
+/** The rows of a file in these tables: every table that names it, or a row that does. */
+const ownedIn = (tables: readonly TableDefinition[]): readonly Owned[] =>
+  tables
+    .filter(({ name }) => name !== CHARGE.name)
+    .flatMap((table) => {
+      const columns = Object.entries(table.columns).flatMap(
+        ([column, { references }]) =>
+          references !== undefined && /^(?:practice|paket)_/u.test(references)
+            ? [column]
+            : []
+      );
+      return columns.length === 0 ? [] : [{ table, columns }];
+    });
 
 /** What stands on a card or a file in the packages' tables, destroyed with it either way. */
 const PACKAGE_OWNED: readonly Owned[] = [
@@ -206,8 +209,13 @@ const representationOf = (
 const createPrivacy = (
   { context: { data }, writeCopy }: EngineWorld,
   services: PracticeServices,
-  hooks: PracticeHooks
+  hooks: PracticeHooks,
+  sectorTables: readonly TableDefinition[]
 ): PrivacyService => {
+  const recordsOwned = [
+    ...ownedIn([...PRACTICE_TABLES, ...sectorTables]),
+    ...PACKAGE_OWNED,
+  ];
   const { attachments, party } = services;
   const all = <Row>(sql: string, ...params: (string | number)[]): Row[] =>
     data.db.prepare(sql).all(...params) as Row[];
@@ -350,7 +358,7 @@ const createPrivacy = (
     );
     const standing = standingOn(
       [...contacts, ...fileIds, ...relatives, ...consents],
-      [...PRACTICE_OWNED, ...PACKAGE_OWNED]
+      recordsOwned
     );
     // A relative's account is empty, or the relative would not be here.
     const emptied = standingOn(relatives, ACCOUNT_OWNED).groups;

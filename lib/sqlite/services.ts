@@ -38,6 +38,7 @@ import {
   PRACTICE_RECORD_TYPES,
   RESOURCE_KINDS,
 } from "@handijitcom/engine-practice-management";
+import type { TableDefinition } from "@handijitcom/data";
 import type { EngineContext } from "@handijitcom/engine-kit/sqlite";
 import { sortKeyTr } from "@handijitcom/tr";
 
@@ -46,15 +47,17 @@ import { createFollowups } from "./followups";
 import type { PracticeFollowups } from "./followups";
 import { PRACTICE_TABLE, PRACTICE_TABLES } from "./schema";
 
-/** The engine's own columns that name a record of `table`. */
-const referencesTo = (table: string) =>
-  PRACTICE_TABLES.flatMap(({ columns, name }) =>
+/** The columns of `tables` that name a record of `table`. */
+const referencesTo = (
+  table: string,
+  tables: readonly TableDefinition[] = PRACTICE_TABLES
+) =>
+  tables.flatMap(({ columns, name }) =>
     Object.entries(columns).flatMap(([column, { references }]) =>
       references === table ? [{ table: name, column }] : []
     )
   );
 
-const CLIENT_REFERENCES = referencesTo(PRACTICE_TABLE.client.name);
 const ACCOUNT_REFERENCES = referencesTo("party_account");
 
 type Mover = {
@@ -96,8 +99,14 @@ type PracticeServices = {
 /** Makes the domain packages' services over the file, each told what the others need. */
 const createServices = (
   { data, events }: EngineContext,
-  hooks: PracticeHooks
+  hooks: PracticeHooks,
+  /** The sector's own: what names a file in them moves and stays with it as the engine's does. */
+  sectorTables: readonly TableDefinition[]
 ): PracticeServices => {
+  const clientReferences = referencesTo(PRACTICE_TABLE.client.name, [
+    ...PRACTICE_TABLES,
+    ...sectorTables,
+  ]);
   const onEvent = events.emit;
   const clients = createStore(data, PRACTICE_TABLE.client);
   const members = createStore(data, PRACTICE_TABLE.client_group_member);
@@ -165,7 +174,7 @@ const createServices = (
       table: PRACTICE_TABLE.client,
       fromId,
       toId,
-      references: CLIENT_REFERENCES,
+      references: clientReferences,
     });
     hooks.events.emit({ type: "practice.client.merged", fromId, toId });
   };
@@ -370,7 +379,7 @@ const createServices = (
     clientOf,
     mergeFiles,
     isFileUsed: (clientId) =>
-      CLIENT_REFERENCES.some(
+      clientReferences.some(
         ({ table, column }) =>
           data.db
             .prepare(

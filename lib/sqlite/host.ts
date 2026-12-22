@@ -131,7 +131,11 @@ const createPracticeDataHost = ({
       ? {}
       : { sector: { modules: sector.modules } }),
     operations: (engine) => {
-      const world = createWorld(engine, { program, stylesheet });
+      const world = createWorld(engine, {
+        program,
+        stylesheet,
+        sectorTables: (sector.modules ?? []).flatMap(({ tables }) => tables),
+      });
       const accounts = createAccounts(world);
       const plans = createPlans(world);
       const calendar = createCalendar(world);

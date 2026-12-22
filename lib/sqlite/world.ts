@@ -1,4 +1,5 @@
 import { searchText } from "@handijitcom/data";
+import type { TableDefinition } from "@handijitcom/data";
 import type { DataContext } from "@handijitcom/data/sqlite";
 import type { Outputs } from "@handijitcom/doc-template/sqlite";
 import {
@@ -39,6 +40,8 @@ type WorldOptions = {
   readonly program: PracticeProgramDefinition;
   /** The documents' stylesheet (`readDocumentCss()`). */
   readonly stylesheet: string;
+  /** The sector's own tables. */
+  readonly sectorTables: readonly TableDefinition[];
 };
 
 /** One open file's services (`createWorld`). */
@@ -73,7 +76,7 @@ type PracticeWorld = EngineWorld & {
  */
 const createWorld = (
   engine: EngineWorld,
-  { program, stylesheet }: WorldOptions
+  { program, sectorTables, stylesheet }: WorldOptions
 ): PracticeWorld => {
   const { context, undo } = engine;
   const { data, transaction } = context;
@@ -84,7 +87,7 @@ const createWorld = (
     (value: unknown) => searchText(String(value))
   );
   const hooks = createHooks(context.events);
-  const services = createServices(context, hooks);
+  const services = createServices(context, hooks, sectorTables);
   const records = new Map<string, RecordService>();
   const operations: OperationWorld = {
     isModuleOn: program.isModuleOn,
@@ -109,7 +112,7 @@ const createWorld = (
     }),
     hooks,
     services,
-    privacy: createPrivacy(engine, services, hooks),
+    privacy: createPrivacy(engine, services, hooks, sectorTables),
     bridge: (definition, service) => {
       records.set(definition.id, service);
       return serviceRecordOps(definition, service, {
