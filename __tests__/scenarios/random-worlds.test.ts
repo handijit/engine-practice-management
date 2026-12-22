@@ -5,6 +5,9 @@ import type { TestWorld } from "@handijitcom/engine-practice-management/testing"
 import type { PracticeWorld } from "@handijitcom/engine-practice-management/sqlite";
 import { describe, expect, it } from "vitest";
 
+/** How many worlds are run; `WORLDS=200` before a release. */
+const WORLDS = Number(process.env["WORLDS"] ?? 12);
+
 type Row = { readonly id: string; readonly version: number } & Record<
   string,
   unknown
@@ -359,31 +362,32 @@ const run = (
   });
 
 describe("random worlds (section 3.4)", () => {
-  it("keep every promise after every step", { timeout: 240_000 }, () => {
-    expect(
-      checkWorlds({
-        seeds: Array.from(
-          { length: Number(process.env["WORLDS"] ?? 12) },
-          (_, index) => index + 1
-        ),
-        length: 60,
-        ops: Object.keys(STEPS)
-          .filter((name) => name !== "restart")
-          .concat(["client", "client", "restart"]),
-        run,
-      })
-    ).toEqual([]);
-    expect([...done].sort()).toEqual([
-      "consent.record:save",
-      "forms.measure.remove",
-      "forms.measure.save",
-      "party.client:remove",
-      "party.client:save",
-      "party.coverage:save",
-      "party.duplicates.merge",
-      "party.relation:save",
-      "services.coverage-rule:save",
-      "services.price-list:save",
-    ]);
-  });
+  it(
+    "keep every promise after every step",
+    { timeout: 20_000 * WORLDS },
+    () => {
+      expect(
+        checkWorlds({
+          seeds: Array.from({ length: WORLDS }, (_, index) => index + 1),
+          length: 60,
+          ops: Object.keys(STEPS)
+            .filter((name) => name !== "restart")
+            .concat(["client", "client", "restart"]),
+          run,
+        })
+      ).toEqual([]);
+      expect([...done].sort()).toEqual([
+        "consent.record:save",
+        "forms.measure.remove",
+        "forms.measure.save",
+        "party.client:remove",
+        "party.client:save",
+        "party.coverage:save",
+        "party.duplicates.merge",
+        "party.relation:save",
+        "services.coverage-rule:save",
+        "services.price-list:save",
+      ]);
+    }
+  );
 });

@@ -8,6 +8,9 @@ import type { TestWorld } from "@handijitcom/engine-practice-management/testing"
 import type { PracticeWorld } from "@handijitcom/engine-practice-management/sqlite";
 import { expect, it } from "vitest";
 
+/** How many worlds are run; `WORLDS=200` before a release. */
+const WORLDS = Number(process.env["WORLDS"] ?? 12);
+
 const DAY = 86_400_000;
 const PIECE = 10_000;
 type Given = { readonly id: string; readonly version: number };
@@ -572,31 +575,31 @@ const OPS = [
   "day",
 ] as const;
 
-it("keeps the money's promises in random worlds", { timeout: 240_000 }, () => {
-  const seeds = Array.from(
-    { length: Number(process.env["WORLDS"] ?? 12) },
-    (_, index) => index + 1
-  );
-  expect(
-    checkWorlds({
-      seeds,
-      length: 60,
-      ops: OPS,
-      run: (steps, log) =>
-        runWorld<World>({
-          steps,
-          setup,
-          exec,
-          invariants,
-          teardown: (world) => world.close(),
-          ...(log === undefined ? {} : { log }),
-        }),
-    })
-  ).toEqual([]);
-  // Another count of worlds is asked for by hand; it meets other writes.
-  if (process.env["WORLDS"] !== undefined) return;
-  // Every kind of write went through at least once.
-  expect([...done].sort()).toMatchInlineSnapshot(`
+it(
+  "keeps the money's promises in random worlds",
+  { timeout: 20_000 * WORLDS },
+  () => {
+    const seeds = Array.from({ length: WORLDS }, (_, index) => index + 1);
+    expect(
+      checkWorlds({
+        seeds,
+        length: 60,
+        ops: OPS,
+        run: (steps, log) =>
+          runWorld<World>({
+            steps,
+            setup,
+            exec,
+            invariants,
+            teardown: (world) => world.close(),
+            ...(log === undefined ? {} : { log }),
+          }),
+      })
+    ).toEqual([]);
+    // Another count of worlds is asked for by hand; it meets other writes.
+    if (process.env["WORLDS"] !== undefined) return;
+    // Every kind of write went through at least once.
+    expect([...done].sort()).toMatchInlineSnapshot(`
     [
       "billing.charge.add",
       "billing.charge.cancel",
@@ -638,4 +641,5 @@ it("keeps the money's promises in random worlds", { timeout: 240_000 }, () => {
       "treasury.transfer",
     ]
   `);
-});
+  }
+);
