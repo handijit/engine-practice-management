@@ -19,7 +19,7 @@ import { AWAY, LAB_TYPE } from "../labwork";
 import type { LabWork } from "../labwork";
 import { PRACTICE_TABLE } from "../schema";
 import type { PracticeWorld } from "../world";
-import { readOnly, shownAs } from "./payments";
+import { readOnly } from "./payments";
 
 const words = z.string().trim().max(120);
 const workType = words.min(1, "Yapılacak işi yazın.");
@@ -27,38 +27,36 @@ const workType = words.min(1, "Yapılacak işi yazın.");
 const orderRecord = ({ clock, data }: PracticeWorld): RecordService => {
   const isLate = (): string =>
     `(t.status IN ${AWAY} AND t.expected_on < '${clock.today()}')`;
-  return shownAs(
-    readOnly(
-      tableView(data, {
-        table: PRACTICE_TABLE.lab_order,
-        joins: `JOIN practice_client c ON c.id = t.client_id
+  return readOnly(
+    tableView(data, {
+      table: PRACTICE_TABLE.lab_order,
+      joins: `JOIN practice_client c ON c.id = t.client_id
         JOIN party_account a ON a.id = t.lab_account_id
         LEFT JOIN practice_plan_item i ON i.id = t.plan_item_id
         LEFT JOIN product_product p ON p.id = i.service_id`,
-        select:
-          () => `t.client_id AS client, t.work_type AS work_type, t.shade AS shade,
+      select:
+        () => `t.client_id AS client, t.work_type AS work_type, t.shade AS shade,
         t.lab_account_id AS laboratory, p.name AS plan_item, t.sent_on AS sent_on,
         t.expected_on AS expected_on, t.returned_on AS returned_on, t.cost AS cost,
         CASE WHEN ${isLate()} THEN CAST(julianday('${clock.today()}') - julianday(t.expected_on) AS INTEGER)
           END AS late_days,
         ${isLate()} AS is_late, t.status AS lab_status`,
-        search:
-          "c.search || ' ' || a.search || ' ' || practice_fold(t.work_type)",
-        name: "t.created_at",
-        sorts: { sent_on: "t.sent_on", expected_on: "t.expected_on" },
-        filters: {
-          client: "t.client_id",
-          laboratory: "t.lab_account_id",
-          status: (value) => inClause("t.status", value),
-          late: (value) => ({
-            sql: value === true ? isLate() : `NOT ${isLate()}`,
-            params: [],
-          }),
-        },
-      }),
-      "Laboratuvar işi kendi düğmeleriyle değişir."
-    ),
-    ({ is_late: late }) => ({ is_late: late === 1 })
+      booleans: ["is_late"],
+      search:
+        "c.search || ' ' || a.search || ' ' || practice_fold(t.work_type)",
+      name: "t.created_at",
+      sorts: { sent_on: "t.sent_on", expected_on: "t.expected_on" },
+      filters: {
+        client: "t.client_id",
+        laboratory: "t.lab_account_id",
+        status: (value) => inClause("t.status", value),
+        late: (value) => ({
+          sql: value === true ? isLate() : `NOT ${isLate()}`,
+          params: [],
+        }),
+      },
+    }),
+    "Laboratuvar işi kendi düğmeleriyle değişir."
   );
 };
 

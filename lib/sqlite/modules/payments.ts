@@ -38,24 +38,6 @@ const readOnly = (
   return { ...view, save: refuse, remove: refuse, restore: refuse };
 };
 
-/** A view whose rows are said another way than the table keeps them. */
-const shownAs = (
-  service: RecordService,
-  say: (
-    row: Readonly<Record<string, unknown>>
-  ) => Readonly<Record<string, unknown>>
-): RecordService => ({
-  ...service,
-  get: (id) => {
-    const row = service.get(id);
-    return row === null ? null : ({ ...row, ...say(row) } as typeof row);
-  },
-  list: (query) => {
-    const page = service.list(query);
-    return { ...page, rows: page.rows.map((row) => ({ ...row, ...say(row) })) };
-  },
-});
-
 const paymentRecord = ({ data }: PracticeWorld): RecordService => {
   const status = `CASE WHEN t.reversed_by IS NOT NULL OR EXISTS (
       SELECT 1 FROM treasury_movement b WHERE b.document_ref_type = 'treasury.movement'
@@ -339,4 +321,4 @@ const paymentsModule = (
   };
 };
 
-export { readOnly, shownAs, paymentsModule };
+export { readOnly, paymentsModule };

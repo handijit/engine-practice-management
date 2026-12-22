@@ -486,4 +486,4 @@ const registerOutputs = (
   });
 };
 
-export { registerOutputs };
+export { read, registerOutputs };

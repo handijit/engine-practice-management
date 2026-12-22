@@ -22,6 +22,15 @@ export { MODULE_LIST, MODULE_NEEDS } from "./shared/modules";
 export type { PracticeModule } from "./shared/modules";
 export { OUTPUT_NAMES } from "./shared/outputs";
 export {
+  APPOINTMENT_CARD,
+  APPOINTMENT_CARD_ROLL,
+  CALL_LIST,
+  DAY_LIST,
+  INFO_NOTE,
+  INFO_NOTE_SMALL,
+  PLAN_PAPER,
+  PRESCRIPTION_NOTE,
+  SESSION_SHEET,
   CLIENT_CARD,
   CONSENT,
   DISPOSAL_REPORT,

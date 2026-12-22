@@ -22,7 +22,7 @@ import type { PracticeReception } from "../reception";
 import { PRACTICE_TABLE } from "../schema";
 import { undoable } from "../undoable";
 import type { PracticeWorld } from "../world";
-import { readOnly, shownAs } from "./payments";
+import { readOnly } from "./payments";
 
 const CHARGED = `FROM practice_charge x JOIN product_product p ON p.id = x.product_id
   WHERE x.source_type = '${RECEPTION_TYPE}' AND x.source_id = t.id AND x.status = 'live'
@@ -39,6 +39,10 @@ const visitRecord = ({ data }: PracticeWorld): RecordService => {
       v.institution_account_id AS institution,
       (SELECT SUM(x.client_share) ${CHARGED}) AS client_share,
       t.status AS reception_status`,
+    // The hour as the wall clock says it.
+    read: ({ arrived_time: at }) => ({
+      arrived_time: instantToZonedTime(new Date(at as string)).time.slice(0, 5),
+    }),
     search: "c.search",
     name: "t.arrived_at",
     sorts: { queue_no: "t.day || printf('%06d', t.queue_no)" },
@@ -49,13 +53,7 @@ const visitRecord = ({ data }: PracticeWorld): RecordService => {
       date: (value) => rangeClause("t.day", value),
     },
   });
-  return shownAs(
-    readOnly(view, "Kabul kendi düğmeleriyle değişir."),
-    // The hour as the wall clock says it.
-    ({ arrived_time: at }) => ({
-      arrived_time: instantToZonedTime(new Date(at as string)).time.slice(0, 5),
-    })
-  );
+  return readOnly(view, "Kabul kendi düğmeleriyle değişir.");
 };
 
 /** `reception`: who came, whose turn it is, and what each came for. */

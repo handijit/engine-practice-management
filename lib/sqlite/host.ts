@@ -15,6 +15,7 @@ import { createAccounts } from "./account";
 import { PRACTICE_MIGRATION_CHAIN } from "./chain";
 import { createCommission } from "./commission";
 import { createCalendar } from "./calendar";
+import { registerCareOutputs } from "./care-outputs";
 import { createCharges } from "./charges";
 import { createEncounters } from "./encounters";
 import { createInstalments } from "./instalments";
@@ -157,6 +158,7 @@ const createPracticeDataHost = ({
         ...sector.operations?.(world),
       };
       registerOutputs(world, accounts);
+      registerCareOutputs(world, { calendar, encounters, plans }, operations);
       registerMoneyOutputs(world);
       registerInvoiceOutputs(world, { accounts, invoices });
       world.outputs.install();

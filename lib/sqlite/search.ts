@@ -7,7 +7,7 @@ import {
 } from "@handijitcom/engine-practice-management";
 import { searchClause } from "@handijitcom/engine-kit/sqlite";
 import type { SearchSource } from "@handijitcom/engine-kit/sqlite";
-import { formatPhoneInput } from "@handijitcom/tr";
+import { formatPhone } from "@handijitcom/tr";
 
 import type { PracticeWorld } from "./world";
 
@@ -100,14 +100,16 @@ const searchSources = ({
     orderBy: "c.name_sort, c.id",
   };
   const file = ({ file_no: no, phone }: Hit): string =>
-    line(no, formatPhoneInput(phone));
+    line(no, formatPhone(phone) ?? phone);
   const isAnimal = program.clients === "animals";
   return [
     ...(isAnimal
       ? [
           source(ANIMAL, { ...files, param: "animal" }, file),
-          source(OWNER, { ...cards, param: '%"owner"%' }, ({ phone }) =>
-            formatPhoneInput(phone)
+          source(
+            OWNER,
+            { ...cards, param: '%"owner"%' },
+            ({ phone }) => formatPhone(phone) ?? phone
           ),
         ]
       : [source(CLIENT, { ...files, param: "person" }, file)]),

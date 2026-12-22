@@ -216,6 +216,118 @@ const QUEUE_SLIP: TemplateDefinition = {
   paper: "receipt-80",
 };
 
+/** Whom a paper of the work is about, and who did it. */
+const VISIT_BOXES = `<div class="hd-boxes">
+${box("{{clientLabel}}", "{{person}}", " hd-field--2")}
+${box("TARİH", "{{on | day}}")}
+${box("{{staffLabel}}", '{{staff | default:"–"}}')}
+</div>`;
+const small = (
+  code: string,
+  source: string,
+  paper: TemplateDefinition["paper"] = "A5"
+): TemplateDefinition => ({ ...A4(code, "slip", source), paper });
+
+/** The medicines the doctor wrote, for the patient's own hand. */
+const PRESCRIPTION_NOTE = small(
+  "prescription-note",
+  `${VISIT_BOXES}
+<table class="hd-table">
+<thead><tr><th>İlaç</th><th>Doz</th><th>Kullanım</th><th>Süre</th></tr></thead>
+<tbody>{{#each medications as line}}
+<tr><td>{{line.name}}</td><td>{{line.dose}}</td><td>{{line.usage}}</td><td>{{line.duration}}</td></tr>
+{{/each}}</tbody>
+</table>
+{{#if isPerson}}<p class="hd-note">Bu not e-Reçete yerine geçmez.</p>{{/if}}
+<div class="hd-signs">
+${sign("{{staffLabel}}", "{{staff}}")}
+${sign("İMZA")}
+</div>`
+);
+
+/** What the client takes home of the visit: the words written to be shared, and what is next. */
+const INFO_SOURCE = `${VISIT_BOXES}
+{{#if summary}}<p class="hd-text">{{summary}}</p>{{/if}}
+{{#if medications}}<div class="hd-section">İLAÇLAR</div>
+<table class="hd-table"><tbody>{{#each medications as line}}
+<tr><td>{{line.name}}</td><td>{{line.dose}}</td><td>{{line.usage}}</td><td>{{line.duration}}</td></tr>
+{{/each}}</tbody></table>{{/if}}
+{{#if nextControlOn}}<p>Kontrol gününüz: <strong>{{nextControlOn | day}}</strong></p>{{/if}}
+{{#if nextAt}}<p>Sıradaki randevunuz: <strong>{{nextAt}}</strong></p>{{/if}}
+<p class="hd-note">Bu not {{staff}} tarafından size özel yazılmıştır. Şikâyetiniz artarsa {{#if phone}}{{phone}} numarasını, {{/if}}acil durumda 112'yi arayınız.</p>`;
+const INFO_NOTE = A4("info-note", "slip", INFO_SOURCE);
+const INFO_NOTE_SMALL = small("info-note", INFO_SOURCE);
+
+/** A plan: its items by phase, or its goals under each other. */
+const PLAN_PAPER = A4(
+  "plan",
+  "report",
+  `<div class="hd-boxes">
+${box("{{clientLabel}}", "{{person}}", " hd-field--2")}
+${box("DOSYA NO", "{{fileNo}}")}
+${box("{{staffLabel}}", '{{staff | default:"–"}}')}
+</div>
+{{#each phases as phase}}
+{{#if phase.name}}<div class="hd-section">{{phase.name}}</div>{{/if}}
+<table class="hd-table">
+<thead><tr><th>İşlem</th><th>{{areaLabel}}</th><th class="num">Adet</th><th>Durum</th><th class="num">Tutar</th></tr></thead>
+<tbody>{{#each phase.items as item}}
+<tr><td>{{item.name}}</td><td>{{item.area}}</td><td class="num">{{item.quantity}}</td><td>{{item.status}}</td><td class="num">{{item.total | amount}}</td></tr>
+{{/each}}</tbody>
+</table>
+{{/each}}
+{{#if hasItems}}<table class="hd-totals"><tr><td>Toplam (KDV dahil)</td><td>{{total | money}}</td></tr></table>{{/if}}
+{{#if goals}}<div class="hd-section">HEDEFLER</div>
+<table class="hd-table">
+<thead><tr><th>Düzey</th><th>Hedef</th><th>Ölçüt</th><th class="num">İlerleme</th></tr></thead>
+<tbody>{{#each goals as goal}}
+<tr><td>{{goal.level}}</td><td class="hd-text">{{goal.text}}</td><td class="hd-text">{{goal.criterion}}</td><td class="num">%{{goal.progress}}</td></tr>
+{{/each}}</tbody>
+</table>{{/if}}
+<div class="hd-signs">
+${sign("{{clientLabel}}", "{{person}}")}
+${sign("{{staffLabel}}", "{{staff}}")}
+</div>`
+);
+
+const CARD_SOURCE = `<p><strong>{{person}}</strong></p>
+<h2>{{at}}</h2>
+<p>{{service}}{{#if staff}} · {{staff}}{{/if}}</p>
+{{#if address}}<p>{{address}}</p>{{/if}}
+<p class="hd-note">Gelemeyecekseniz lütfen önceden haber verin{{#if phone}}: {{phone}}{{/if}}.</p>`;
+const APPOINTMENT_CARD = small("appointment-card", CARD_SOURCE);
+const APPOINTMENT_CARD_ROLL = small(
+  "appointment-card",
+  CARD_SOURCE,
+  "receipt-80"
+);
+
+/** The lists for the wall and the telephone. */
+const DAY_LIST = A4("day-list", "report", SECTIONS);
+const CALL_LIST = A4("call-list", "report", SECTIONS);
+
+/** The sessions somebody signs for: one, or those of a period. */
+const SESSION_SHEET = A4(
+  "session-sheet",
+  "report",
+  `<div class="hd-boxes">
+${box("{{clientLabel}}", "{{person}}", " hd-field--2")}
+${box("DOSYA NO", "{{fileNo}}")}
+${box("SEANS", "{{count}}")}
+</div>
+<table class="hd-table">
+<thead><tr><th>Tarih</th><th>Saat</th><th>Yapılan</th><th>{{staffLabel}}</th><th>İmza</th></tr></thead>
+<tbody>{{#each sessions as session}}
+<tr><td>{{session.on | day}}</td><td>{{session.hours}}</td><td class="hd-text">{{session.what}}</td><td>{{session.staff}}</td><td></td></tr>
+{{/each}}</tbody>
+</table>
+{{#if summary}}<div class="hd-section">ÖZET</div><p class="hd-text">{{summary}}</p>{{/if}}
+<div class="hd-signs">
+${sign("{{clientLabel}} YA DA VELİSİ")}
+${sign("{{staffLabel}}", "{{staff}}")}
+</div>`
+);
+
 /** A destruction's record: codes, ways and reasons, never a name (KVKK art. 7). */
 const DISPOSAL_REPORT = A4(
   "disposal-report",
@@ -236,6 +348,15 @@ ${sign("İMZA")}
 );
 
 export {
+  APPOINTMENT_CARD,
+  APPOINTMENT_CARD_ROLL,
+  CALL_LIST,
+  DAY_LIST,
+  INFO_NOTE,
+  INFO_NOTE_SMALL,
+  PLAN_PAPER,
+  PRESCRIPTION_NOTE,
+  SESSION_SHEET,
   CLIENT_CARD,
   CONSENT,
   DISPOSAL_REPORT,
