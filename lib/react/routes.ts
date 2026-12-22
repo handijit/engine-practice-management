@@ -8,6 +8,14 @@ type StaffTab = "working" | "left" | "all" | "branches";
 type ServicesTab = "services" | "packages" | "price-lists";
 type InstitutionsTab = "institutions" | "coverage";
 type FormsTab = "templates" | "measures" | "diagnoses" | "fields";
+type BillingTab =
+  | "unpaid"
+  | "instalments"
+  | "payments"
+  | "invoices"
+  | "cash"
+  | "expense-kinds"
+  | "rules";
 type PrivacyTab = "due" | "disposals" | "texts" | "rules";
 
 /** Every screen of the program: one route per screen, a record's page carries its id. */
@@ -24,6 +32,11 @@ type Route =
   | { readonly view: "employee"; readonly id: string }
   | { readonly view: "service"; readonly id: string }
   | { readonly view: "disposal"; readonly id: string }
+  | { readonly view: "billing"; readonly tab?: BillingTab }
+  | { readonly view: "invoice"; readonly id: string }
+  | { readonly view: "institution-statement"; readonly id?: string }
+  | { readonly view: "day-end" }
+  | { readonly view: "day-ends" }
   | { readonly view: "staff"; readonly tab?: StaffTab }
   | { readonly view: "services"; readonly tab?: ServicesTab }
   | { readonly view: "institutions"; readonly tab?: InstitutionsTab }
@@ -35,6 +48,7 @@ type Route =
   | { readonly view: "settings"; readonly section?: SettingsSectionId };
 
 export type {
+  BillingTab,
   ClientsTab,
   FormsTab,
   InstitutionsTab,

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import {
   BarChart,
   Building,
+  CashCoin,
   Gear,
   House,
   People,
@@ -41,6 +42,12 @@ const menuOf = (
       route: { view: "clients" },
       matches: ["client", "new-client", "owner", "procedure", "form"],
       icon: <People />,
+    },
+    billing: {
+      label: "Tahsilat ve kasa",
+      route: { view: "billing" },
+      matches: ["invoice", "institution-statement", "day-end", "day-ends"],
+      icon: <CashCoin />,
     },
     services: {
       label: "Hizmetler ve paketler",

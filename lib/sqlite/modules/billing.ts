@@ -386,7 +386,14 @@ const billingModule = (
             source: { type: row.source_type, id: row.source_id },
             isCancelled: row.status === "cancelled",
             externalNo: row.external_no,
+            /** Which paper the practice gives for it. */
+            paper: settings.read("billing.paper"),
             plan: row.plan_id,
+            staffName:
+              row.staff_id === null
+                ? null
+                : (services.employee.staff.get(row.staff_id as never)?.name ??
+                  null),
             debts: debtOf(row),
             /** The invoices, and the drafts of one, it stands on. */
             invoices: services.invoices

@@ -250,6 +250,39 @@ const partyModule = (
         input: z.object({ account: id }),
         run: ({ account: accountId }) => account.state(accountId),
       }),
+      /** Whose account it is: the card it opens, and the files whose debts are written to it. */
+      "party.account.holder": operation({
+        input: z.object({ account: id }),
+        run: ({ account: accountId }) => {
+          const holder = party.accounts.get(accountId as AccountId);
+          if (holder === null)
+            throw practiceError("NOT_FOUND", "Hesap bulunamadı.");
+          const { name, roles } = contactOf(holder.contactId);
+          const paidFor = data.db
+            .prepare(
+              `SELECT id, display_name AS name, kind FROM practice_client
+               WHERE account_id = ? AND deleted_at IS NULL ORDER BY display_name_sort, id`
+            )
+            .all(accountId) as { id: string; name: string; kind: string }[];
+          const own = services.clientOf(holder.contactId);
+          const file = own?.clientId ?? paidFor[0]?.id ?? null;
+          return {
+            name,
+            isInstitution: roles.includes("institution"),
+            files: paidFor.map(({ id: fileId, name: fileName }) => ({
+              id: fileId,
+              name: fileName,
+            })),
+            page: roles.includes("institution")
+              ? { view: "institution", id: accountId }
+              : paidFor.some(({ kind }) => kind === "animal")
+                ? { view: "owner", id: holder.contactId }
+                : file === null
+                  ? null
+                  : { view: "client", id: file },
+          };
+        },
+      }),
       "party.account.statement": operation({
         input: z.object({
           account: id,

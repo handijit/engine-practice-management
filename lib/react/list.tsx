@@ -28,8 +28,10 @@ type ListTab<Item extends { readonly id: string } = Row> = {
   readonly add?: Add;
   readonly columns: readonly DataTableColumn<Item>[];
   readonly onOpen?: (row: Item) => void;
-  /** False leaves the count out: the reading does not know the total. */
+  /** False leaves the tab's count out: it is nothing that waits. */
   readonly isCounted?: boolean;
+  /** False when the reading cannot be searched. */
+  readonly hasSearch?: boolean;
 };
 
 /** A tab that is a small list or the page's rules (TASARIM section 2). */
@@ -52,7 +54,7 @@ const ListScreen = ({
   activeId,
   routeOf,
   revision = 0,
-  above,
+  note,
   ...page
 }: {
   readonly title: string;
@@ -61,8 +63,8 @@ const ListScreen = ({
   readonly routeOf: (tab: string) => Route;
   /** Grows after an act, so that the lists are read again. */
   readonly revision?: number;
-  /** What stands over the table of the shown tab. */
-  readonly above?: ReactNode;
+  /** Said beside the count under the list ("Kasa 1.250,00 TL"). */
+  readonly note?: string;
 } & Pick<
   ComponentProps<typeof ListPage>,
   "actions" | "moreActions" | "testId"
@@ -119,28 +121,41 @@ const ListScreen = ({
       {...page}
       title={title}
       {...(add === undefined ? {} : { primaryAction: add })}
-      tabs={{
-        items: tabs.map((tab) => ({
-          id: tab.id,
-          label: tab.label,
-          ...("panel" in tab || tab.isCounted === false
-            ? {}
-            : { count: counts.data?.[tab.id] ?? null }),
-        })),
-        activeId,
-        onChange: (id) => {
-          setSearch("");
-          navigation.replace(routeOf(id));
-        },
-      }}
-      search={{
-        value: search,
-        onChange: setSearch,
-        placeholder: shown?.placeholder ?? "",
-      }}
+      {...(tabs.length === 1
+        ? {}
+        : {
+            tabs: {
+              items: tabs.map((tab) => ({
+                id: tab.id,
+                label: tab.label,
+                ...("panel" in tab || tab.isCounted === false
+                  ? {}
+                  : { count: counts.data?.[tab.id] ?? null }),
+              })),
+              activeId,
+              onChange: (id) => {
+                setSearch("");
+                navigation.replace(routeOf(id));
+              },
+            },
+          })}
+      {...(shown?.hasSearch === false
+        ? {}
+        : {
+            search: {
+              value: search,
+              onChange: setSearch,
+              placeholder: shown?.placeholder ?? "",
+            },
+          })}
       {...(shown === undefined
         ? {}
-        : { footer: { count: countText(rows, shown.noun) } })}
+        : {
+            footer: {
+              count: countText(rows, shown.noun),
+              ...(note === undefined ? {} : { hint: note }),
+            },
+          })}
       isLoading={shown !== undefined && rows === null && list.error === null}
       error={shown === undefined ? null : list.error}
       onRetry={list.reload}
@@ -157,7 +172,6 @@ const ListScreen = ({
         current !== undefined && "panel" in current ? current.panel : undefined
       }
     >
-      {above}
       {shown !== undefined && (
         <DataTable<Row>
           label={`${title}, ${shown.label}`}

@@ -64,6 +64,40 @@ const institutionRows = (
       }).length > 0,
   }));
 
+type WaitingRow = {
+  readonly charge: string;
+  readonly on: string;
+  readonly what: string;
+  /** What this account owes of it, paid or not. */
+  readonly amount: number;
+};
+
+/** What an account's invoice may still be written of: no paper of any kind names it yet. */
+const waitingRows = (
+  { data, services }: PracticeWorld,
+  account: string
+): readonly WaitingRow[] =>
+  (
+    data.db
+      .prepare(
+        `SELECT t.id AS charge, t.charged_on AS "on", p.name AS what,
+           CASE t.payer_account_id WHEN ?1 THEN t.client_share ELSE 0 END
+             + CASE t.institution_account_id WHEN ?1 THEN t.institution_share ELSE 0 END AS amount
+         FROM practice_charge t JOIN product_product p ON p.id = t.product_id
+         WHERE (t.payer_account_id = ?1 OR t.institution_account_id = ?1)
+           AND t.status = 'live' AND t.deleted_at IS NULL AND t.external_no = ''
+         ORDER BY t.charged_on DESC, t.id LIMIT 500`
+      )
+      .all(account) as unknown as WaitingRow[]
+  ).filter(
+    ({ amount, charge }) =>
+      amount > 0 &&
+      services.invoices.liveInvoices({
+        origin: { type: "practice.charge", id: charge },
+        accountId: account,
+      }).length === 0
+  );
+
 const statementChoices = z.object({
   from: day,
   to: day,
@@ -188,6 +222,11 @@ const invoicesModule = (
           return { id: draft, version };
         },
       }),
+      /** The charges an account's invoice may still be written of, the newest first. */
+      "billing.invoice.waiting": operation({
+        input: z.object({ account: id }),
+        run: ({ account }) => waitingRows(world, account),
+      }),
       "billing.invoice.issue": operation({
         input: z.object({ ...invoice, version: z.number().int().min(1) }),
         write: true,
@@ -224,6 +263,27 @@ const invoicesModule = (
             open: invoices.openOf(document),
             returned: papers.returnState(chosen),
             related: papers.related(chosen),
+            /** The lines that can still be given back, by the charge each was written from. */
+            returnable:
+              document.finalizedAt === null ||
+              document.type !== SALES_INVOICE_TYPES[0]
+                ? []
+                : documents
+                    .remaining(chosen, SALES_INVOICE_TYPES[1])
+                    .flatMap(({ lineId, remaining }) => {
+                      const line = document.lines.find(
+                        ({ id: each }) => each === lineId
+                      );
+                      return line?.origin == null || (remaining ?? 0) <= 0
+                        ? []
+                        : [
+                            {
+                              charge: line.origin.id,
+                              what: line.description,
+                              amount: line.payableAmount,
+                            },
+                          ];
+                    }),
           };
         },
       }),
@@ -268,6 +328,7 @@ const invoicesModule = (
             rows.reduce((total, row) => total + of(row), 0);
           return {
             rows,
+            paper: world.settings.read("billing.paper"),
             total: sum(({ total }) => total),
             share: sum(({ share }) => share),
             open: sum(({ open }) => open),

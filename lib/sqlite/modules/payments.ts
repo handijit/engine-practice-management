@@ -158,11 +158,11 @@ const paymentsModule = (
     const standing = services.billingSchedule.getPlanStanding(plan as never, {
       asOf: clock.today(),
     });
-    const { count, note, date, status } = services.billingSchedule.getPlan(
-      plan as never
-    );
+    const { accountId, count, note, date, status } =
+      services.billingSchedule.getPlan(plan as never);
     return {
       id: plan,
+      account: accountId as string,
       date,
       note,
       isCancelled: status === "cancelled",

@@ -4,17 +4,24 @@ import {
   AccountState,
   ContentCard,
   StatementTable,
+  WriteButton,
 } from "@handijitcom/app-kit/react";
 import type {
   AccountBalance,
   StatementRange,
   StatementRow,
 } from "@handijitcom/app-kit/react";
+import { UIVariant } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { ChargeAddDialog, ChargeDrawer } from "./dialogs/charge";
+import { CollectFor, DepositDialog } from "./dialogs/collect";
+import { InstalmentDrawer, InstalmentPlanDialog } from "./dialogs/instalments";
+import { PaymentDrawer } from "./dialogs/payment";
+import { useHolder } from "./holder";
 import { useEngine } from "./kit";
-import type { AccountNow } from "./kit";
+import type { AccountNow, Named } from "./kit";
 
 type StatementLine = Omit<StatementRow, "document"> & {
   readonly document: string;
@@ -39,13 +46,24 @@ const balanceOf = (state: AccountNow | null): AccountBalance => ({
   today: todayIso(),
 });
 
-/** Hesap: what is owed now, and every movement with its document. */
+type MoneyAct = "charge" | "collect" | "deposit" | "plan";
+type Shown =
+  | { [Kind in MoneyAct]: { readonly kind: Kind } }[MoneyAct]
+  | {
+      readonly kind: "document";
+      readonly document: string;
+      readonly id: string;
+    };
+
+/** Hesap: what is owed now, the money's acts, and every movement with its document. */
 const AccountTab = ({
   account,
 }: {
   readonly account: string;
 }): ReactElement => {
   const { call, excel, print } = useEngine();
+  const { holder } = useHolder(account);
+  const [shown, setShown] = useState<Shown | null>(null);
   const [range, setRange] = useState<StatementRange>(firstRange);
   const state = useLoad(
     () => call<AccountNow>("party.account.state", { account }),
@@ -59,6 +77,35 @@ const AccountTab = ({
       }),
     [account, range.from, range.to]
   );
+  const close = (): void => setShown(null);
+  const changed = (): void => {
+    state.reload();
+    statement.reload();
+  };
+  const done = (): void => {
+    close();
+    changed();
+  };
+  const owed = Math.max(0, state.data?.balance ?? 0);
+  const name = holder?.name ?? "";
+  // An owner of several animals says whose work it is; a lone file is known.
+  const file = holder?.files.length === 1 ? (holder.files[0] ?? null) : null;
+  const button = (label: string, kind: MoneyAct) => (
+    <WriteButton
+      type="button"
+      variant={UIVariant.SECONDARY}
+      onClick={() => setShown({ kind })}
+    >
+      {label}
+    </WriteButton>
+  );
+  /** The documents that open beside the statement. */
+  const opens = ({ document, documentId }: StatementLine) =>
+    document === "charge" ||
+    document === "collection" ||
+    document === "instalmentPlan"
+      ? () => setShown({ kind: "document", document, id: documentId })
+      : undefined;
   const item = {
     output: "account-statement",
     record: account,
@@ -67,12 +114,27 @@ const AccountTab = ({
   return (
     <>
       <ContentCard title="Güncel borç">
-        <AccountState balance={balanceOf(state.data)} />
+        <div className="hd-practice-stack">
+          <AccountState balance={balanceOf(state.data)} />
+          {holder !== null && (
+            <div className="hd-practice-actions">
+              {owed > 0 && button("Tahsil et", "collect")}
+              {holder.files.length > 0 && button("Ücret yaz", "charge")}
+              {holder.files.length > 0 && button("Kapora al", "deposit")}
+              {owed > 0 && file !== null && button("Ödeme planı yap", "plan")}
+            </div>
+          )}
+        </div>
       </ContentCard>
       <StatementTable
         rows={(statement.data?.rows ?? []).map((line) => ({
           ...line,
-          document: { label: line.label },
+          document: {
+            label: line.label,
+            ...(opens(line) === undefined
+              ? {}
+              : { onOpen: opens(line) as () => void }),
+          },
         }))}
         range={range}
         onRangeChange={setRange}
@@ -83,6 +145,36 @@ const AccountTab = ({
         onRetry={statement.reload}
         emptyText="Bu tarihler arasında hareket yok."
       />
+      {shown === null ? null : shown.kind === "collect" ? (
+        <CollectFor
+          account={account}
+          name={name}
+          suggested={owed}
+          onClose={close}
+          onCollected={done}
+        />
+      ) : shown.kind === "charge" ? (
+        <ChargeAddDialog client={file} onClose={close} onDone={done} />
+      ) : shown.kind === "deposit" ? (
+        <DepositDialog client={file} onClose={close} onTaken={done} />
+      ) : shown.kind === "plan" ? (
+        <InstalmentPlanDialog
+          client={file as Named}
+          onClose={close}
+          onDone={done}
+        />
+      ) : shown.document === "charge" ? (
+        <ChargeDrawer id={shown.id} onClose={close} onChanged={changed} />
+      ) : shown.document === "collection" ? (
+        <PaymentDrawer id={shown.id} onClose={close} onChanged={changed} />
+      ) : (
+        <InstalmentDrawer
+          id={shown.id}
+          name={name}
+          onClose={close}
+          onChanged={changed}
+        />
+      )}
     </>
   );
 };

@@ -8,7 +8,7 @@ import type { Engine, FieldProblem } from "@handijitcom/app-kit/program-react";
 import { useOpen as useOpenRoute } from "@handijitcom/app-kit/react";
 import { CLIENT_STATUSES } from "@handijitcom/engine-practice-management";
 import type { PracticeProgramDefinition } from "@handijitcom/engine-practice-management";
-import { Combobox, Field, toast } from "@handijitcom/ui";
+import { Combobox, Field, MoneyInput, toast } from "@handijitcom/ui";
 import type { StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
@@ -179,6 +179,35 @@ const RecordChoice = ({
   );
 };
 
+/** An amount asked for in a form, in kuruş. */
+const MoneyField = ({
+  label,
+  value,
+  onChange,
+  error,
+  hint,
+  isRequired = false,
+}: {
+  readonly label: string;
+  readonly value: number | null;
+  readonly onChange: (value: number | null) => void;
+  readonly error?: string | undefined;
+  readonly hint?: string | undefined;
+  readonly isRequired?: boolean;
+}): ReactElement => (
+  <Field label={label} isRequired={isRequired} error={error} hint={hint}>
+    {(props) => (
+      <MoneyInput
+        {...props}
+        minorDigits={2}
+        currency="TL"
+        value={value}
+        onChange={onChange}
+      />
+    )}
+  </Field>
+);
+
 /** "12 kayıt", or how many of them are drawn when the list is longer. */
 const countText = (page: Page<unknown> | null, noun: string): string =>
   page === null
@@ -198,6 +227,7 @@ export {
   countText,
   labelOf,
   LIST_LIMIT,
+  MoneyField,
   RecordChoice,
   sayError,
   statusBadge,

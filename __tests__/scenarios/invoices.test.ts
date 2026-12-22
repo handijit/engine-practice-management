@@ -428,3 +428,110 @@ describe("a quote", () => {
     );
   });
 });
+
+describe("what an account's invoice may still be written of", () => {
+  it("lists its own part of the charges no paper names yet", () => {
+    const { account, axaAccount, call, exam, extra, issue, owe } = openOffice();
+    const first = owe(exam);
+    const second = owe(extra);
+    const waiting = (of: string) =>
+      call<{ charge: string; amount: number }[]>("billing.invoice.waiting", {
+        account: of,
+      }).map(({ charge, amount }) => [charge, amount]);
+    expect(waiting(axaAccount)).toEqual([[first, tl(700)]]);
+    expect(waiting(account)).toHaveLength(2);
+    expect(waiting(account)).toContainEqual([first, tl(300)]);
+    expect(waiting(account)).toContainEqual([second, tl(300)]);
+    issue(account, [first]);
+    expect(waiting(account)).toEqual([[second, tl(300)]]);
+    // The institution's own part waits for the institution's invoice.
+    expect(waiting(axaAccount)).toHaveLength(1);
+    call("billing.externalDoc.set", {
+      charges: [second],
+      kind: "paper",
+      no: "A-12",
+      date: DAY,
+    });
+    expect(waiting(account)).toEqual([]);
+  });
+});
+
+describe("what the invoice's and the institution's screens stand on", () => {
+  it("gives the lines that can still be given back, by their charges", () => {
+    const { account, call, exam, extra, issue, open, owe } = openOffice();
+    const charges = [owe(exam), owe(extra)];
+    const { id } = issue(account, charges);
+    const returnable = (invoice: string) =>
+      (
+        open(invoice) as unknown as {
+          returnable: { charge: string; what: string; amount: number }[];
+        }
+      ).returnable;
+    expect(returnable(id)).toHaveLength(2);
+    expect(returnable(id)).toContainEqual({
+      charge: charges[0],
+      what: expect.stringContaining("Muayene") as string,
+      amount: tl(300),
+    });
+    const { id: back } = call<Issued>("billing.invoice.return", {
+      invoice: id,
+      charges: [charges[0]],
+      reason: "Yanlış hizmet",
+    });
+    expect(returnable(id).map(({ charge }) => charge)).toEqual([charges[1]]);
+    // The return invoice itself gives nothing back.
+    expect(returnable(back)).toEqual([]);
+  });
+
+  it("says whose account it is and which card it opens", () => {
+    const { account, axaAccount, ayse, call, refusal } = openOffice();
+    const holder = (of: string) =>
+      call("party.account.holder", { account: of });
+    expect(holder(account)).toEqual({
+      name: "Ayşe Demir",
+      isInstitution: false,
+      files: [{ id: ayse.id, name: "Ayşe Demir" }],
+      page: { view: "client", id: ayse.id },
+    });
+    expect(holder(axaAccount)).toMatchObject({
+      name: "AXA Sigorta A.Ş.",
+      isInstitution: true,
+      files: [],
+      page: { view: "institution", id: axaAccount },
+    });
+    expect(refusal("party.account.holder", { account: ayse.id })).toBe(
+      "Hesap bulunamadı."
+    );
+  });
+
+  it("opens an animal's debts at its owner, and names all the owner's animals", () => {
+    const clinic = openPractice();
+    const ece = clinic.owner("Ece Can");
+    const dogs = ["Boncuk", "Zeytin"].map((name) => clinic.animal(name, ece));
+    const account = clinic.file(dogs[0]?.id ?? "").accountId;
+    expect(clinic.call("party.account.holder", { account })).toEqual({
+      name: "Ece Can",
+      isInstitution: false,
+      files: dogs.map(({ id, name }) => ({ id, name })),
+      page: { view: "owner", id: ece.id },
+    });
+  });
+
+  it("names a collection in the statement by the payment it opens", () => {
+    const { account, call, extra, owe } = openOffice();
+    owe(extra);
+    const { id } = call<{ id: string }>("billing.collect", {
+      account,
+      amount: tl(100),
+      method: "cash",
+    });
+    const { rows } = call<{ rows: Values[] }>("party.account.statement", {
+      account,
+      from: DAY,
+      to: DAY,
+    });
+    expect(rows).toContainEqual(
+      expect.objectContaining({ document: "collection", documentId: id })
+    );
+  });
+});

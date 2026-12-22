@@ -17,12 +17,15 @@ import type { FC, ReactNode } from "react";
 import { createDocuments, DocumentsContext } from "./documents";
 import { helpOf } from "./help";
 import { menuOf, SETTINGS_ITEM, subjectOf } from "./menu";
+import { BillingPage } from "./pages/BillingPage";
 import { ClientPage } from "./pages/ClientPage";
 import { ClientsPage } from "./pages/ClientsPage";
+import { DayEndPage, DayEndsPage } from "./pages/DayEndPage";
 import { DisposalPage } from "./pages/DisposalPage";
 import { EmployeePage } from "./pages/EmployeePage";
 import { FormsPage } from "./pages/FormsPage";
 import { InstitutionsPage } from "./pages/InstitutionsPage";
+import { InvoicePage } from "./pages/InvoicePage";
 import { PrivacyPage } from "./pages/PrivacyPage";
 import { ServicesPage } from "./pages/ServicesPage";
 import { StaffPage } from "./pages/StaffPage";
@@ -33,6 +36,7 @@ import { ProcedurePage } from "./pages/ProcedurePage";
 import { ReportDetailScreen, ReportsScreen } from "./pages/ReportsScreen";
 import { ServicePage } from "./pages/ServicePage";
 import { SettingsScreen } from "./pages/SettingsScreen";
+import { StatementPage } from "./pages/StatementPage";
 import { TemplatePage } from "./pages/TemplatePage";
 import { TodayPage } from "./pages/TodayPage";
 import type { Route } from "./routes";
@@ -120,6 +124,25 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
         return <ServicePage key={route.id} id={route.id} />;
       case "disposal":
         return <DisposalPage key={route.id} id={route.id} />;
+      case "billing":
+        return (
+          <BillingPage
+            key={imports}
+            {...(route.tab === undefined ? {} : { tab: route.tab })}
+          />
+        );
+      case "invoice":
+        return <InvoicePage key={route.id} id={route.id} />;
+      case "institution-statement":
+        return (
+          <StatementPage
+            {...(route.id === undefined ? {} : { id: route.id })}
+          />
+        );
+      case "day-end":
+        return <DayEndPage />;
+      case "day-ends":
+        return <DayEndsPage />;
       case "services":
         return (
           <ServicesPage
