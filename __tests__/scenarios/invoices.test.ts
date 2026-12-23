@@ -158,6 +158,10 @@ describe("an invoice", () => {
     );
     expect(title).toMatch(/^Fatura SFT/);
     expect(html).toContain("600,00");
+    // 300,00 with its tax of 10 %: the line's price and its amount are both without it.
+    const [row] =
+      html.match(/<tr[^>]*>(?:(?!<\/tr>)[^])*Rapor[^]*?<\/tr>/u) ?? [];
+    expect(row?.match(/\d+,\d{2,}/gu)).toEqual(["272,73", "272,73"]);
   });
 
   it("says an institution its period, with names or without (S03)", () => {

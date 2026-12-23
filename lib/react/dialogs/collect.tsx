@@ -6,6 +6,7 @@ import {
   FormGrid,
   FormGridItem,
   formatMoney,
+  Input,
   Textarea,
   toast,
 } from "@handijitcom/ui";
@@ -141,6 +142,7 @@ const DepositDialog = ({
   const [client, setClient] = useState(given);
   const [amount, setAmount] = useState<number | null>(null);
   const [method, setMethod] = useState<PaymentMethod>("cash");
+  const [note, setNote] = useState("");
   const save = useSave(["client", "amount"]);
   return (
     <WriteFormDialog
@@ -149,7 +151,7 @@ const DepositDialog = ({
       title={given === null ? "Kapora al" : `Kapora al · ${given.name}`}
       submitLabel="Kaporayı al"
       isSubmitting={save.isSaving}
-      isDirty={amount !== null || client !== given}
+      isDirty={amount !== null || client !== given || note !== ""}
       error={save.error}
       onSubmit={async () => {
         const isDone = await save.run(async () => {
@@ -157,6 +159,7 @@ const DepositDialog = ({
             client: client?.id,
             amount,
             method: METHOD_OF[method],
+            note,
           });
           say(`${formatMoney(amount ?? 0)} kapora alındı.`, id);
         }, [
@@ -192,6 +195,21 @@ const DepositDialog = ({
         </FormGridItem>
         <FormGridItem span={12}>
           <MethodField value={method} onChange={setMethod} />
+        </FormGridItem>
+        <FormGridItem span={12}>
+          <Field
+            label="Ne için"
+            hint="Makbuza dosya numarası ve sıradaki randevuyla yazılır."
+          >
+            {(props) => (
+              <Input
+                {...props}
+                maxLength={200}
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+              />
+            )}
+          </Field>
         </FormGridItem>
       </FormGrid>
     </WriteFormDialog>

@@ -36,7 +36,9 @@ const registerMoneyOutputs = ({
       return receiptPrintData(
         {
           ...row,
-          description: [row.description, sentence].filter(Boolean).join(" "),
+          description: [row.description?.replace(/([^.!?])$/u, "$1."), sentence]
+            .filter(Boolean)
+            .join(" "),
         },
         { company }
       );

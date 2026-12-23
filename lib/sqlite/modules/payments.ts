@@ -27,6 +27,28 @@ import type { PracticeWorld } from "../world";
 
 const method = z.enum(PAY_METHODS);
 
+/** What a deposit is taken for, as its receipt says it: the file and the day it is given for. */
+const depositNote = (
+  world: PracticeWorld,
+  client: string,
+  note: string
+): string => {
+  const next = world.data.db
+    .prepare(
+      `SELECT MIN(s.starts_at) AS startsAt FROM practice_appointment t
+       JOIN scheduling_appointment s ON s.id = t.source_id
+       WHERE t.client_id = ? AND t.deleted_at IS NULL AND s.status = 'booked'
+         AND s.starts_at >= ?`
+    )
+    .get(client, world.clock.today()) as { startsAt: string | null };
+  const file = `${needFile(world, client).file_no} numaralı dosya`;
+  const what =
+    next.startsAt === null
+      ? file
+      : `${file}, ${next.startsAt.slice(0, 10).split("-").reverse().join(".")} randevusu`;
+  return note === "" ? what : `${note} (${what})`;
+};
+
 /** A record that is only read: its writes are the module's own operations. */
 const readOnly = (
   view: ReturnType<typeof tableView>,
@@ -233,14 +255,14 @@ const paymentsModule = (
           note: optionalText,
         }),
         write: true,
-        run: ({ client, ...paying }) => {
-          return receiptOf(
+        run: ({ client, note, ...paying }) =>
+          receiptOf(
             money.deposit({
               ...paying,
               account: needFile(world, client).account_id,
+              note: depositNote(world, client, note),
             })
-          );
-        },
+          ),
       }),
       "billing.payment.open": operation({
         input: z.object({ payment: id }),

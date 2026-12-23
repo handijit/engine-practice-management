@@ -254,7 +254,8 @@ const entity = z.enum(["animal", "client"]);
 
 /** `forms`: templates and answers, scores, what is measured, code lists, the user's own fields. */
 const formsModule = (world: PracticeWorld): OperationTable => {
-  const { bridge, data, hooks, operations, outputs, program, services } = world;
+  const { bridge, clock, data, hooks, operations, outputs, program, services } =
+    world;
   const { customFields, forms } = services;
   const measurements = createMeasurements(world);
   const profiles = createStore(data, PRACTICE_TABLE.form_profile);
@@ -441,6 +442,7 @@ const formsModule = (world: PracticeWorld): OperationTable => {
     ...records,
     ...formOps(operations, forms, {
       targetType: PRACTICE_RECORD_TYPES.client,
+      now: clock.now,
     }),
     ...operationTable(operations, "forms", {
       "party.custom.save": operation({

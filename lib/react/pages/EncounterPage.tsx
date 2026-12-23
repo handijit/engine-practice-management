@@ -190,6 +190,11 @@ const NEW_MEDICATION: Medication = {
 };
 
 /** The ten or so words of a long text. */
+/** A note's box grows with what is written, so that its headings are seen together. */
+const NOTE_ROWS = { least: 4, most: 16 } as const;
+const rowsOf = (text: string): number =>
+  Math.min(NOTE_ROWS.most, Math.max(NOTE_ROWS.least, text.split("\n").length));
+
 const Long = ({
   label,
   value,
@@ -205,7 +210,7 @@ const Long = ({
     {(props) => (
       <Textarea
         {...props}
-        rows={4}
+        rows={rowsOf(value)}
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />

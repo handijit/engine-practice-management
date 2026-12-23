@@ -253,8 +253,10 @@ describe("a program's sector", () => {
       list("followups.rule").rows.map(({ trigger }) => trigger)
     ).not.toContain("plan_item_postponed");
     expect(
-      call<{ id: string }[]>("dashboard.report.list").map(({ id }) => id)
-    ).not.toContain("plan-decisions");
+      call<{ reports: { id: string }[] }[]>("dashboard.report.list").flatMap(
+        ({ reports }) => reports.map(({ id }) => id)
+      )
+    ).toEqual(expect.not.arrayContaining(["plan-decisions"]));
   });
 
   it("begins with the program's own kinds of goods", () => {

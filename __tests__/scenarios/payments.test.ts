@@ -258,18 +258,35 @@ describe("a deposit", () => {
     expect(till.balance()).toBe(-tl(500));
     expect(till.openOf(till.owe(800))).toBe(tl(300));
     expect(till.payment(id)).toMatchObject({ kind: "down_payment" });
-    expect(
-      till.call<{ html: string }>("outputs.render", {
-        output: "receipt",
-        record: id,
-      }).html
-    ).toContain("Cayma parası değildir");
-    till.call("billing.deposit.take", {
+    const { html } = till.call<{ html: string }>("outputs.render", {
+      output: "receipt",
+      record: id,
+    });
+    expect(html).toContain("Cayma parası değildir");
+    expect(html).toMatch(/20 Ocak(?:'|&#39;)a kadar \(\d+ numaralı dosya\)\./u);
+    // What was taken and what for; what somebody owes is not this paper's to say.
+    expect(html).not.toMatch(/bakiye|alacağınız|borcunuz/iu);
+    till.call("calendar.book", {
+      client: till.ayse.id,
+      service: till.exam.id,
+      staff: till.doctor.id,
+      startsAt: `${DAY}T17:00`,
+    });
+    const again = till.call<Taken>("billing.deposit.take", {
       client: till.ayse.id,
       amount: tl(100),
       method: "cash",
     });
     expect(till.balance()).toBe(tl(200));
+    expect(
+      till.call<{ note: string }>("billing.payment.open", { payment: again.id })
+        .note
+    ).toMatch(
+      new RegExp(
+        `^\\d+ numaralı dosya, ${DAY.split("-").reverse().join("\\.")} randevusu$`,
+        "u"
+      )
+    );
   });
 });
 
