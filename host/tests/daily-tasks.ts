@@ -1,4 +1,5 @@
 // The practice's daily tasks (ux/practice-management.md section 3) as clicks.
+import { addMonths, today } from "@handijitcom/date";
 import type { QaPage } from "@handijitcom/qa";
 import type { Page } from "@playwright/test";
 
@@ -94,7 +95,7 @@ const DAILY_TASKS = [
       await dialog(page).getByRole("button", { name: "Kaydet" }).click();
       await dialog(page).waitFor({ state: "hidden" });
       await click(page, "Bitir");
-      await dialog(page).getByLabel("Sonraki kontrol").fill("2027-03-22");
+      await dialog(page).getByLabel("Sonraki kontrol").fill(addMonths(today(), 3));
       await dialog(page).getByRole("button", { name: "Bitir" }).click();
     },
     "Kapandı"
