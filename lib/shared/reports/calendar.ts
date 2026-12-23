@@ -110,8 +110,8 @@ const occupancy = (term: Term): ReportDefinition => ({
   keywords: "doluluk boş iş yükü oda cihaz ünit yoğunluk",
   source: (values) => ({
     sql: `WITH RECURSIVE span AS (
-        SELECT COALESCE(?1, MIN(substr(starts_at, 1, 10))) AS first,
-          COALESCE(?2, MAX(substr(starts_at, 1, 10))) AS last FROM scheduling_allocation),
+        SELECT COALESCE(?1, (SELECT substr(MIN(starts_at), 1, 10) FROM scheduling_allocation)) AS first,
+          COALESCE(?2, (SELECT substr(MAX(starts_at), 1, 10) FROM scheduling_allocation)) AS last),
       day AS (
         SELECT first AS date FROM span WHERE first IS NOT NULL
         UNION ALL SELECT date(date, '+1 day') FROM day, span WHERE date < last),

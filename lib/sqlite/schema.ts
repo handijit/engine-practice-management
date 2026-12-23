@@ -193,7 +193,7 @@ const TABLES = {
       valid_to: optionalDay,
     },
     search: ["title"],
-    index: [["client_id", "status"], ["staff_id"]],
+    index: [["client_id", "status"], ["staff_id"], ["presented_on"]],
     checks: [
       "status <> 'declined' OR decline_reason <> ''",
       "revision = 1 OR revision_reason <> ''",
@@ -399,7 +399,11 @@ const TABLES = {
       ref_low: optionalSigned("qty4"),
       ref_high: optionalSigned("qty4"),
     },
-    index: [["client_id", "measure_type_id", "measured_on"], ["encounter_id"]],
+    index: [
+      ["client_id", "measure_type_id", "measured_on"],
+      ["encounter_id"],
+      ["measured_on"],
+    ],
   },
   // stock
   usage: {
@@ -442,7 +446,7 @@ const TABLES = {
       status: choice(["sent", "returned", "rework", "cancelled"]),
       trial_appointment_id: optionalRef("practice_appointment"),
     },
-    index: [["status", "expected_on"], ["client_id"]],
+    index: [["status", "expected_on"], ["client_id"], ["sent_on"]],
   },
   // reception
   reception: {
