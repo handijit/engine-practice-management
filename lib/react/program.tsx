@@ -14,6 +14,7 @@ import type {
   FirstStartSetup,
   ProgramFrameProps,
 } from "@handijitcom/app-kit/program-react";
+import { PatternState } from "@handijitcom/app-kit/react";
 import type { SearchHit } from "@handijitcom/app-kit/react";
 import {
   recordsOf,
@@ -106,12 +107,20 @@ const setupOf = (
   },
 });
 
-/** The kind of practice the file was set up as; until it is read nothing is drawn. */
+/**
+ * The screens once the kind of practice the file was set up as is read: a long wait says itself,
+ * a read that fails is tried again from the screen. Read again after a restore: the other file may
+ * be another kind's.
+ */
 const Kind = ({
+  isKnown,
   onRead,
+  children,
 }: {
+  readonly isKnown: boolean;
   readonly onRead: (chosen: readonly string[]) => void;
-}): null => {
+  readonly children: ReactNode;
+}): ReactNode => {
   const { call } = useEngine();
   const load = useLoad(
     () =>
@@ -125,7 +134,16 @@ const Kind = ({
   useEffect(() => {
     if (chosen !== undefined) onRead(chosen);
   }, [chosen, onRead]);
-  return null;
+  if (isKnown) return children;
+  return load.error === null ? (
+    <p className="hd-day-start" role="status">
+      Dosyalarınız açılıyor…
+    </p>
+  ) : (
+    <PatternState error={load.error} onRetry={load.reload}>
+      {null}
+    </PatternState>
+  );
 };
 
 /** A whole program on the engine: app-kit's frame with the program's menu and screens. */
@@ -396,11 +414,16 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
         >
           <DocumentsContext value={documents}>
             <SlotsContext value={slots}>
-              {/* Read again after a restore: the other file may be another kind's. */}
-              {program.setup !== null && <Kind onRead={readKind} />}
-              {chosen !== null && (
-                <DayStart channel="shell.day.start">{screenOf(route)}</DayStart>
-              )}
+              {/* Outside: what the wait is for is said from the first moment of a large file. */}
+              <DayStart channel="shell.day.start">
+                {program.setup === null ? (
+                  screenOf(route)
+                ) : (
+                  <Kind isKnown={chosen !== null} onRead={readKind}>
+                    {screenOf(route)}
+                  </Kind>
+                )}
+              </DayStart>
             </SlotsContext>
           </DocumentsContext>
         </EngineProvider>
