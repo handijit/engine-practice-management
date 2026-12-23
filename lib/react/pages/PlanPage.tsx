@@ -540,7 +540,7 @@ const PlanPage = ({
           ...planTabs.map(({ render, ...slot }) => ({
             ...slot,
             frame: "cards" as const,
-            content: render(id),
+            content: plan === null ? null : render(id, status),
           })),
           {
             id: "goals",

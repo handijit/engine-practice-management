@@ -32,7 +32,8 @@ type EncounterTab = {
 type PlanTab = {
   readonly id: string;
   readonly label: string;
-  readonly render: (planId: string) => ReactNode;
+  /** `status` as the plan stands: a draft is written in, any other is read. */
+  readonly render: (planId: string, status: string) => ReactNode;
 };
 
 /** A page of the sector with its own place in the sidebar (`{ view: "sector:<id>", id }`). */
