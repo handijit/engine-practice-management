@@ -18,12 +18,12 @@ export const menu = (page: Page, name: string) =>
 /** The same, leaving behind what an earlier press changed on the page: the program asks first. */
 export const leaveTo = async (page: Page, name: string): Promise<void> => {
   await menu(page, name);
-  const leave = page.getByRole("button", { name: "Kaydetmeden devam et" });
-  // Nothing on the screen says that no question will come.
-  await leave.waitFor({ timeout: 400 }).then(
-    () => leave.click(),
-    () => undefined
+  // The press itself draws the question: two frames later it is there, or was not asked.
+  await page.evaluate(
+    "new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))"
   );
+  const leave = page.getByRole("button", { name: "Kaydetmeden devam et" });
+  if ((await leave.count()) > 0) await leave.click();
 };
 
 export const settings = async (page: Page, section: string): Promise<void> => {

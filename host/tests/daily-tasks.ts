@@ -2,7 +2,7 @@
 import type { QaPage } from "@handijitcom/qa";
 import type { Page } from "@playwright/test";
 
-import { click, menu, openRow, tab } from "./drive";
+import { click, leaveTo, openRow, tab } from "./drive";
 
 const asPage = (page: QaPage): Page => page as unknown as Page;
 const dialog = (page: Page) => page.getByRole("dialog").last();
@@ -39,12 +39,8 @@ const task = (
 const screen = (name: string, item: string, listTab?: RegExp) => ({
   name,
   open: async (page: QaPage): Promise<void> => {
-    await menu(asPage(page), item);
     // The task before may have left something half written (the day-end count): it is dropped.
-    const leave = asPage(page).getByRole("button", {
-      name: "Kaydetmeden devam et",
-    });
-    if (await leave.isVisible()) await leave.click();
+    await leaveTo(asPage(page), item);
     if (listTab !== undefined) await tab(asPage(page), listTab);
   },
 });
