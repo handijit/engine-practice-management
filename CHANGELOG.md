@@ -21,4 +21,4 @@ All notable changes to this package are documented here. The format follows
 - It records and shows: no dose is worked out, no value is marked as out of range, no score is read.
 - The guided tours, Yardım, and the click budgets of the daily tasks.
 - A list longer than 200 rows is read on with "Daha fazla göster"; files, papers and sums read their lists whole.
-- Requires app-kit ^8.15.0, data ^2.17.1, domain-dynamic-form ^1.8.0, domain-scheduling ^1.5.0 and electron ^2.6.1.
+- Requires app-kit ^8.15.1, data ^2.18.0, engine-kit ^2.23.0, domain-custom-field ^1.4.0, domain-dynamic-form ^1.8.0, domain-scheduling ^1.5.0, domain-treasury ^3.13.0 and electron ^2.6.1.
