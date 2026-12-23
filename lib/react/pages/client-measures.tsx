@@ -109,7 +109,13 @@ const Course = ({
       b.points.length - a.points.length ||
       a.name.localeCompare(b.name, "tr")
   );
-  const shown = courses.find(({ key }) => key === asked) ?? courses[0];
+  // Until one is asked for: the first that changed, not a height that stays the same.
+  const shown =
+    courses.find(({ key }) => key === asked) ??
+    courses.find(({ points }) =>
+      points.some(({ value }) => value !== points[0]?.value)
+    ) ??
+    courses[0];
   if (shown === undefined) return null;
   return (
     <TableCard title="Değişim">
