@@ -12,6 +12,7 @@ import { FollowupResultDialog } from "@handijitcom/domain-reminder/react";
 import {
   FOLLOWUP_STATUSES,
   FOLLOWUP_TABS,
+  isFollowupKindOf,
 } from "@handijitcom/engine-practice-management";
 import {
   DateField,
@@ -491,9 +492,9 @@ const FollowupsPage = ({
           ...profile.followups.map(({ id, label }) =>
             list(`sector:${id}`, label, [id])
           ),
-          ...FOLLOWUP_TABS.map(({ id, label, kinds }) =>
-            list(id, label, kinds)
-          ),
+          ...FOLLOWUP_TABS.filter(({ kinds }) =>
+            kinds.some((kind) => isFollowupKindOf(profile, kind))
+          ).map(({ id, label, kinds }) => list(id, label, kinds)),
           rules,
         ]}
       />

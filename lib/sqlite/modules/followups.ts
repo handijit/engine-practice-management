@@ -16,6 +16,7 @@ import {
   FOLLOWUP_RULE,
   FOLLOWUP_STATUSES,
   followupKindsOf,
+  isFollowupKindOf,
   MANUAL_FOLLOWUP,
   measureField,
   practiceError,
@@ -93,6 +94,7 @@ const whenOf = ({ params, trigger }: FollowupRule): string => {
 /** The rules of Takip › Kurallar: the program's, and those the practice wrote. */
 const ruleRecord = ({
   data,
+  program,
   services: { followups },
 }: PracticeWorld): RecordService => {
   const { rules } = followups;
@@ -132,6 +134,7 @@ const ruleRecord = ({
       };
       const rows = rules
         .list()
+        .filter(({ trigger }) => isFollowupKindOf(program, trigger))
         .toSorted((one, other) => order(one) - order(other))
         .map(asRow);
       return { rows, total: rows.length };

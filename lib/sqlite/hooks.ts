@@ -45,6 +45,13 @@ type PracticeEvent =
       readonly staffId: string | null;
       readonly on: string;
     }
+  /** A plan's newer version was opened: what a sector wrote in the old one is copied to it. */
+  | {
+      readonly type: "practice.plan.revised";
+      readonly fromId: string;
+      readonly toId: string;
+      readonly clientId: string;
+    }
   /** Sessions were sold together; the price is in kuruş. */
   | {
       readonly type: "practice.package.sold";
@@ -267,6 +274,8 @@ type PracticeHooks = {
   readonly statementSources: Map<string, StatementSource>;
   /** Why a file must not be destroyed yet (an open plan); null when nothing holds it. */
   readonly disposalHolds: ((clientId: string) => string | null)[];
+  /** How much a sector wrote in a plan (a diet's lines): an empty one is not given to anybody. */
+  readonly planContent: ((planId: string) => number)[];
   /** What a charged work cost outside (a laboratory's bill), by its charge, in kuruş. */
   readonly workCost: ((chargeId: string) => number)[];
   /** How many of a service were charged when the client was admitted. */
@@ -286,6 +295,7 @@ const createHooks = (events: EventBus): PracticeHooks => ({
   dossier: [],
   statementSources: new Map(),
   disposalHolds: [],
+  planContent: [],
   workCost: [],
   chargedAtDesk: [],
   disposalGroups: [],

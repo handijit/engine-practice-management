@@ -113,6 +113,71 @@ describe("a program's sector", () => {
     expect(skills()).toEqual(["a", "b"]);
   });
 
+  it("gives its plans as they are when what is in them is its own", () => {
+    let written = 0;
+    const revised: unknown[] = [];
+    const program = definePracticeProgram({
+      id: "deneme",
+      name: "Deneme",
+      glyph: "program-frame",
+      plans: { kind: "diet", isPriced: false, output: "deneme-plan" },
+    });
+    expect(program.plans.output).toBe("deneme-plan");
+    const practice = openPractice({
+      program,
+      sector: {
+        operations: (world) => {
+          world.hooks.planContent.push(() => written);
+          world.hooks.events.on("practice.plan.revised", (event) => {
+            revised.push(event);
+          });
+          return {};
+        },
+      },
+    });
+    const { add, call, client, get, list, refusal } = practice;
+    const ayse = client("Ayşe Yılmaz");
+    const plan = add("plans.plan", {
+      client: ayse.id,
+      title: "Beslenme planı",
+      plan_kind: "diet",
+    });
+    const statusOf = (id: string) => get("plans.plan", id)["plan_status"];
+    expect(refusal("plans.finish", { plan: plan.id })).toBe("WRONG_STATUS");
+    // Nothing is written in it yet: neither the sector's lines nor a goal.
+    expect(refusal("plans.give", { plan: plan.id })).toBe("INVALID");
+    written = 3;
+    call("plans.give", { plan: plan.id });
+    expect(get("plans.plan", plan.id)).toMatchObject({
+      plan_status: "in_progress",
+      presented_on: "2026-12-22",
+    });
+    expect(refusal("plans.give", { plan: plan.id })).toBe("WRONG_STATUS");
+
+    const { id: next } = call<{ id: string }>("plans.revise", {
+      plan: plan.id,
+      reason: "Kontrol",
+    });
+    expect(revised).toEqual([
+      expect.objectContaining({
+        fromId: plan.id,
+        toId: next,
+        clientId: ayse.id,
+      }),
+    ]);
+    call("plans.give", { plan: next });
+    call("plans.finish", { plan: next });
+    expect(statusOf(next)).toBe("completed");
+    expect(statusOf(plan.id)).toBe("superseded");
+    // What belongs to priced items is not in the program.
+    expect(
+      list("followups.rule").rows.map(({ trigger }) => trigger)
+    ).not.toContain("plan_item_postponed");
+    expect(
+      call<{ id: string }[]>("dashboard.report.list").map(({ id }) => id)
+    ).not.toContain("plan-decisions");
+  });
+
   it("begins with the program's own kinds of goods", () => {
     const groups = (practice: ReturnType<typeof openPractice>) =>
       practice.list("catalog.group").rows.map(({ name }) => name);

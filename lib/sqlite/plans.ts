@@ -101,6 +101,10 @@ type PracticePlans = {
   /** Refuses a plan a newer revision replaced. */
   readonly needCurrent: (id: string) => PlanRow;
   readonly present: (id: string) => void;
+  /** A plan of the sector's own content goes to the client: there is no price to say yes to. */
+  readonly give: (id: string) => void;
+  /** It has served its time. */
+  readonly finish: (id: string) => void;
   readonly decide: (id: string, decisions: readonly PlanDecision[]) => void;
   /** The plan's next revision; what goes on moves to it with everything that hangs on it. */
   readonly revise: (id: string, reason: string) => string;
@@ -170,6 +174,29 @@ const createPlans = ({
     if (itemsOf(id).length === 0)
       throw practiceError("INVALID", "Önce plana kalem ekleyin.");
     settle(id, { presented_on: clock.today() });
+  };
+
+  const give: PracticePlans["give"] = (id) => {
+    const row = needCurrent(id);
+    if (row.status !== "draft")
+      throw practiceError("WRONG_STATUS", "Bu plan zaten verildi.");
+    const written = hooks.planContent.reduce(
+      (sum, count) => sum + count(id),
+      goals.list({ where: "plan_id = ?", params: [id] }).length
+    );
+    if (written === 0)
+      throw practiceError("INVALID", "Plan boş; önce içini yazın.");
+    plans.update(id, row.version, {
+      status: "in_progress",
+      presented_on: clock.today(),
+      decided_on: clock.today(),
+    });
+  };
+  const finish: PracticePlans["finish"] = (id) => {
+    const row = needCurrent(id);
+    if (row.status !== "in_progress" || itemsOf(id).length > 0)
+      throw practiceError("WRONG_STATUS", "Yalnız süren plan bitirilir.");
+    plans.update(id, row.version, { status: "completed" });
   };
 
   const decide: PracticePlans["decide"] = (id, decisions) => {
@@ -272,6 +299,12 @@ const createPlans = ({
       goals.update(goal["id"] as string, goal["version"] as number, {
         plan_id: next,
       });
+    hooks.events.emit({
+      type: "practice.plan.revised",
+      fromId: id,
+      toId: next,
+      clientId: row.client_id,
+    });
     return next;
   };
 
@@ -334,6 +367,8 @@ const createPlans = ({
     itemsOf,
     needCurrent,
     present,
+    give,
+    finish,
     decide,
     revise,
     advance,

@@ -101,12 +101,19 @@ const FOLLOWUP_TABS = Object.freeze([
   { id: "documents", label: "Belge bitişi", kinds: ["document_expiry"] },
 ] as const);
 
+/** Whether a reason belongs to a program: only a plan of priced items is left half done. */
+const isFollowupKindOf = (
+  { plans }: { readonly plans: { readonly isPriced: boolean } },
+  kind: string
+): boolean => plans.isPriced || kind !== "plan_item_postponed";
+
 export type { SectorFollowupKind, StepKind, ValueKind };
 export {
   FOLLOWUP_KINDS,
   FOLLOWUP_STATUSES,
   FOLLOWUP_TABS,
   followupKindsOf,
+  isFollowupKindOf,
   MANUAL_FOLLOWUP,
   STEP_KINDS,
 };

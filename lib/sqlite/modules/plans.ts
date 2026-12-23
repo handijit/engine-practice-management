@@ -491,17 +491,19 @@ const plansModule = (
         { header: "Adet", kind: "number" },
         { header: "Tutar", kind: "money" },
       ],
-      rows: plansOf(clientId).flatMap((plan) =>
-        plans
-          .itemsOf(plan.id)
-          .map((item) => [
-            plan.title,
-            labelOf(PLAN_STATUSES, plan.status),
-            nameOf(item.service_id),
-            item.quantity,
-            itemTotal(item) / 100,
-          ])
-      ),
+      rows: plansOf(clientId).flatMap((plan): (number | string | null)[][] => {
+        const named = [plan.title, labelOf(PLAN_STATUSES, plan.status)];
+        const items = plans.itemsOf(plan.id);
+        // One of the sector's own content is still a plan the person has.
+        return items.length === 0
+          ? [[...named, "", null, null]]
+          : items.map((item) => [
+              ...named,
+              nameOf(item.service_id),
+              item.quantity,
+              itemTotal(item) / 100,
+            ]);
+      }),
     },
     {
       name: program.term("goal.plural"),
@@ -564,6 +566,22 @@ const plansModule = (
         undo: "Plan sunuldu",
         run: ({ plan }) => {
           plans.present(plan);
+          return { status: plans.plan(plan).status };
+        },
+      }),
+      "plans.give": operation({
+        input: z.object({ plan: id }),
+        undo: "Plan verildi",
+        run: ({ plan }) => {
+          plans.give(plan);
+          return { status: plans.plan(plan).status };
+        },
+      }),
+      "plans.finish": operation({
+        input: z.object({ plan: id }),
+        undo: "Plan bitirildi",
+        run: ({ plan }) => {
+          plans.finish(plan);
           return { status: plans.plan(plan).status };
         },
       }),

@@ -6,6 +6,7 @@ import type { ConsentDraft } from "./consent-texts";
 import { followupKindsOf } from "./followups";
 import type { SectorFollowupKind } from "./followups";
 import { MODULE_LIST, MODULE_NEEDS } from "./modules";
+import type { PLAN_KINDS } from "./records/plans";
 import { PRODUCT_GROUPS } from "./records/stock";
 import { ENGINE_TERMS } from "./terms";
 
@@ -73,6 +74,24 @@ type PracticeSetup = {
   }[];
 };
 
+/** What a program's plans are made of. */
+type PracticePlansOf = {
+  /** The one kind of its plans; null: asked of each. */
+  readonly kind: (typeof PLAN_KINDS)[number]["value"] | null;
+  /**
+   * Priced services the client says yes or no to (a dental clinic's); false when a plan is what
+   * the sector writes in it (a diet's meals) and it is simply given to the client.
+   */
+  readonly isPriced: boolean;
+  /** The printout of a plan: the sector's own code, or the engine's. */
+  readonly output: string;
+};
+const PRICED_PLANS: PracticePlansOf = {
+  kind: null,
+  isPriced: true,
+  output: "plan",
+};
+
 /** What a program's sector file says (engine document section 8). */
 type PracticeProgramSpec = {
   /** The program's id at Han Dijit; it names its licence, backups and update feed. */
@@ -104,15 +123,18 @@ type PracticeProgramSpec = {
   readonly outputNames?: Readonly<Record<string, string>>;
   /** The sector's own reasons to call, each a tab of Takip; default none. */
   readonly followups?: readonly SectorFollowupKind[];
+  /** What its plans are made of; default priced services of any kind. */
+  readonly plans?: Partial<PracticePlansOf>;
   /** The question of the first start; default none. */
   readonly setup?: PracticeSetup;
 };
 
 /** A program on the engine: the one object its three processes read. */
 type PracticeProgramDefinition = Readonly<
-  Required<Omit<PracticeProgramSpec, "lists" | "setup">>
+  Required<Omit<PracticeProgramSpec, "lists" | "plans" | "setup">>
 > & {
   readonly lists: PracticeLists;
+  readonly plans: PracticePlansOf;
   readonly setup: PracticeSetup | null;
   readonly isModuleOn: (module: string) => boolean;
   /** A word of the program; the key itself when it has none. */
@@ -138,6 +160,7 @@ const definePracticeProgram = ({
   channels = {},
   outputNames = {},
   followups = [],
+  plans = {},
   setup,
 }: PracticeProgramSpec): PracticeProgramDefinition => {
   checkProfile(
@@ -169,6 +192,7 @@ const definePracticeProgram = ({
     channels,
     outputNames,
     followups,
+    plans: { ...PRICED_PLANS, ...plans },
     setup: setup ?? null,
     terms: ENGINE_TERMS.all(terms),
     isModuleOn: (module: string) => modules.includes(module),
@@ -180,6 +204,7 @@ const definePracticeProgram = ({
 
 export type {
   PracticeLists,
+  PracticePlansOf,
   MenuItemId,
   PracticeProgramDefinition,
   PracticeProgramSpec,

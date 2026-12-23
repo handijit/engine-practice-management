@@ -120,7 +120,7 @@ type Dialog =
 /** Plan: its items by phase, what the client said, its goals and its quotes. */
 const PlanPage = ({
   id,
-  tab = "items",
+  tab: asked,
 }: {
   readonly id: string;
   readonly tab?: string;
@@ -129,7 +129,10 @@ const PlanPage = ({
   const navigation = useNavigation<Route>();
   const open = useOpen();
   const slots = useSlots();
-  const hasQuotes = profile.isModuleOn("quotes");
+  const { isPriced, kind: planKind, output } = profile.plans;
+  const hasQuotes = isPriced && profile.isModuleOn("quotes");
+  const planTabs = slots.planTabs ?? [];
+  const tab = asked ?? (isPriced ? "items" : (planTabs[0]?.id ?? "goals"));
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const load = useLoad(async () => {
     const [plan, items, goals, { rows: revisions }] = await Promise.all([
@@ -193,7 +196,18 @@ const PlanPage = ({
   /** Shown without a paper; a quote presents the plan itself. */
   const present = (): void =>
     run("plans.present", { plan: id }, `${term("plan")} sunuldu.`);
-  const next = isDraft
+  const nextOfContent = isDraft
+    ? {
+        label: "Planı ver",
+        onClick: () => run("plans.give", { plan: id }, "Plan verildi."),
+      }
+    : status === "in_progress"
+      ? {
+          label: "Randevu ver",
+          onClick: () => setDialog({ kind: "book", item: undefined }),
+        }
+      : undefined;
+  const nextOfItems = isDraft
     ? items.length === 0
       ? {
           label: "Kalem ekle",
@@ -216,6 +230,7 @@ const PlanPage = ({
             onClick: () => setDialog({ kind: "book", item: agreed[0] }),
           }
         : undefined;
+  const next = isPriced ? nextOfItems : nextOfContent;
   const opens = (
     kind:
       | "decide"
@@ -361,7 +376,7 @@ const PlanPage = ({
                       />
                     </>
                   )}
-                  {` · ${formatMoney(plan.total)}`}
+                  {isPriced && ` · ${formatMoney(plan.total)}`}
                   {plan.revision > 1 && ` · ${String(plan.revision)}. sürüm`}
                 </>
               ),
@@ -380,7 +395,7 @@ const PlanPage = ({
                 {
                   id: "print",
                   label: "Planı yazdır",
-                  onSelect: () => void print({ output: "plan", record: id }),
+                  onSelect: () => void print({ output, record: id }),
                 },
                 ...(isOld
                   ? []
@@ -412,11 +427,30 @@ const PlanPage = ({
                       opens("edit", "Bilgileri düzenle"),
                       ...(isDraft
                         ? [
-                            opens("remove", "Boş planı sil", {
-                              isDanger: true,
-                            }),
+                            opens(
+                              "remove",
+                              isPriced ? "Boş planı sil" : "Planı sil",
+                              {
+                                isDanger: true,
+                              }
+                            ),
                           ]
                         : [opens("revise", "Yeni sürüm aç")]),
+                      ...(!isPriced && status === "in_progress"
+                        ? [
+                            {
+                              id: "finish",
+                              label: "Planı bitir",
+                              isWrite: true,
+                              onSelect: () =>
+                                run(
+                                  "plans.finish",
+                                  { plan: id },
+                                  "Plan bitirildi."
+                                ),
+                            },
+                          ]
+                        : []),
                     ]),
               ]
         }
@@ -427,74 +461,83 @@ const PlanPage = ({
         onRetry={load.reload}
         testId="plan"
         tabs={withAlertNote(plan?.client_alert, [
-          {
-            id: "items",
-            label: "Kalemler",
-            count: items.length,
-            frame: "cards",
-            content: (
-              <>
-                {plan !== null && textOf(plan, "decline_reason") !== null && (
-                  <Alert tone="info" title="Vazgeçme nedeni">
-                    {textOf(plan, "decline_reason")}
-                  </Alert>
-                )}
-                {(phases.length === 0 ? [{ name: "", items: [] }] : phases).map(
-                  ({ name, items: rows }, index) => {
-                    const title =
-                      name === ""
-                        ? phases.length > 1
-                          ? "Fazı yazılmamış"
-                          : "Kalemler"
-                        : name;
-                    return (
-                      <TableCard
-                        key={name}
-                        title={title}
-                        toolbar={
-                          isDraft && items.length > 0 && index === 0
-                            ? addButton("Kalem ekle", "item")
-                            : undefined
-                        }
-                        totals={
-                          phases.length > 1 && (
-                            <TotalsList
-                              items={[
-                                {
-                                  term: `${title} toplamı`,
-                                  description: formatMoney(
-                                    rows.reduce(
-                                      (sum, { total }) => sum + total,
-                                      0
-                                    )
-                                  ),
-                                },
-                              ]}
+          ...(!isPriced
+            ? []
+            : [
+                {
+                  id: "items",
+                  label: "Kalemler",
+                  count: items.length,
+                  frame: "cards" as const,
+                  content: (
+                    <>
+                      {plan !== null &&
+                        textOf(plan, "decline_reason") !== null && (
+                          <Alert tone="info" title="Vazgeçme nedeni">
+                            {textOf(plan, "decline_reason")}
+                          </Alert>
+                        )}
+                      {(phases.length === 0
+                        ? [{ name: "", items: [] }]
+                        : phases
+                      ).map(({ name, items: rows }, index) => {
+                        const title =
+                          name === ""
+                            ? phases.length > 1
+                              ? "Fazı yazılmamış"
+                              : "Kalemler"
+                            : name;
+                        return (
+                          <TableCard
+                            key={name}
+                            title={title}
+                            toolbar={
+                              isDraft && items.length > 0 && index === 0
+                                ? addButton("Kalem ekle", "item")
+                                : undefined
+                            }
+                            totals={
+                              phases.length > 1 && (
+                                <TotalsList
+                                  items={[
+                                    {
+                                      term: `${title} toplamı`,
+                                      description: formatMoney(
+                                        rows.reduce(
+                                          (sum, { total }) => sum + total,
+                                          0
+                                        )
+                                      ),
+                                    },
+                                  ]}
+                                />
+                              )
+                            }
+                          >
+                            <DataTable<Row>
+                              label={title}
+                              rows={[...rows]}
+                              getRowKey={(row) => row.id}
+                              emptyMessage="Yapılacak işleri kalem kalem yazın."
+                              columns={itemColumns}
+                              {...(isDraft
+                                ? {
+                                    onRowActivate: (row: Row) =>
+                                      setDialog({
+                                        kind: "item",
+                                        row: row as Item,
+                                      }),
+                                  }
+                                : {})}
                             />
-                          )
-                        }
-                      >
-                        <DataTable<Row>
-                          label={title}
-                          rows={[...rows]}
-                          getRowKey={(row) => row.id}
-                          emptyMessage="Yapılacak işleri kalem kalem yazın."
-                          columns={itemColumns}
-                          {...(isDraft
-                            ? {
-                                onRowActivate: (row: Row) =>
-                                  setDialog({ kind: "item", row: row as Item }),
-                              }
-                            : {})}
-                        />
-                      </TableCard>
-                    );
-                  }
-                )}
-              </>
-            ),
-          },
-          ...(slots.planTabs ?? []).map(({ render, ...slot }) => ({
+                          </TableCard>
+                        );
+                      })}
+                    </>
+                  ),
+                },
+              ]),
+          ...planTabs.map(({ render, ...slot }) => ({
             ...slot,
             frame: "cards" as const,
             content: render(id),
@@ -669,7 +712,12 @@ const PlanPage = ({
           record="plan"
           title={plan.title}
           row={plan}
-          fields={["title", "plan_kind", "staff", "valid_to"]}
+          fields={[
+            "title",
+            ...(planKind === null ? ["plan_kind"] : []),
+            "staff",
+            "valid_to",
+          ]}
           onClose={close}
           onSaved={changed}
         />
@@ -722,7 +770,11 @@ const PlanPage = ({
       ) : dialog.kind === "revise" ? (
         <ReasonDialog
           title="Yeni sürüm açılsın mı?"
-          description="Bu sürüm olduğu gibi kalır; yapılan kalemler yeni sürüme geçer, ötekiler orada değiştirilir."
+          description={
+            isPriced
+              ? "Bu sürüm olduğu gibi kalır; yapılan kalemler yeni sürüme geçer, ötekiler orada değiştirilir."
+              : "Bu sürüm olduğu gibi kalır; içi yeni sürüme kopyalanır ve orada değiştirilir."
+          }
           submitLabel="Yeni sürüm aç"
           onClose={close}
           onSubmit={async (reason) => {
@@ -739,7 +791,11 @@ const PlanPage = ({
           isOpen
           variant="destructive"
           title={`${plan.title} silinsin mi?`}
-          description="Yalnız kalemi ve hedefi olmayan, sunulmamış plan silinir."
+          description={
+            isPriced
+              ? "Yalnız kalemi ve hedefi olmayan, sunulmamış plan silinir."
+              : "Henüz verilmemiş plan, içindekilerle birlikte silinir."
+          }
           confirmLabel="Sil"
           onClose={close}
           onConfirm={() =>

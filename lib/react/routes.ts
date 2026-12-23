@@ -9,7 +9,14 @@ type ServicesTab = "services" | "packages" | "price-lists";
 type InstitutionsTab = "institutions" | "coverage";
 type FormsTab = "templates" | "measures" | "diagnoses" | "fields";
 type CalendarTab = "calendar" | "places" | "rules" | "waitlist";
-type PlansTab = "presented" | "partial" | "running" | "postponed" | "all";
+type PlansTab =
+  | "draft"
+  | "completed"
+  | "presented"
+  | "partial"
+  | "running"
+  | "postponed"
+  | "all";
 type FollowupsTab =
   | "all"
   | "control"

@@ -57,7 +57,7 @@ const PlansTab = ({
   readonly client: Named;
   readonly onChanged: () => void;
 }): ReactElement => {
-  const { call, lower, term } = useEngine();
+  const { call, lower, profile, term } = useEngine();
   const navigation = useNavigation<Route>();
   const refColumn = useRefColumn();
   const [dialog, setDialog] = useState<
@@ -111,7 +111,10 @@ const PlansTab = ({
           emptyMessage={`Henüz ${lower("plan")} yok.`}
           onRowActivate={(row) => open(row.id)}
           columns={[
-            ...planColumns([refColumn("staff", term("staff"), "employee")]),
+            ...planColumns(
+              [refColumn("staff", term("staff"), "employee")],
+              profile.plans
+            ),
           ]}
         />
       </TableCard>

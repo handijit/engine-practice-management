@@ -96,6 +96,7 @@ export {
   FOLLOWUP_KINDS,
   FOLLOWUP_STATUSES,
   FOLLOWUP_TABS,
+  isFollowupKindOf,
   followupKindsOf,
   MANUAL_FOLLOWUP,
   STEP_KINDS,

@@ -87,21 +87,24 @@ const helpOf = (
       screens: ["reception"],
       route: { view: "reception" },
     }),
-    ...of("plans", {
-      id: "plans",
-      title: "Tedavi planı ve teklif hazırlamak",
-      summary: `${list} > dosya > plan: kalemler, karar, randevu.`,
-      body: (
-        <p>
-          Plana yapılacak hizmetleri ekleyin, teklifini yazdırıp verin. Kabul
-          edilince kalemler işlenmeye hazır olur; yapılan kalemin ücreti son
-          aşaması bitince yazılır. Ödemeyi taksitlere bölebilirsiniz.
-        </p>
-      ),
-      keywords: ["plan", "teklif", "taksit", "karar"],
-      screens: ["plans", "plan"],
-      route: { view: "plans" },
-    }),
+    ...(!program.plans.isPriced
+      ? []
+      : of("plans", {
+          id: "plans",
+          title: "Tedavi planı ve teklif hazırlamak",
+          summary: `${list} > dosya > plan: kalemler, karar, randevu.`,
+          body: (
+            <p>
+              Plana yapılacak hizmetleri ekleyin, teklifini yazdırıp verin.
+              Kabul edilince kalemler işlenmeye hazır olur; yapılan kalemin
+              ücreti son aşaması bitince yazılır. Ödemeyi taksitlere
+              bölebilirsiniz.
+            </p>
+          ),
+          keywords: ["plan", "teklif", "taksit", "karar"],
+          screens: ["plans", "plan"],
+          route: { view: "plans" },
+        })),
     ...of("labwork", {
       id: "labwork",
       title: "Laboratuvar işini izlemek",

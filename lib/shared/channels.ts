@@ -58,6 +58,8 @@ const PRACTICE_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "services.price.resolve": "read",
     "services.checklist": "read",
     "plans.present": "write",
+    "plans.give": "write",
+    "plans.finish": "write",
     "plans.decide": "write",
     "plans.revise": "write",
     "plans.revisions": "read",

@@ -26,7 +26,25 @@ import type { PlansTab, Route } from "../routes";
 import { useSlots } from "../slots";
 
 /** What a plan's list says of it, on its own page and on its file's. */
-const planColumns = (first: readonly Column[]): readonly Column[] => [
+const planColumns = (
+  first: readonly Column[],
+  { isPriced }: { readonly isPriced: boolean }
+): readonly Column[] => [
+  ...(isPriced ? pricedColumns(first) : givenColumns(first)),
+  state("plan_status", PLAN_STATUSES, PLAN_TONES),
+];
+const givenColumns = (first: readonly Column[]): readonly Column[] => [
+  name("Başlık", "title"),
+  ...first,
+  day("presented_on", "Verildi"),
+  {
+    key: "revision",
+    label: "Sürüm",
+    isNumeric: true,
+    render: (row) => String(row["revision"]),
+  },
+];
+const pricedColumns = (first: readonly Column[]): readonly Column[] => [
   name("Başlık", "title"),
   ...first,
   choice("plan_kind", "Tür", PLAN_KINDS),
@@ -39,34 +57,45 @@ const planColumns = (first: readonly Column[]): readonly Column[] => [
         ? "–"
         : formatMoney(row["open_total"] as number),
   },
-  state("plan_status", PLAN_STATUSES, PLAN_TONES),
+];
+
+type StatusList = readonly [PlansTab, string, readonly string[] | null, string];
+const PRICED: readonly StatusList[] = [
+  ["presented", "Sunulan", ["presented"], "Karar bekleyen plan yok."],
+  [
+    "partial",
+    "Kısmen kabul",
+    ["partially_accepted"],
+    "Kısmen kabul edilmiş plan yok.",
+  ],
+  ["running", "Tedavide", ["accepted", "in_progress"], "Süren plan yok."],
+];
+/** Plans given as they are: no answer is waited for. */
+const GIVEN: readonly StatusList[] = [
+  ["running", "Süren", ["in_progress"], "Süren plan yok."],
+  ["draft", "Hazırlanan", ["draft"], "Hazırlanan plan yok."],
+  ["completed", "Biten", ["completed"], "Biten plan yok."],
 ];
 
 /** Planlar: what waits for an answer, what is being done, what was put off. */
 const PlansPage = ({
-  tab = "presented",
+  tab: asked,
 }: {
   readonly tab?: PlansTab;
 }): ReactElement => {
-  const { lower, term } = useEngine();
+  const { lower, profile, term } = useEngine();
+  const { isPriced } = profile.plans;
+  const tab = asked ?? (isPriced ? "presented" : "running");
   const navigation = useNavigation<Route>();
   const refColumn = useRefColumn();
   const slots = useSlots();
   const [isAdding, setAdding] = useState(false);
   const client = refColumn("client", term("client"), "client");
   const open = (id: string): void => navigation.navigate({ view: "plan", id });
-  const lists: readonly [PlansTab, string, readonly string[] | null, string][] =
-    [
-      ["presented", "Sunulan", ["presented"], "Karar bekleyen plan yok."],
-      [
-        "partial",
-        "Kısmen kabul",
-        ["partially_accepted"],
-        "Kısmen kabul edilmiş plan yok.",
-      ],
-      ["running", "Tedavide", ["accepted", "in_progress"], "Süren plan yok."],
-      ["all", "Tümü", null, ""],
-    ];
+  const lists: readonly StatusList[] = [
+    ...(isPriced ? PRICED : GIVEN),
+    ["all", "Tümü", null, ""],
+  ];
   const tabs = lists.map(([id, label, status, empty]) =>
     listTab({
       id,
@@ -79,10 +108,10 @@ const PlansPage = ({
         label: `Yeni ${lower("plan")}`,
         onClick: () => setAdding(true),
       },
-      columns: planColumns([
-        client,
-        refColumn("staff", term("staff"), "employee"),
-      ]),
+      columns: planColumns(
+        [client, refColumn("staff", term("staff"), "employee")],
+        profile.plans
+      ),
       onOpen: (row) => open(row.id),
     })
   );
@@ -94,27 +123,31 @@ const PlansPage = ({
         routeOf={(id) => ({ view: "plans", tab: id as PlansTab })}
         tabs={[
           ...tabs.slice(0, 3),
-          listTab({
-            id: "postponed",
-            label: "Bekletilen",
-            source: "plans.item",
-            filters: { status: ["postponed"] },
-            noun: "kalem",
-            empty: "Bekletilen kalem yok.",
-            placeholder: term("service"),
-            columns: [
-              client,
-              {
-                ...text("service_name", term("service")),
-                isAlwaysVisible: true,
-              },
-              text("plan_name", term("plan")),
-              money("total", "Tutar"),
-              text("reason", "Nedeni"),
-              day("remind_on", "Hatırlatma"),
-            ],
-            onOpen: (row) => open(textOf(row, "plan") as string),
-          }),
+          ...(!isPriced
+            ? []
+            : [
+                listTab({
+                  id: "postponed",
+                  label: "Bekletilen",
+                  source: "plans.item",
+                  filters: { status: ["postponed"] },
+                  noun: "kalem",
+                  empty: "Bekletilen kalem yok.",
+                  placeholder: term("service"),
+                  columns: [
+                    client,
+                    {
+                      ...text("service_name", term("service")),
+                      isAlwaysVisible: true,
+                    },
+                    text("plan_name", term("plan")),
+                    money("total", "Tutar"),
+                    text("reason", "Nedeni"),
+                    day("remind_on", "Hatırlatma"),
+                  ],
+                  onOpen: (row) => open(textOf(row, "plan") as string),
+                }),
+              ]),
           ...tabs.slice(3),
           ...(slots.plansPageTabs ?? []),
         ]}
