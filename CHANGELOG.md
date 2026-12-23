@@ -2,19 +2,21 @@
 
 All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package follows
-[Semantic Versioning](https://semver.org/). Nothing is published before 1.0.0.
+[Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
 ### Added
 
-- The engine's frame: its entries, the settings table, the shared operations (settings, first start, search,
-  transfer, sample, reports, outputs), the program shell and the host. The data file, its journal, the documents
-  and the backups are encrypted; the program has no login, and says so.
-- `party`: people's and animals' files, owners, relatives, institutions, policies, groups, the account, duplicates
-  and their merge. `attachments`, `consent` (texts with their versions, decisions that are never assumed), `forms`
-  (templates, scores, measurements with formulas, code list, own fields), `staff` (hours, handover), `services`
-  (services, packages, institutions' prices and shares), `retention` (periods, destruction and its record, done again
-  after an older backup is restored), `outputs`, `transfer`.
-- Requires @handijitcom/data ^2.11.1, @handijitcom/engine-kit ^2.6.0, @handijitcom/app-kit ^7.8.0,
-  @handijitcom/domain-attachment ^1.7.0 and @handijitcom/ui ^4.18.3.
+- The Klinik ve danışan engine for six programs: people's or animals' files with relatives, owners, institutions and
+  groups; the calendar with series and make-up hours; the reception's order; encounters with diagnoses,
+  measurements, forms and the clinic's own fields; plans, quotes, packages and sessions; laboratory work; stock by
+  lot; charges, collections, instalments, invoices, the till and its day-end count; institutions' shares; staff
+  hours, handover and commission; follow-ups and reminders; messages the user sends; printed documents; reports;
+  import, export and the sample.
+- KVKK: texts with their versions, decisions that are never assumed, a person's own request, retention periods and
+  destruction with its record, done again after an older backup is restored.
+- The data file, its journal, the documents and the backups are encrypted; the recovery code is printed at the first
+  start. The program has no login and says so.
+- It records and shows: no dose is worked out, no value is marked as out of range, no score is read.
+- The guided tours, Yardım, and the click budgets of the daily tasks.
