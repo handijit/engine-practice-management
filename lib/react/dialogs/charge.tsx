@@ -54,6 +54,7 @@ type Charge = {
   readonly discount: number;
   readonly total: number;
   readonly institution: string | null;
+  readonly institutionName: string | null;
   readonly institutionShare: number;
   readonly clientShare: number;
   readonly isCancelled: boolean;
@@ -517,9 +518,15 @@ const ChargeDrawer = ({
               row.institution === null
                 ? null
                 : {
+                    label: term("institution"),
+                    value: row.institutionName as string,
+                    onOpen: open("institution", row.institution),
+                  },
+              row.institution === null
+                ? null
+                : {
                     label: "Kurum payı",
                     value: formatMoney(row.institutionShare),
-                    onOpen: open("institution", row.institution),
                   },
               row.institution === null
                 ? null

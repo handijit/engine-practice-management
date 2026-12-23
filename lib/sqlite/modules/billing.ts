@@ -445,6 +445,16 @@ const billingModule = (
             discount: row.discount,
             total: row.total,
             institution: row.institution_account_id,
+            institutionName:
+              (
+                data.db
+                  .prepare(
+                    `SELECT k.name FROM party_account a JOIN party_contact k ON k.id = a.contact_id
+                     WHERE a.id = ?`
+                  )
+                  .get(row.institution_account_id) as
+                  { readonly name: string } | undefined
+              )?.name ?? null,
             institutionShare: row.institution_share,
             clientShare: row.client_share,
             source: { type: row.source_type, id: row.source_id },

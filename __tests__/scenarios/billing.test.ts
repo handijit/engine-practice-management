@@ -142,6 +142,7 @@ describe("what an encounter charges", () => {
       what: "Muayene",
       on: DAY,
       total: tl(1000),
+      institutionName: "AXA Sigorta",
       institutionShare: tl(600),
       clientShare: tl(400),
       source: { type: "practice.encounter", id: encounter },
