@@ -490,7 +490,7 @@ const followupsModule = (world: PracticeWorld): OperationTable => {
           staff: id.nullable().default(null),
           client: id.nullable().default(null),
           search: z.string().default(""),
-          limit: z.number().int().min(1).max(200).default(50),
+          limit: z.number().int().min(1).max(500).default(50),
           offset: z.number().int().min(0).default(0),
         }),
         run: ({ kinds: asked, view, staff, client, search, limit, offset }) => {

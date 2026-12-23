@@ -1,5 +1,7 @@
 import { formatDay } from "@handijitcom/app-kit";
 import {
+  ListCount,
+  useMoreList,
   ProgramRecordDialog,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
@@ -17,15 +19,7 @@ import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import {
-  capital,
-  countText,
-  labelOf,
-  LIST_LIMIT,
-  statusBadge,
-  useEngine,
-  useOpen,
-} from "../kit";
+import { capital, labelOf, statusBadge, useEngine, useOpen } from "../kit";
 import type { ClientRow, Page, Row } from "../kit";
 import { searchTextOf, subjectOf } from "../menu";
 import type { ClientsTab, Route } from "../routes";
@@ -76,20 +70,19 @@ const ClientsPage = ({
   const files = `party.${subject}`;
   const read = <T,>(channel: string, input: object): Promise<Page<T>> =>
     call<Page<T>>(channel, input);
-  const filesOf = (state: ClientsTab, limit: number, text = "") => {
-    const states = STATES[state] ?? [];
-    return read<ClientRow>(`${files}:list`, {
-      limit,
-      ...(states.length === 0 ? {} : { filters: { status: states } }),
-      ...(text === "" ? {} : { search: text }),
+  const countOf = (state: ClientsTab) =>
+    read(`${files}:list`, {
+      limit: 1,
+      ...(STATES[state] === undefined
+        ? {}
+        : { filters: { status: STATES[state] } }),
     });
-  };
   const counts = useLoad(async () => {
     const [active, prospect, passive, all, debtors, extra] = await Promise.all([
-      filesOf("active", 1),
-      filesOf("prospect", 1),
-      filesOf("passive", 1),
-      filesOf("all", 1),
+      countOf("active"),
+      countOf("prospect"),
+      countOf("passive"),
+      countOf("all"),
       read("party.account.debtors", { limit: 1 }),
       isAnimals
         ? read("party.owner:list", { limit: 1 })
@@ -106,27 +99,22 @@ const ClientsPage = ({
       extra: extra.total,
     };
   }, [round]);
-  const list = useLoad(async (): Promise<{
-    readonly tab: ClientsTab;
-    readonly page: Page<unknown>;
-  }> => {
-    const query = {
-      limit: LIST_LIMIT,
+  const states = STATES[tab] ?? [];
+  const list = useMoreList<unknown>(
+    tab === "debtors"
+      ? "party.account.debtors"
+      : tab === "owners"
+        ? "party.owner:list"
+        : tab === "groups"
+          ? "party.group:list"
+          : `${files}:list`,
+    {
+      ...(states.length === 0 ? {} : { filters: { status: states } }),
       ...(search === "" ? {} : { search }),
-    };
-    return {
-      tab,
-      page: await (tab === "debtors"
-        ? read("party.account.debtors", query)
-        : tab === "owners"
-          ? read("party.owner:list", query)
-          : tab === "groups"
-            ? read("party.group:list", query)
-            : filesOf(tab, LIST_LIMIT, search)),
-    };
-  }, [tab, search, round]);
-  // The rows of the tab before are not drawn with this one's columns while it is read.
-  const page = list.data?.tab === tab ? list.data.page : null;
+    },
+    [round]
+  );
+  const page = list.data;
   const rows = <T,>(): readonly T[] => (page?.rows ?? []) as readonly T[];
   const newFile = {
     label: `Yeni ${lower(subject)}`,
@@ -261,7 +249,7 @@ const ClientsPage = ({
                 ? "Ad ya da telefon"
                 : searchTextOf(profile),
         }}
-        footer={{ count: countText(page, noun) }}
+        footer={{ count: <ListCount list={list} noun={noun} /> }}
         isLoading={page === null && list.error === null}
         error={list.error}
         onRetry={list.reload}

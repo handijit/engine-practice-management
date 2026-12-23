@@ -120,6 +120,7 @@ type PracticeStock = {
   readonly sheet: (ask: {
     readonly search: string;
     readonly limit: number;
+    readonly offset: number;
   }) => { readonly rows: readonly CountLine[]; readonly total: number };
   /** Writes what was counted; answers the lines that differed. */
   readonly count: (
@@ -440,7 +441,7 @@ const createPracticeStock = ({
       ledger.reverse(debt.id, { reason, date: clock.today() });
       ledger.settle(debt.accountId);
     },
-    sheet: ({ search, limit }) => {
+    sheet: ({ search, limit, offset }) => {
       const words = searchClause("p.search", search);
       const from = `FROM product_product p JOIN product_variant v ON v.product_id = p.id
           AND v.deleted_at IS NULL
@@ -454,9 +455,9 @@ const createPracticeStock = ({
         .prepare(
           `SELECT COALESCE(l.id, p.id) AS id, p.id AS product, p.name AS name, l.id AS lot,
              l.lot_no AS lotNo, l.expires_on AS expiresOn, COALESCE(SUM(b.quantity), 0) AS held
-           ${from} ORDER BY p.name_sort, l.expires_on, l.id LIMIT ?`
+           ${from} ORDER BY p.name_sort, l.expires_on, l.id, p.id LIMIT ? OFFSET ?`
         )
-        .all(...params, limit) as CountLine[];
+        .all(...params, limit, offset) as CountLine[];
       const { total } = db
         .prepare(`SELECT COUNT(*) AS total FROM (SELECT p.id ${from})`)
         .get(...params) as { total: number };

@@ -1,5 +1,6 @@
 import { formatDay, todayIso } from "@handijitcom/app-kit";
 import {
+  readAll,
   loadTiles,
   useLoad,
   useSeen,
@@ -19,7 +20,7 @@ import { useState } from "react";
 
 import { state, text } from "../columns";
 import { BookingDialog } from "../dialogs/booking";
-import { LIST_LIMIT, statusBadge, useEngine } from "../kit";
+import { statusBadge, useEngine } from "../kit";
 import type { ClientRow, Page, Row } from "../kit";
 import { subjectOf } from "../menu";
 import type { Route } from "../routes";
@@ -83,13 +84,12 @@ const TodayPage = (): ReactElement => {
     () =>
       loadTiles({
         visits: () =>
-          call<Page<Row>>("calendar.appointment:list", {
+          readAll<Row>(call, "calendar.appointment:list", {
             filters: {
               date: today,
               status: ["planned", "confirmed", "arrived", "done"],
             },
             sort: { field: "date", direction: "asc" },
-            limit: LIST_LIMIT,
           }),
         // Whoever came and was not seen yet: at the desk, or marked on the appointment.
         here: () =>
@@ -309,7 +309,7 @@ const TodayPage = (): ReactElement => {
           {
             id: "visits",
             label: "Bugünkü randevu",
-            count: data?.visits?.total ?? 0,
+            count: data?.visits?.length ?? 0,
             tone: "info",
             hint: "Takvimi aç",
             onOpen: () => navigation.navigate({ view: "calendar" }),
@@ -351,7 +351,7 @@ const TodayPage = (): ReactElement => {
           <TableCard title="Bugünkü randevular">
             <DataTable<Row>
               label="Bugünkü randevular"
-              rows={[...(data?.visits?.rows ?? [])]}
+              rows={[...(data?.visits ?? [])]}
               getRowKey={(row) => row.id}
               emptyMessage="Bugün randevu yok."
               onRowActivate={(row) => setVisit(row.id)}

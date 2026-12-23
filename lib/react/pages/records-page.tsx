@@ -1,11 +1,11 @@
-import { useLoad } from "@handijitcom/app-kit/program-react";
+import { readAll, useLoad } from "@handijitcom/app-kit/program-react";
 import { formatMoney } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { useState } from "react";
 
-import { LIST_LIMIT, useEngine } from "../kit";
-import type { Named, Page, Row } from "../kit";
+import { useEngine } from "../kit";
+import type { Named, Row } from "../kit";
 import { ListScreen, listTab } from "../list";
 import type { PanelTab } from "../list";
 import type { Route } from "../routes";
@@ -31,10 +31,10 @@ const priceText = (price4: unknown): string =>
 const useNames = (channel: string): ((id: unknown) => string) => {
   const { call } = useEngine();
   const list = useLoad(
-    () => call<Page<NamedRow>>(`${channel}:list`, { limit: LIST_LIMIT }),
+    () => readAll<NamedRow>(call, `${channel}:list`),
     [channel]
   );
-  return (id) => list.data?.rows.find((row) => row.id === id)?.name ?? "";
+  return (id) => list.data?.find((row) => row.id === id)?.name ?? "";
 };
 
 /** A tab that lists the page's records, each opening its own page. */

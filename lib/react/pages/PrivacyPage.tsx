@@ -1,9 +1,12 @@
 import { formatDateTime, formatDay } from "@handijitcom/app-kit";
 import {
+  ListCount,
   RecordListSettings,
   useLoad,
+  useMoreList,
   useSettingsForm,
 } from "@handijitcom/app-kit/program-react";
+import type { MoreList } from "@handijitcom/app-kit/program-react";
 import {
   ListPage,
   PatternState,
@@ -69,10 +72,10 @@ const useSubjects = (): ((subject: unknown) => string) => {
 
 /** KVKK › Süresi dolanlar: whose period is over, ticked and destroyed. */
 const DueList = ({
-  due,
+  list,
   nextDueBy,
 }: {
-  readonly due: readonly Due[];
+  readonly list: MoreList<Due>;
   readonly nextDueBy: string | null;
 }): ReactElement => {
   const { call } = useEngine();
@@ -80,6 +83,7 @@ const DueList = ({
   const subjectOf = useSubjects();
   const [chosen, setChosen] = useState<readonly string[]>([]);
   const [isAsking, setAsking] = useState(false);
+  const due = list.data?.rows ?? [];
   const picked = due.filter(({ id }) => chosen.includes(id));
   return (
     <>
@@ -95,9 +99,12 @@ const DueList = ({
           </WriteButton>
         }
         footer={
-          nextDueBy === null
-            ? "Süre son gelişten, hiç gelmediyse dosyanın açıldığı günden işler."
-            : `Sıradaki dönemsel imha en geç ${formatDay(nextDueBy)} günü yapılır.`
+          <>
+            {list.more !== undefined && <ListCount list={list} noun="kayıt" />}
+            {nextDueBy === null
+              ? "Süre son gelişten, hiç gelmediyse dosyanın açıldığı günden işler."
+              : `Sıradaki dönemsel imha en geç ${formatDay(nextDueBy)} günü yapılır.`}
+          </>
         }
       >
         <DataTable<Due>
@@ -162,16 +169,20 @@ const DueList = ({
 
 /** KVKK › İmha tutanakları: every destruction done. */
 const Disposals = ({
-  runs,
+  list,
 }: {
-  readonly runs: readonly RunRow[];
+  readonly list: MoreList<RunRow>;
 }): ReactElement => {
   const navigation = useNavigation<Route>();
   return (
-    <TableCard>
+    <TableCard
+      {...(list.more === undefined
+        ? {}
+        : { footer: <ListCount list={list} noun="tutanak" /> })}
+    >
       <DataTable<RunRow>
         label="İmha tutanakları"
-        rows={[...runs]}
+        rows={[...(list.data?.rows ?? [])]}
         getRowKey={(row) => row.id}
         emptyMessage="Henüz imha yapılmadı."
         onRowActivate={(row) =>
@@ -296,37 +307,27 @@ const PrivacyPage = ({
 }): ReactElement => {
   const { call } = useEngine();
   const navigation = useNavigation<Route>();
-  const load = useLoad(async () => {
-    const [status, due, runs] = await Promise.all([
-      call<Status>("retention.status"),
-      call<{ rows: readonly Due[]; hasMore: boolean }>("retention.due.list", {
-        limit: 200,
-      }),
-      call<{ rows: readonly RunRow[] }>("retention.runs", { limit: 50 }),
-    ]);
-    return { status, due, runs: runs.rows };
-  }, []);
-  const unfinished = load.data?.status.unfinished ?? 0;
+  const load = useLoad(() => call<Status>("retention.status"), []);
+  const due = useMoreList<Due>("retention.due.list");
+  const runs = useMoreList<RunRow>("retention.runs");
+  const lists = [load, due, runs];
+  const reload = (): void => lists.forEach((list) => list.reload());
+  const unfinished = load.data?.unfinished ?? 0;
   const read = (content: ReactElement): ReactElement => (
     <PatternState
-      isLoading={load.data === null}
-      error={load.error}
-      onRetry={load.reload}
+      isLoading={lists.some(({ data }) => data === null)}
+      error={lists.find(({ error }) => error !== null)?.error ?? null}
+      onRetry={reload}
       skeletonRows={3}
     >
       {content}
     </PatternState>
   );
   const panels: Readonly<Record<PrivacyTab, ReactElement>> = {
-    due: read(
-      <DueList
-        due={load.data?.due.rows ?? []}
-        nextDueBy={load.data?.status.nextDueBy ?? null}
-      />
-    ),
-    disposals: read(<Disposals runs={load.data?.runs ?? []} />),
+    due: read(<DueList list={due} nextDueBy={load.data?.nextDueBy ?? null} />),
+    disposals: read(<Disposals list={runs} />),
     texts: <ConsentTexts />,
-    rules: <PrivacyRules onChanged={load.reload} />,
+    rules: <PrivacyRules onChanged={reload} />,
   };
   return (
     <ListPage
@@ -336,12 +337,12 @@ const PrivacyPage = ({
           {
             id: "due",
             label: "Süresi dolanlar",
-            count: load.data?.status.dueCount ?? null,
+            count: load.data?.dueCount ?? null,
           },
           {
             id: "disposals",
             label: "İmha tutanakları",
-            count: load.data?.runs.length ?? null,
+            count: runs.data?.total ?? null,
           },
           { id: "texts", label: "Metinler" },
           { id: "rules", label: "Kurallar" },
@@ -360,7 +361,7 @@ const PrivacyPage = ({
                 onClick={() =>
                   void act(async () => {
                     await call("retention.resume");
-                    load.reload();
+                    reload();
                   })
                 }
               >

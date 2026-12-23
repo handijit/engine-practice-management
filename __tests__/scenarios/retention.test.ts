@@ -15,7 +15,7 @@ const contact = (client: Row, method?: string) => ({
   id: client["contact_id"] as string,
   ...(method === undefined ? {} : { method }),
 });
-type Due = { rows: (Values & { id: string })[]; hasMore: boolean };
+type Due = { rows: (Values & { id: string })[]; total: number };
 const due = (clinic: Practice): Due =>
   clinic.call<Due>("retention.due.list", {});
 type Run = {
@@ -84,8 +84,8 @@ describe("S13: destroying those whose period is over", () => {
     clinic.later(400);
     const young = clinic.client("Yeni Gelen");
     clinic.add("retention.rule", RULE);
-    const { rows, hasMore } = due(clinic);
-    expect(hasMore).toBe(false);
+    const { rows, total } = due(clinic);
+    expect(total).toBe(rows.length);
     expect(rows.map((row) => row["name"]).toSorted()).toEqual([
       "Mehmet Çınar",
       "Selin Uçar",

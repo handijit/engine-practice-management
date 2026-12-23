@@ -48,6 +48,7 @@ import type { ScoreRule } from "../form-scores";
 import { day, id } from "../input";
 import { createMeasurements } from "../measurements";
 import { PRACTICE_TABLE } from "../schema";
+import { everyRow } from "../every-row";
 import type { PracticeWorld } from "../world";
 
 const SCORE = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 2 });
@@ -293,8 +294,9 @@ const formsModule = (world: PracticeWorld): OperationTable => {
 
   /** The completed scales of a file, the newest first, each with what it adds up to. */
   const scalesOf = (clientId: string) =>
-    forms.responses
-      .list({ target: targetOf(clientId), limit: 1000 })
+    everyRow((page) =>
+      forms.responses.list({ target: targetOf(clientId), ...page })
+    )
       .filter(({ completedAt }) => completedAt !== null)
       .flatMap((row) => {
         const rules = profileOf(row.templateId).scores;
@@ -483,16 +485,30 @@ const formsModule = (world: PracticeWorld): OperationTable => {
           client: id,
           template: id.optional(),
           limit: z.number().int().min(1).max(1000).default(100),
+          offset: z.number().int().min(0).default(0),
         }),
-        run: ({ client, template, limit }) => ({
-          rows: forms.responses.list({
-            target: targetOf(needFile(world, client).id),
-            limit,
-            ...(template === undefined
-              ? {}
-              : { templateId: template as TemplateId }),
-          }),
-        }),
+        run: ({ client, template, limit, offset }) => {
+          const target = targetOf(needFile(world, client).id);
+          return {
+            rows: forms.responses.list({
+              target,
+              limit,
+              offset,
+              ...(template === undefined
+                ? {}
+                : { templateId: template as TemplateId }),
+            }),
+            ...(data.db
+              .prepare(
+                `SELECT COUNT(*) AS total FROM dynamicform_response
+                   WHERE target_type = ? AND target_id = ? AND deleted_at IS NULL
+                     AND template_id = COALESCE(?, template_id)`
+              )
+              .get(target.type, target.id, template ?? null) as {
+              total: number;
+            }),
+          };
+        },
       }),
       /** The forms left half filled, the newest first: Bugün's waiting work. */
       "forms.response.open": operation({
@@ -630,8 +646,7 @@ const formsModule = (world: PracticeWorld): OperationTable => {
                  FROM practice_measurement m
                  JOIN practice_measure_type t ON t.id = m.measure_type_id
                  WHERE m.client_id = ? AND m.deleted_at IS NULL
-                 ORDER BY m.measured_on DESC, t.name_sort, m.qualifier, m.created_at DESC, m.id
-                 LIMIT 5000`
+                 ORDER BY m.measured_on DESC, t.name_sort, m.qualifier, m.created_at DESC, m.id`
               )
               .all(needFile(world, client).id) as Record<string, unknown>[]
           ).map((row) => ({

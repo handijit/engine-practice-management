@@ -14,6 +14,7 @@ import type { FieldDef, RecordServiceRow } from "@handijitcom/engine-kit";
 
 import type { PracticeAccounts } from "./account";
 import { needFile } from "./client";
+import { everyRow } from "./every-row";
 import type { PracticeWorld } from "./world";
 
 type Cell = DataTable["rows"][number][number];
@@ -109,17 +110,17 @@ const dossierTables = (
         header: program.text(field.label),
         kind: exportKind(field),
       })),
-      rows: record(id)
-        .list({
-          search: "",
-          filters: { client: [clientId] },
-          sort: { field: "", direction: "desc" },
-          offset: 0,
-          limit: 500,
-        })
-        .rows.map((row) =>
-          shown.map(([field, definition]) => cellOf(definition, row[field]))
-        ),
+      rows: everyRow(
+        (page) =>
+          record(id).list({
+            search: "",
+            filters: { client: [clientId] },
+            sort: { field: "", direction: "desc" },
+            ...page,
+          }).rows
+      ).map((row) =>
+        shown.map(([field, definition]) => cellOf(definition, row[field]))
+      ),
     };
   };
   const definition = file.kind === "animal" ? ANIMAL : CLIENT;
@@ -178,24 +179,24 @@ const dossierTables = (
         { header: "Soru", width: 34 },
         { header: "Yanıt", width: 50 },
       ],
-      rows: services.forms.responses
-        .list({
+      rows: everyRow((page) =>
+        services.forms.responses.list({
           target: { type: PRACTICE_RECORD_TYPES.client, id: clientId },
-          limit: 1000,
+          ...page,
         })
-        .flatMap(({ id, filledAt, templateName }) => {
-          const { answers, revision } = services.forms.responses.get(
-            id
-          ) as NonNullable<ReturnType<typeof services.forms.responses.get>>;
-          return printAnswers(revision.fields, answers).map(
-            ({ label, value }): Cell[] => [
-              new Date(`${filledAt.slice(0, 10)}T00:00:00Z`),
-              templateName,
-              label,
-              value,
-            ]
-          );
-        }),
+      ).flatMap(({ id, filledAt, templateName }) => {
+        const { answers, revision } = services.forms.responses.get(
+          id
+        ) as NonNullable<ReturnType<typeof services.forms.responses.get>>;
+        return printAnswers(revision.fields, answers).map(
+          ({ label, value }): Cell[] => [
+            new Date(`${filledAt.slice(0, 10)}T00:00:00Z`),
+            templateName,
+            label,
+            value,
+          ]
+        );
+      }),
     },
     {
       name: "Belgeler",

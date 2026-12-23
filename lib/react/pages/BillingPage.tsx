@@ -365,8 +365,7 @@ const BillingPage = ({
             id: "cash",
             label: "Kasa",
             isCounted: false,
-            source: ({ limit }) =>
-              call<Page<MovementRow>>("treasury.movements", { limit }),
+            source: { channel: "treasury.movements" },
             hasSearch: false,
             noun: "hareket",
             empty: "Henüz kasa hareketi yok.",

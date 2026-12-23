@@ -1,4 +1,5 @@
-import { useLoad } from "@handijitcom/app-kit/program-react";
+import { ListCount, useMoreList } from "@handijitcom/app-kit/program-react";
+import type { MoreList } from "@handijitcom/app-kit/program-react";
 import {
   PatternState,
   TableCard,
@@ -16,8 +17,8 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { day, optionsOf, state, text, useRefColumn } from "../columns";
-import { LIST_LIMIT, useEngine } from "../kit";
-import type { Page, Row } from "../kit";
+import { useEngine } from "../kit";
+import type { Row } from "../kit";
 import type { Route } from "../routes";
 import { PAPER_TONES, quantityColumn } from "../stock";
 import { VISIT_TONES } from "../visit";
@@ -38,36 +39,36 @@ const VisitsTab = ({
   readonly onBook: () => void;
   readonly onChanged: () => void;
 }): ReactElement => {
-  const { call, lower, profile, term } = useEngine();
+  const { lower, profile, term } = useEngine();
   const hasStock = profile.isModuleOn("stock");
   const navigation = useNavigation<Route>();
   const refColumn = useRefColumn();
   const [shown, setShown] = useState<string | null>(null);
-  const load = useLoad(async () => {
-    const ask = { filters: { client: [client] }, limit: LIST_LIMIT };
-    const [encounters, appointments, usages] = await Promise.all([
-      call<Page<Row>>("encounters.encounter:list", ask),
-      call<Page<Row>>("calendar.appointment:list", ask),
-      hasStock ? call<Page<Row>>("stock.usage:list", ask) : { rows: [] },
-    ]);
-    return {
-      encounters: encounters.rows,
-      appointments: appointments.rows,
-      usages: usages.rows,
-    };
-  }, [client, hasStock]);
-  const { encounters = [], appointments = [], usages = [] } = load.data ?? {};
+  const of = { filters: { client: [client] } };
+  const encounters = useMoreList<Row>("encounters.encounter:list", of);
+  const appointments = useMoreList<Row>("calendar.appointment:list", of);
+  const usages = useMoreList<Row>(hasStock ? "stock.usage:list" : null, of);
+  const lists = [encounters, appointments, ...(hasStock ? [usages] : [])];
+  const reload = (): void => lists.forEach((list) => list.reload());
+  /** The line under a list that is longer than it shows. */
+  const rest = (list: MoreList<Row>, noun: string) =>
+    list.more === undefined
+      ? {}
+      : { footer: <ListCount list={list} noun={noun} /> };
   return (
     <PatternState
-      isLoading={load.data === null}
-      error={load.error}
-      onRetry={load.reload}
+      isLoading={lists.some(({ data }) => data === null)}
+      error={lists.find(({ error }) => error !== null)?.error ?? null}
+      onRetry={reload}
       skeletonRows={4}
     >
-      <TableCard title={term("encounter.plural")}>
+      <TableCard
+        title={term("encounter.plural")}
+        {...rest(encounters, lower("encounter"))}
+      >
         <DataTable<Row>
           label={term("encounter.plural")}
-          rows={[...encounters]}
+          rows={[...(encounters.data?.rows ?? [])]}
           getRowKey={(row) => row.id}
           emptyMessage={`Henüz ${lower("encounter")} yok.`}
           onRowActivate={({ id }) =>
@@ -87,6 +88,7 @@ const VisitsTab = ({
       </TableCard>
       <TableCard
         title={term("appointment.plural")}
+        {...rest(appointments, lower("appointment"))}
         toolbar={
           <WriteButton
             type="button"
@@ -99,7 +101,7 @@ const VisitsTab = ({
       >
         <DataTable<Row>
           label={term("appointment.plural")}
-          rows={[...appointments]}
+          rows={[...(appointments.data?.rows ?? [])]}
           getRowKey={(row) => row.id}
           emptyMessage={`Henüz ${lower("appointment")} yok.`}
           onRowActivate={({ id }) => setShown(id)}
@@ -112,11 +114,14 @@ const VisitsTab = ({
           ]}
         />
       </TableCard>
-      {usages.length > 0 && (
-        <TableCard title={term("usage.plural")}>
+      {(usages.data?.rows.length ?? 0) > 0 && (
+        <TableCard
+          title={term("usage.plural")}
+          {...rest(usages, lower("usage"))}
+        >
           <DataTable<Row>
             label={term("usage.plural")}
-            rows={[...usages]}
+            rows={[...(usages.data?.rows ?? [])]}
             getRowKey={(row) => row.id}
             columns={[
               { ...day("used_on", "Tarih"), isAlwaysVisible: true },
@@ -138,7 +143,7 @@ const VisitsTab = ({
           id={shown}
           onClose={() => setShown(null)}
           onChanged={() => {
-            load.reload();
+            reload();
             onChanged();
           }}
         />

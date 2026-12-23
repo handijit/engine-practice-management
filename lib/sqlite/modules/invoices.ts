@@ -87,7 +87,7 @@ const waitingRows = (
          FROM practice_charge t JOIN product_product p ON p.id = t.product_id
          WHERE (t.payer_account_id = ?1 OR t.institution_account_id = ?1)
            AND t.status = 'live' AND t.deleted_at IS NULL AND t.external_no = ''
-         ORDER BY t.charged_on DESC, t.id LIMIT 500`
+         ORDER BY t.charged_on DESC, t.id`
       )
       .all(account) as unknown as WaitingRow[]
   ).filter(

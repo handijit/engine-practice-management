@@ -143,7 +143,7 @@ const partyModule = (
           client: id,
           kinds: z.array(z.string()).optional(),
           before: z.string().optional(),
-          limit: z.number().int().min(1).max(200).default(50),
+          limit: z.number().int().min(1).max(100_000).default(50),
         }),
         run: ({ client, kinds, before = NOW_OR_LATER, limit }) => {
           fileOf(client);

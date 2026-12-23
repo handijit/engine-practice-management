@@ -19,6 +19,8 @@ import type { PracticeWorld } from "../world";
 
 /** The period of a file runs from its last visit; without one, from the day it was opened. */
 const ANCHOR = "last_visit";
+/** The most records whose period is over that are read at once: a run destroys no more. */
+const DUE_MAX = 10_000;
 
 const asRow = (rule: RetentionRule): RecordServiceRow =>
   ({
@@ -154,12 +156,15 @@ const retentionModule = (world: PracticeWorld): OperationTable => {
       "retention.due.list": operation({
         input: z.object({
           limit: z.number().int().min(1).max(500).default(200),
+          offset: z.number().int().min(0).default(0),
         }),
-        run: ({ limit }) => {
-          const { items, more } = disposal.due({ limit });
+        run: ({ limit, offset }) => {
+          const { items } = disposal.due({ limit: DUE_MAX });
           return {
-            rows: items.map((item) => ({ ...item, ...named(item) })),
-            hasMore: more,
+            rows: items
+              .slice(offset, offset + limit)
+              .map((item) => ({ ...item, ...named(item) })),
+            total: items.length,
           };
         },
       }),
@@ -197,7 +202,12 @@ const retentionModule = (world: PracticeWorld): OperationTable => {
           limit: z.number().int().min(1).max(200).default(50),
           offset: z.number().int().min(0).default(0),
         }),
-        run: (page) => ({ rows: disposal.runs(page) }),
+        run: (page) => ({
+          rows: disposal.runs(page),
+          ...(data.db
+            .prepare("SELECT COUNT(*) AS total FROM privacy_destruction")
+            .get() as { total: number }),
+        }),
       }),
       "retention.run.get": operation({
         input: z.object({ id }),

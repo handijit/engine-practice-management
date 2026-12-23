@@ -369,6 +369,7 @@ const stockModule = (
         input: z.object({
           search: z.string().max(200).default(""),
           limit: z.number().int().min(1).max(500).default(200),
+          offset: z.number().int().min(0).default(0),
         }),
         run: (input) => stock.sheet(input),
       }),

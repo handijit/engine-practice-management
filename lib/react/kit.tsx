@@ -35,7 +35,7 @@ type Row = Readonly<Record<string, unknown>> & {
   readonly version: number;
 };
 
-/** The most rows a list draws; past it the search narrows. */
+/** The most rows a read of a naturally small list takes (staff, places, one plan's lines). */
 const LIST_LIMIT = 200;
 
 const useEngine = (): Engine<PracticeProgramDefinition> =>
@@ -252,14 +252,6 @@ const RowButton = ({
   </WriteButton>
 );
 
-/** "12 kayıt", or how many of them are drawn when the list is longer. */
-const countText = (page: Page<unknown> | null, noun: string): string =>
-  page === null
-    ? ""
-    : page.total > page.rows.length
-      ? `${String(page.total)} ${noun}; ilk ${String(page.rows.length)} gösteriliyor, aramayla daraltın`
-      : `${String(page.total)} ${noun}`;
-
 /** A sentence's first letter in capitals, the Turkish way. */
 const capital = (text: string): string =>
   `${text.charAt(0).toLocaleUpperCase("tr-TR")}${text.slice(1)}`;
@@ -327,7 +319,6 @@ export type { AccountNow, Badge, ClientRow, FieldProblem, Named, Page, Row };
 export {
   act,
   capital,
-  countText,
   labelOf,
   LIST_LIMIT,
   MoneyField,

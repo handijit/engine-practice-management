@@ -143,11 +143,11 @@ const History = ({ client }: { readonly client: string }): ReactElement => {
             }))}
           />
         )}
-        {hasMore && limit < 200 && (
+        {hasMore && (
           <Button
             type="button"
             variant={UIVariant.SECONDARY}
-            onClick={() => setLimit((now) => Math.min(200, now + 40))}
+            onClick={() => setLimit((now) => now + (now < 200 ? 40 : 200))}
           >
             Daha eskileri göster
           </Button>

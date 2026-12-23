@@ -1,5 +1,9 @@
 import { formatDay, todayIso } from "@handijitcom/app-kit";
-import { ReasonDialog, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  readAll,
+  ReasonDialog,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
 import { WholeNumberInput, WriteFormDialog } from "@handijitcom/app-kit/react";
 import type { PaymentMethod } from "@handijitcom/app-kit/react";
 import {
@@ -19,8 +23,8 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { DetailDrawer, Facts } from "../drawer";
-import { LIST_LIMIT, MoneyField, unfilled, useEngine, useSave } from "../kit";
-import type { Named, Page, Row } from "../kit";
+import { MoneyField, unfilled, useEngine, useSave } from "../kit";
+import type { Named, Row } from "../kit";
 import { CollectFor, METHOD_OF, MethodField } from "./collect";
 
 type Line = {
@@ -216,10 +220,9 @@ const InstalmentPlanDialog = ({
     () =>
       planItems.length > 0
         ? Promise.resolve([])
-        : call<Page<ChargeRow>>("billing.charge:list", {
+        : readAll<ChargeRow>(call, "billing.charge:list", {
             filters: { client: [client.id], status: ["open"] },
-            limit: LIST_LIMIT,
-          }).then(({ rows }) => rows),
+          }),
     [client.id]
   );
   const rows = owed.data ?? [];

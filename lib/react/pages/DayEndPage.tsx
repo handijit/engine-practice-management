@@ -7,7 +7,6 @@ import { formatMoney } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 
 import { useEngine } from "../kit";
-import type { Page } from "../kit";
 import { ListScreen, listTab } from "../list";
 import type { Route } from "../routes";
 
@@ -20,7 +19,7 @@ const differenceText = (difference: number | null): string =>
 
 /** Geçmiş gün sonları: each closed day with its paper to print again. */
 const DayEndsPage = (): ReactElement => {
-  const { call, print } = useEngine();
+  const { print } = useEngine();
   const navigation = useNavigation<Route>();
   return (
     <ListScreen
@@ -32,13 +31,9 @@ const DayEndsPage = (): ReactElement => {
         listTab<CashSession>({
           id: "closed",
           label: "Kapanan günler",
-          source: async ({ limit }) => {
-            const { rows } = await call<Page<CashSession>>(
-              "treasury.session.list",
-              { limit }
-            );
-            const closed = rows.filter((row) => row.closingDate !== null);
-            return { rows: closed, total: closed.length };
+          source: {
+            channel: "treasury.session.list",
+            input: { isClosed: true },
           },
           hasSearch: false,
           noun: "gün",

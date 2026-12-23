@@ -46,7 +46,7 @@ import {
   useOpen,
   useSave,
 } from "../kit";
-import type { Named, Page, Row } from "../kit";
+import type { Named, Row } from "../kit";
 import { ListScreen, listTab } from "../list";
 import type { PanelTab } from "../list";
 import type { FollowupsTab, Route } from "../routes";
@@ -373,8 +373,7 @@ const FollowupsPage = ({
     listTab<Followup>({
       id,
       label,
-      source: ({ search = "", limit }) =>
-        call<Page<Followup>>("followups.list", { kinds, view, search, limit }),
+      source: { channel: "followups.list", input: { kinds, view } },
       noun: "arama",
       empty:
         id === "all"

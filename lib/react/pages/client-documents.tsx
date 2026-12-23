@@ -1,4 +1,4 @@
-import { useLoad } from "@handijitcom/app-kit/program-react";
+import { readAll, useLoad } from "@handijitcom/app-kit/program-react";
 import { ContentCard } from "@handijitcom/app-kit/react";
 import { AttachmentPanel } from "@handijitcom/domain-attachment/react";
 import { StatusBadge, TotalsList } from "@handijitcom/ui";
@@ -6,8 +6,8 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { entityOf, useDocuments } from "../documents";
-import { LIST_LIMIT, RecordChoice, useEngine } from "../kit";
-import type { Named, Page, Row } from "../kit";
+import { RecordChoice, useEngine } from "../kit";
+import type { Named, Row } from "../kit";
 
 type Item = {
   readonly title: string;
@@ -29,15 +29,14 @@ const DocumentsTab = ({
   // Every paper the services ask for is a type a document may have.
   const services = useLoad(
     () =>
-      call<Page<Row>>("services.service:list", {
+      readAll<Row>(call, "services.service:list", {
         filters: { active: true },
-        limit: LIST_LIMIT,
       }),
     []
   );
   const papers = [
     ...new Set(
-      (services.data?.rows ?? []).flatMap((row) =>
+      (services.data ?? []).flatMap((row) =>
         (row["checklist"] as readonly { readonly title: string }[]).map(
           ({ title }) => title
         )

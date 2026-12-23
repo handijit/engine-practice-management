@@ -1,24 +1,30 @@
-import { useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  ListCount,
+  useLoad,
+  useMoreList,
+} from "@handijitcom/app-kit/program-react";
 import { ListPage, useNavigation } from "@handijitcom/app-kit/react";
 import { DataTable } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { useState } from "react";
 
-import { countText, LIST_LIMIT, useEngine } from "./kit";
+import { useEngine } from "./kit";
 import type { Page, Row } from "./kit";
 import type { Route } from "./routes";
 
-type Ask = { readonly search?: string; readonly limit: number };
+type Input = Readonly<Record<string, unknown>>;
 type Add = { readonly label: string; readonly onClick: () => void };
 
 /** A tab that lists rows, each opening what it is. */
 type ListTab<Item extends { readonly id: string } = Row> = {
   readonly id: string;
   readonly label: string;
-  /** A record's channels (`billing.charge`), or the program's own reading. */
-  readonly source: string | ((ask: Ask) => Promise<Page<Item>>);
-  readonly filters?: Readonly<Record<string, unknown>>;
+  /** A record's channels (`billing.charge`), or a channel of the engine's own, read by offset. */
+  readonly source:
+    string | { readonly channel: string; readonly input?: Input };
+  /** The filters of a record's list. */
+  readonly filters?: Input;
   /** The rows' own word ("tahsilat"), in the count under the list. */
   readonly noun: string;
   /** What an empty list says; by default that there is none yet, offering the primary. */
@@ -47,6 +53,15 @@ const listTab = <Item extends { readonly id: string }>(
   tab: ListTab<Item>
 ): ListTab => tab as unknown as ListTab;
 
+/** The channel a tab lists from, and what it asks of it. */
+const askOf = (tab: ListTab): readonly [string, Input] =>
+  typeof tab.source === "string"
+    ? [
+        `${tab.source}:list`,
+        tab.filters === undefined ? {} : { filters: tab.filters },
+      ]
+    : [tab.source.channel, tab.source.input ?? {}];
+
 /** A menu page: its lists by tab, then the small lists and the rules about them. */
 const ListScreen = ({
   title,
@@ -73,13 +88,6 @@ const ListScreen = ({
   const navigation = useNavigation<Route>();
   const [search, setSearch] = useState("");
   const current = tabs.find(({ id }) => id === activeId) ?? tabs[0];
-  const read = (tab: ListTab, ask: Ask): Promise<Page<Row>> =>
-    typeof tab.source === "string"
-      ? call<Page<Row>>(`${tab.source}:list`, {
-          ...(tab.filters === undefined ? {} : { filters: tab.filters }),
-          ...ask,
-        })
-      : tab.source(ask);
   const counts = useLoad(
     async () =>
       Object.fromEntries(
@@ -87,11 +95,11 @@ const ListScreen = ({
           tabs.flatMap((tab) =>
             "panel" in tab || tab.isCounted === false
               ? []
-              : [
-                  read(tab, { limit: 1 }).then(
+              : [askOf(tab)].map(([channel, input]) =>
+                  call<Page<Row>>(channel, { ...input, limit: 1 }).then(
                     ({ total }) => [tab.id, total] as const
-                  ),
-                ]
+                  )
+                )
           )
         )
       ) as Readonly<Record<string, number>>,
@@ -99,21 +107,13 @@ const ListScreen = ({
   );
   const shown =
     current === undefined || "panel" in current ? undefined : current;
-  const list = useLoad(
-    async () =>
-      shown === undefined
-        ? null
-        : {
-            tab: shown.id,
-            page: await read(shown, {
-              limit: LIST_LIMIT,
-              ...(search === "" ? {} : { search }),
-            }),
-          },
-    [activeId, search, revision]
+  const [channel, input] = shown === undefined ? [null, {}] : askOf(shown);
+  const list = useMoreList<Row>(
+    channel,
+    { ...input, ...(search === "" ? {} : { search }) },
+    [activeId, revision]
   );
-  // The answer of the tab before is not this one's.
-  const rows = list.data?.tab === shown?.id ? (list.data?.page ?? null) : null;
+  const rows = list.data?.rows ?? null;
   const add =
     current?.add === undefined ? undefined : { ...current.add, isWrite: true };
   return (
@@ -152,14 +152,14 @@ const ListScreen = ({
         ? {}
         : {
             footer: {
-              count: countText(rows, shown.noun),
+              count: <ListCount list={list} noun={shown.noun} />,
               ...(note === undefined ? {} : { hint: note }),
             },
           })}
       isLoading={shown !== undefined && rows === null && list.error === null}
       error={shown === undefined ? null : list.error}
       onRetry={list.reload}
-      isEmpty={rows?.rows.length === 0}
+      isEmpty={rows?.length === 0}
       isFiltered={search !== ""}
       onClearFilter={() => setSearch("")}
       empty={{
@@ -175,7 +175,7 @@ const ListScreen = ({
       {shown !== undefined && (
         <DataTable<Row>
           label={`${title}, ${shown.label}`}
-          rows={[...(rows?.rows ?? [])]}
+          rows={[...(rows ?? [])]}
           getRowKey={(row) => row.id}
           {...(shown.onOpen === undefined
             ? {}

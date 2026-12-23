@@ -1,5 +1,5 @@
 import { formatDay } from "@handijitcom/app-kit";
-import { useLoad } from "@handijitcom/app-kit/program-react";
+import { ListCount, useMoreList } from "@handijitcom/app-kit/program-react";
 import {
   LeaveQuestion,
   ListPage,
@@ -10,8 +10,8 @@ import { DataTable, QuantityInput, toast, TotalsList } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useEffect, useState } from "react";
 
-import { countText, LIST_LIMIT, useEngine, useSave } from "../kit";
-import type { Named, Page } from "../kit";
+import { useEngine, useSave } from "../kit";
+import type { Named } from "../kit";
 import type { Route } from "../routes";
 import { quantityText } from "../stock";
 
@@ -36,11 +36,7 @@ const StockCountPage = (): ReactElement => {
   const [isSaving, setSaving] = useState(false);
   const [isWritten, setWritten] = useState(false);
   const save = useSave();
-  const list = useLoad(
-    () =>
-      call<Page<CountLine>>("stock.count.sheet", { search, limit: LIST_LIMIT }),
-    [search]
-  );
+  const list = useMoreList<CountLine>("stock.count.sheet", { search });
   useEffect(() => {
     if (isWritten) navigation.navigate({ view: "stock" });
   }, [isWritten, navigation]);
@@ -75,7 +71,7 @@ const StockCountPage = (): ReactElement => {
           placeholder: "Ad, kod ya da barkod",
         }}
         footer={{
-          count: countText(list.data, "satır"),
+          count: <ListCount list={list} noun="satır" />,
           hint: `${String(lines.length)} satır sayıldı`,
         }}
         isLoading={list.isLoading && list.data === null}

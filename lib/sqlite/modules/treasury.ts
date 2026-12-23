@@ -218,8 +218,19 @@ const treasuryModule = (world: PracticeWorld): OperationTable => {
         input: z.object({
           offset: z.number().int().min(0).default(0),
           limit: z.number().int().min(1).max(200).default(50),
+          /** Only the days that are closed, for the list of the past ones. */
+          isClosed: z.boolean().default(false),
         }),
-        run: (page) => treasury.listSessions(page),
+        run: ({ isClosed, limit, offset }) => {
+          // There is one till, so the day still open is the newest of them.
+          const [newest] = treasury.listSessions({ limit: 1 }).rows;
+          const open =
+            isClosed && newest !== undefined && newest.closingDate === null
+              ? 1
+              : 0;
+          const page = treasury.listSessions({ limit, offset: offset + open });
+          return { rows: page.rows, total: page.total - open };
+        },
       }),
       "treasury.accounts": operation({
         input: nothing,

@@ -25,6 +25,7 @@ import type { PracticeCalendar } from "./calendar";
 import { animalDetail, needFile, weightOf } from "./client";
 import type { Weight } from "./client";
 import type { EncounterRow, PracticeEncounters } from "./encounters";
+import { everyRow } from "./every-row";
 import { day } from "./input";
 import { read } from "./outputs";
 import type { PracticePlans } from "./plans";
@@ -399,10 +400,14 @@ const registerCareOutputs = (
     layouts: { A4: CALL_LIST },
     /** Whom to call by today, as Takip lists them; the record is the day it is printed on. */
     data: (_on, company, params) => {
-      const { rows } = ask<{ rows: readonly CallLine[] }>("followups.list", {
-        ...read(calls, params),
-        limit: 200,
-      });
+      const asked = read(calls, params);
+      const rows = everyRow(
+        (page) =>
+          ask<{ rows: readonly CallLine[] }>("followups.list", {
+            ...asked,
+            ...page,
+          }).rows
+      );
       return {
         company,
         document: document(

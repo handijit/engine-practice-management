@@ -1,5 +1,9 @@
 import { formatDateTime, formatDay } from "@handijitcom/app-kit";
-import { useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  ListCount,
+  useLoad,
+  useMoreList,
+} from "@handijitcom/app-kit/program-react";
 import {
   TableCard,
   useNavigation,
@@ -45,13 +49,9 @@ const FormsTab = ({
 }): ReactElement => {
   const { call, print, profile } = useEngine();
   const navigation = useNavigation<Route>();
-  const forms = useLoad(
-    () =>
-      call<{ rows: readonly ResponseRow[] }>("forms.response.list", {
-        client: client.id,
-      }),
-    [client.id]
-  );
+  const forms = useMoreList<ResponseRow>("forms.response.list", {
+    client: client.id,
+  });
   const scales = useLoad(
     () =>
       call<{ rows: readonly Scale[] }>("forms.scores", { client: client.id }),
@@ -71,12 +71,15 @@ const FormsTab = ({
             Form doldur
           </WriteButton>
         }
+        {...(forms.more === undefined
+          ? {}
+          : { footer: <ListCount list={forms} noun="form" /> })}
       >
         <DataTable<ResponseRow>
           label="Formlar"
           rows={[...(forms.data?.rows ?? [])]}
           getRowKey={(row) => row.id}
-          isLoading={forms.isLoading}
+          isLoading={forms.data === null}
           error={forms.error}
           emptyMessage="Henüz doldurulmuş form yok."
           onRowActivate={(row) =>
