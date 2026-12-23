@@ -256,7 +256,7 @@ const partyModule = (
         run: ({ account: accountId }) => {
           const holder = party.accounts.get(accountId as AccountId);
           if (holder === null)
-            throw practiceError("NOT_FOUND", "Hesap bulunamadı.");
+            throw practiceError("NOT_FOUND", "Kayıt bulunamadı.");
           const { name, roles } = contactOf(holder.contactId);
           const paidFor = data.db
             .prepare(

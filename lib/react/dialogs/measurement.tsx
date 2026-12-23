@@ -16,6 +16,8 @@ import {
 import type { ReactElement } from "react";
 import { Fragment, useEffect, useRef, useState } from "react";
 
+import { unitText } from "@handijitcom/engine-practice-management";
+
 import { LIST_LIMIT, useEngine, useSave } from "../kit";
 import type { Named, Page, Row } from "../kit";
 
@@ -69,12 +71,10 @@ const measureText = (
   unit: string | null,
   isComputed = false
 ): string =>
-  [
+  unitText(
     formatNumber(value / QTY, isComputed ? COMPUTED_DIGITS : DIGITS),
-    unit === null || unit === "" ? null : unit,
-  ]
-    .filter(Boolean)
-    .join(" ");
+    unit
+  );
 
 /** The reference range written for a value, as it is read beside it ("36–37,5 °C"). */
 const rangeText = ({
@@ -85,7 +85,7 @@ const rangeText = ({
   ref_low === null && ref_high === null
     ? null
     : ref_low !== null && ref_high !== null
-      ? `${measureText(ref_low, null)}–${measureText(ref_high, unit)}`
+      ? `${measureText(ref_low, unit === "%" ? unit : null)}–${measureText(ref_high, unit)}`
       : ref_low === null
         ? `en çok ${measureText(ref_high as number, unit)}`
         : `en az ${measureText(ref_low, unit)}`;

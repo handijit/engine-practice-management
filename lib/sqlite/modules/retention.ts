@@ -54,7 +54,7 @@ const ruleRecord = ({
     if (previous !== null && subject !== previous["subject"])
       throw practiceError(
         "INVALID",
-        "Kuralın kayıt türü değişmez; öteki tür için yeni bir kural ekleyin.",
+        "Kuralın hangi kayıtlar için olduğu değişmez; ötekiler için yeni bir kural ekleyin.",
         "subject"
       );
     if (previous === null && retention.get(subject) !== null)

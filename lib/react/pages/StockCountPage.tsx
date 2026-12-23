@@ -71,7 +71,7 @@ const StockCountPage = (): ReactElement => {
           placeholder: "Ad, kod ya da barkod",
         }}
         footer={{
-          count: <ListCount list={list} noun="satır" />,
+          count: <ListCount list={list} />,
           hint: `${String(lines.length)} satır sayıldı`,
         }}
         isLoading={list.isLoading && list.data === null}

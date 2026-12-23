@@ -330,7 +330,7 @@ const registerCareOutputs = (
       if (visit.client === null)
         throw practiceError(
           "INVALID",
-          "Grup randevusunun kartı basılmaz; günü ve saati grup listesinden verin."
+          "Grup randevusu tek kişi için basılmaz; günü ve saati grup listesinden verin."
         );
       const staff = visit.resources
         .map(({ resourceId }) => services.scheduling.resources.get(resourceId))

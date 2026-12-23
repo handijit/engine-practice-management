@@ -297,7 +297,7 @@ const treasuryModule = (world: PracticeWorld): OperationTable => {
           if (amount > -balance)
             throw practiceError(
               "INVALID",
-              "Bu hesaba olan borcumuzdan fazla ödenemez.",
+              "Borcumuzdan fazlası ödenemez.",
               "amount"
             );
           const { id: paid } = treasury.recordMovement({

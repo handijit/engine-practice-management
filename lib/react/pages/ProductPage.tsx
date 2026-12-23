@@ -103,8 +103,14 @@ const ProductPage = ({ id }: { readonly id: string }): ReactElement => {
         onEdit={() => setDialog("card")}
         onShowLabel={show}
         onOpenDocument={(source) => {
-          if (source.type === PRACTICE_RECORD_TYPES.goods)
-            navigation.navigate({ view: "goods", id: source.id });
+          const { id: from } = source;
+          navigation.navigate(
+            source.type === PRACTICE_RECORD_TYPES.goods
+              ? { view: "goods", id: from }
+              : source.type === PRACTICE_RECORD_TYPES.encounter
+                ? { view: "encounter", id: from }
+                : { view: "client", id: from }
+          );
         }}
         testId="product"
       />

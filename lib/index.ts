@@ -129,6 +129,7 @@ export {
   PAYMENT_STATUSES,
 } from "./shared/records/billing";
 export { omit } from "./shared/omit";
+export { unitText } from "./shared/unit-text";
 export {
   COMMISSION_WORDS,
   PRACTICE_COMMISSION_TEXTS,

@@ -142,7 +142,7 @@ describe("a delivery", () => {
     });
     const pay = { account: debt, method: "cash" };
     expect(store.refusal("treasury.pay", { ...pay, amount: tl(400) })).toBe(
-      "Bu hesaba olan borcumuzdan fazla ödenemez."
+      "Borcumuzdan fazlası ödenemez."
     );
     const { id: payment } = store.call<{ id: string }>("treasury.pay", {
       ...pay,
@@ -377,13 +377,13 @@ describe("the shelves", () => {
     expect(count(20)).toEqual([]);
     expect(count(18)).toEqual([{ name: "Eldiven", difference: -pieces(2) }]);
     expect(count(25)).toEqual([{ name: "Eldiven", difference: pieces(7) }]);
-    const { rows } = store.call<{ rows: { document: Values }[] }>(
+    const { rows } = store.call<{ rows: { document: Values | null }[] }>(
       "stock.item.movements",
       { product: store.gloves.id }
     );
-    expect(rows.map(({ document }) => document["label"])).toEqual([
-      "Sayım",
-      "Sayım",
+    expect(rows.map(({ document }) => document?.["label"])).toEqual([
+      undefined,
+      undefined,
       "Mal kabul",
     ]);
     expect(
@@ -477,6 +477,23 @@ describe("the shelves", () => {
     expect([store.held(store.gloves), store.owes()]).toEqual([17, tl(30)]);
     close();
     expect(store.held(store.gloves)).toBe(15);
+    // A product's movement opens the visit it was used in, else the file it was sold to.
+    store.call("stock.consume", {
+      client: store.ayse.id,
+      product: store.gloves.id,
+      quantity: pieces(1),
+      price: tl(10),
+    });
+    const opens = store
+      .call<{ rows: { document: Values }[] }>("stock.item.movements", {
+        product: store.gloves.id,
+      })
+      .rows.map(
+        ({ document: { id, type } }) => `${String(type)} ${String(id)}`
+      );
+    expect(new Set(opens).size).toBe(3);
+    expect(opens).toContain(`practice.encounter ${encounter}`);
+    expect(opens).toContain(`practice.client ${store.ayse.id}`);
   });
 
   it("leaves the stock through a sector's own work, and comes back with it", () => {

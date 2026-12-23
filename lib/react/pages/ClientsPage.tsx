@@ -124,14 +124,6 @@ const ClientsPage = ({
     label: `Yeni ${lower("group")}`,
     onClick: () => setGroup("new"),
   };
-  const noun =
-    tab === "owners"
-      ? lower("owner")
-      : tab === "groups"
-        ? lower("group")
-        : tab === "debtors"
-          ? "borçlu"
-          : lower(subject);
   const columns: DataTableColumn<ClientRow>[] = [
     {
       key: "name",
@@ -249,7 +241,7 @@ const ClientsPage = ({
                 ? "Ad ya da telefon"
                 : searchTextOf(profile),
         }}
-        footer={{ count: <ListCount list={list} noun={noun} /> }}
+        footer={{ count: <ListCount list={list} /> }}
         isLoading={page === null && list.error === null}
         error={list.error}
         onRetry={list.reload}
@@ -260,7 +252,7 @@ const ClientsPage = ({
           tab === "debtors"
             ? {
                 title: "Borçlu yok.",
-                description: "Ödenmemiş hesaplar burada listelenir.",
+                description: "Borcu olanlar burada listelenir.",
               }
             : tab === "owners"
               ? {

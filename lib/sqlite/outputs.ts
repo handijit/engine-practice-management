@@ -459,7 +459,7 @@ const registerOutputs = (
         sections: [
           {
             title: "KAYITLAR",
-            columns: ["Kayıt kodu", "Kayıt türü", "Yöntem", "Sonuç"],
+            columns: ["Kayıt kodu", "Kayıt", "Yöntem", "Sonuç"],
             rows: run.items.map(({ id: itemId, subject, method, outcome }) => ({
               cells: [
                 // The code a record made anonymous goes on with; never a name.

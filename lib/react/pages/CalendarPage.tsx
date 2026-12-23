@@ -436,7 +436,7 @@ const CalendarRules = (): ReactElement => {
       kind: "money",
       min: 0,
       max: 10_000_000,
-      refusal: "0 ile 100.000 TL arasında yazın.",
+      refusal: "0,00 ile 100.000,00 TL arasında yazın.",
     },
     {
       key: "calendar.noShowFee",
@@ -445,7 +445,7 @@ const CalendarRules = (): ReactElement => {
       kind: "money",
       min: 0,
       max: 10_000_000,
-      refusal: "0 ile 100.000 TL arasında yazın.",
+      refusal: "0,00 ile 100.000,00 TL arasında yazın.",
     },
   ]);
   return (

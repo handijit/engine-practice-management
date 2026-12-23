@@ -73,7 +73,7 @@ const FormsTab = ({
         }
         {...(forms.more === undefined
           ? {}
-          : { footer: <ListCount list={forms} noun="form" /> })}
+          : { footer: <ListCount list={forms} /> })}
       >
         <DataTable<ResponseRow>
           label="Formlar"

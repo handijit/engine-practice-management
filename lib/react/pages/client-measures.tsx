@@ -18,7 +18,7 @@ import { LineChart } from "@handijitcom/ui/charts";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { chartDomain } from "@handijitcom/engine-practice-management";
+import { chartDomain, unitText } from "@handijitcom/engine-practice-management";
 import {
   MeasurementDialog,
   measureText,
@@ -140,9 +140,7 @@ const Course = ({
           xLabel="Tarih"
           series={[{ key: "value", label: shown.name }]}
           formatX={(day) => formatDay(String(day))}
-          formatValue={(value) =>
-            `${formatNumber(value, 2)} ${shown.unit}`.trim()
-          }
+          formatValue={(value) => unitText(formatNumber(value, 2), shown.unit)}
           domain={chartDomain(shown.points.map(({ value }) => value / QTY))}
           height={CHART_HEIGHT}
           curve="linear"

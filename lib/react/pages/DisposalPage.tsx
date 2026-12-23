@@ -126,7 +126,7 @@ const DisposalPage = ({ id }: { readonly id: string }): ReactElement => {
                     },
                     {
                       key: "subject",
-                      label: "Kayıt türü",
+                      label: "Kayıt",
                       render: (row) =>
                         profile.text(
                           DISPOSAL_SUBJECTS.find(

@@ -16,18 +16,15 @@ import { needFile } from "./client";
 import { PRACTICE_TABLE } from "./schema";
 import type { PracticeWorld } from "./world";
 
-const { goods: GOODS, usage: USAGE } = PRACTICE_RECORD_TYPES;
+const {
+  client: CLIENT,
+  encounter: ENCOUNTER,
+  goods: GOODS,
+  usage: USAGE,
+} = PRACTICE_RECORD_TYPES;
 const COUNT = "practice.count";
 const DISCARD = "practice.discard";
 const WHOLE = 10_000;
-
-/** The sources of the stock's movements, as a product's page names them. */
-const STOCK_SOURCES: Readonly<Record<string, string>> = Object.freeze({
-  [USAGE]: "Kullanım",
-  [GOODS]: "Mal kabul",
-  [COUNT]: "Sayım",
-  [DISCARD]: "Stoktan düşme",
-});
 
 type UsageRow = {
   readonly id: string;
@@ -323,6 +320,28 @@ const createPracticeStock = ({
     return row as unknown as GoodsRow;
   };
 
+  /**
+   * The page a movement came from, as a product's page links it: the delivery, or the visit (else the
+   * file) the product was used for. A count and a discard have no page; the movement's kind says them.
+   */
+  const pageOf = ({
+    id,
+    type,
+  }: {
+    readonly id: string;
+    readonly type: string;
+  }) => {
+    if (type === GOODS) return { label: "Mal kabul", type, id };
+    if (type !== USAGE) return null;
+    const { client_id, encounter_id } = usages.get(id) as unknown as UsageRow;
+    return {
+      label: "Kullanım",
+      ...(encounter_id === null
+        ? { type: CLIENT, id: client_id }
+        : { type: ENCOUNTER, id: encounter_id }),
+    };
+  };
+
   return {
     card,
     use,
@@ -333,14 +352,10 @@ const createPracticeStock = ({
       labelCode: "barcode",
       documentOf: (movements) =>
         new Map(
-          movements.map(({ movementId, source }) => [
-            movementId,
-            {
-              label: STOCK_SOURCES[source.type] as string,
-              type: source.type,
-              id: source.id,
-            },
-          ])
+          movements.flatMap(({ movementId, source }) => {
+            const page = pageOf(source);
+            return page === null ? [] : [[movementId, page] as const];
+          })
         ),
     }),
     recipe: (done) =>
@@ -521,4 +536,4 @@ const createPracticeStock = ({
 };
 
 export type { GoodsRow, PracticeStock };
-export { createPracticeStock, STOCK_SOURCES };
+export { createPracticeStock };

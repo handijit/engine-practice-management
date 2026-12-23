@@ -316,7 +316,7 @@ describe("an invoice", () => {
         account: office.axaAccount,
         charges: [extra],
       })
-    ).toContain("bu hesabın değil");
+    ).toContain("başkasının");
     const draft = office.call<Draft>("billing.invoice.draft", {
       account: office.account,
       charges: [extra],
@@ -547,7 +547,7 @@ describe("what the invoice's and the institution's screens stand on", () => {
       page: { view: "institution", id: axaAccount },
     });
     expect(refusal("party.account.holder", { account: ayse.id })).toBe(
-      "Hesap bulunamadı."
+      "Kayıt bulunamadı."
     );
   });
 

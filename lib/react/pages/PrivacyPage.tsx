@@ -100,7 +100,7 @@ const DueList = ({
         }
         footer={
           <>
-            {list.more !== undefined && <ListCount list={list} noun="kayıt" />}
+            {list.more !== undefined && <ListCount list={list} />}
             {nextDueBy === null
               ? "Süre son gelişten, hiç gelmediyse dosyanın açıldığı günden işler."
               : `Sıradaki dönemsel imha en geç ${formatDay(nextDueBy)} günü yapılır.`}
@@ -178,7 +178,7 @@ const Disposals = ({
     <TableCard
       {...(list.more === undefined
         ? {}
-        : { footer: <ListCount list={list} noun="tutanak" /> })}
+        : { footer: <ListCount list={list} /> })}
     >
       <DataTable<RunRow>
         label="İmha tutanakları"

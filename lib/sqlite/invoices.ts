@@ -142,7 +142,7 @@ const createInvoices = (
         if (row.status !== "live" || partOf(row, account) === 0)
           throw practiceError(
             "WRONG_STATUS",
-            "Seçilen ücretlerden biri bu hesabın değil ya da iptal edilmiş."
+            "Seçilen ücretlerden biri başkasının ya da iptal edilmiş."
           );
         if (isInvoiced(row.id, account))
           throw practiceError(

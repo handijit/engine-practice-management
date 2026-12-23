@@ -51,10 +51,8 @@ const VisitsTab = ({
   const lists = [encounters, appointments, ...(hasStock ? [usages] : [])];
   const reload = (): void => lists.forEach((list) => list.reload());
   /** The line under a list that is longer than it shows. */
-  const rest = (list: MoreList<Row>, noun: string) =>
-    list.more === undefined
-      ? {}
-      : { footer: <ListCount list={list} noun={noun} /> };
+  const rest = (list: MoreList<Row>) =>
+    list.more === undefined ? {} : { footer: <ListCount list={list} /> };
   return (
     <PatternState
       isLoading={lists.some(({ data }) => data === null)}
@@ -62,10 +60,7 @@ const VisitsTab = ({
       onRetry={reload}
       skeletonRows={4}
     >
-      <TableCard
-        title={term("encounter.plural")}
-        {...rest(encounters, lower("encounter"))}
-      >
+      <TableCard title={term("encounter.plural")} {...rest(encounters)}>
         <DataTable<Row>
           label={term("encounter.plural")}
           rows={[...(encounters.data?.rows ?? [])]}
@@ -88,7 +83,7 @@ const VisitsTab = ({
       </TableCard>
       <TableCard
         title={term("appointment.plural")}
-        {...rest(appointments, lower("appointment"))}
+        {...rest(appointments)}
         toolbar={
           <WriteButton
             type="button"
@@ -115,10 +110,7 @@ const VisitsTab = ({
         />
       </TableCard>
       {(usages.data?.rows.length ?? 0) > 0 && (
-        <TableCard
-          title={term("usage.plural")}
-          {...rest(usages, lower("usage"))}
-        >
+        <TableCard title={term("usage.plural")} {...rest(usages)}>
           <DataTable<Row>
             label={term("usage.plural")}
             rows={[...(usages.data?.rows ?? [])]}

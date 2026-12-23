@@ -7,7 +7,7 @@ import { ListPage, useNavigation } from "@handijitcom/app-kit/react";
 import { DataTable } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
 import { useEngine } from "./kit";
 import type { Page, Row } from "./kit";
@@ -25,7 +25,7 @@ type ListTab<Item extends { readonly id: string } = Row> = {
     string | { readonly channel: string; readonly input?: Input };
   /** The filters of a record's list. */
   readonly filters?: Input;
-  /** The rows' own word ("tahsilat"), in the count under the list. */
+  /** The rows' own word ("tahsilat"): "Henüz tahsilat yok." */
   readonly noun: string;
   /** What an empty list says; by default that there is none yet, offering the primary. */
   readonly empty?: string;
@@ -152,7 +152,7 @@ const ListScreen = ({
         ? {}
         : {
             footer: {
-              count: <ListCount list={list} noun={shown.noun} />,
+              count: <ListCount list={list} />,
               ...(note === undefined ? {} : { hint: note }),
             },
           })}
@@ -169,7 +169,10 @@ const ListScreen = ({
           : { action: add }),
       }}
       panel={
-        current !== undefined && "panel" in current ? current.panel : undefined
+        // Each tab's panel is its own: what was typed or open on one is not carried to the next.
+        current !== undefined && "panel" in current ? (
+          <Fragment key={current.id}>{current.panel}</Fragment>
+        ) : undefined
       }
     >
       {shown !== undefined && (
