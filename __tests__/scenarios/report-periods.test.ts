@@ -9,7 +9,7 @@ import { readReport, runReport } from "@handijitcom/report/sqlite";
 import { describe, expect, it } from "vitest";
 
 import { sampleOf } from "../../host/sample";
-import { DAY, openPractice } from "../support/practice";
+import { DAY, openPractice, tl } from "../support/practice";
 import type { Values } from "../support/practice";
 
 type Connection = Parameters<typeof runReport>[0];
@@ -102,6 +102,23 @@ describe("a report of a period", () => {
   );
 });
 
+const ALL: Days = { from: null, to: null };
+
+/** A whole report's rows for the days given. */
+const rowsOf = (db: Connection, id: string, days: Days): Values[] => {
+  const report = reportOf(id);
+  return [
+    ...readReport(db, report, {
+      filters: {
+        ...initialValues(report, DAY),
+        [periodOf(report) as string]: days,
+      },
+    }).pages(),
+  ]
+    .flat()
+    .map(({ values }) => values);
+};
+
 type Read = (id: string, days: Days) => Values[];
 
 /** The sample's clinic, whose reports are read whole for the days given. */
@@ -117,23 +134,10 @@ const openSample = (): Read => {
   });
   practice.call("sample.load");
   const db = practice.engine().data.db as unknown as Connection;
-  return (id, days) => {
-    const report = reportOf(id);
-    return [
-      ...readReport(db, report, {
-        filters: {
-          ...initialValues(report, DAY),
-          [periodOf(report) as string]: days,
-        },
-      }).pages(),
-    ]
-      .flat()
-      .map(({ values }) => values);
-  };
+  return (id, days) => rowsOf(db, id, days);
 };
 
 describe("the days of a report", () => {
-  const ALL: Days = { from: null, to: null };
   it("are its rows of those days in the whole history, both ends in", () => {
     const read = openSample();
     // The newest day first: the two in the middle, with one left out at each end.
@@ -178,5 +182,121 @@ describe("the days of a report", () => {
     expect(
       sums(days.flatMap((day) => read(id, { from: day, to: day })))
     ).toEqual(period);
+  });
+});
+
+/** Clinic time beside the ends of January 2027: the first and the last fall outside of it. */
+const EDGES = [
+  "2026-12-31T23:50",
+  "2027-01-01T00:05",
+  "2027-01-31T23:50",
+  "2027-02-01T00:05",
+];
+const JANUARY: Days = { from: "2027-01-01", to: "2027-01-31" };
+
+/**
+ * A clinic where the same is done minutes before and after each end of a month: a person who came, one
+ * who did not, a group of whom one came, an examination paid, a plan, a measurement, a laboratory's work.
+ */
+const openEdges = (): Connection => {
+  const practice = openPractice();
+  const { add, call, client, employee, institution } = practice;
+  const doctor = employee("Dr. Elif Kaya");
+  const exam = add("services.service", {
+    name: "Muayene",
+    sale_price: 10_000_000,
+    vat_rate: 1000,
+    duration: 5,
+  });
+  const ayse = client("Ayşe Demir");
+  const bora = client("Bora Can");
+  const group = add("party.group", {
+    name: "Öfke grubu",
+    members: [ayse.id, bora.id],
+  });
+  const laboratory = institution("Ege Laboratuvarı", { kind: "laboratory" });
+  const fever = add("forms.measure-type", {
+    code: "ates",
+    name: "Ateş",
+    unit: "°C",
+  });
+  for (const edge of EDGES) {
+    practice.clock.now = Date.parse(`${edge}:00+03:00`) + 6 * 60_000;
+    const book = (minutes: number, who: Values): string =>
+      call<{ id: string }>("calendar.book", {
+        service: exam.id,
+        staff: doctor.id,
+        startsAt: `${edge.slice(0, 14)}${String(Number(edge.slice(14)) + minutes).padStart(2, "0")}`,
+        override: "Gece",
+        ...who,
+      }).id;
+    const came = book(0, { client: ayse.id });
+    call("calendar.arrive", { appointment: came });
+    call("calendar.finish", { appointment: came });
+    call("calendar.noShow", { appointment: book(5, { client: bora.id }) });
+    const session = book(-5, { client: null, group: group.id });
+    call("calendar.arrive", { appointment: session, client: ayse.id });
+    call("calendar.noShow", { appointment: session, client: bora.id });
+    call("calendar.finish", { appointment: session });
+    call("billing.charge.add", {
+      client: ayse.id,
+      product: exam.id,
+      price: tl(1000),
+      staff: doctor.id,
+    });
+    call("billing.collect", {
+      account: practice.file(ayse.id).accountId,
+      amount: tl(400),
+      method: "cash",
+    });
+    const plan = add("plans.plan", {
+      client: ayse.id,
+      title: "Tedavi",
+      plan_kind: "treatment",
+      staff: doctor.id,
+    });
+    add("plans.item", { plan: plan.id, service: exam.id, quantity: 1 });
+    call("plans.present", { plan: plan.id });
+    call("forms.measure.save", {
+      client: ayse.id,
+      on: edge.slice(0, 10),
+      items: [{ type: fever.id, value: 370_000 }],
+    });
+    call("labwork.send", {
+      client: ayse.id,
+      laboratory: laboratory.id,
+      workType: "Kron",
+      expectedOn: "2027-03-01",
+    });
+  }
+  return practice.engine().data.db as unknown as Connection;
+};
+
+describe("the ends of a month", () => {
+  it("keep what was done minutes before and after them on its own day", () => {
+    const db = openEdges();
+    const read = (id: string, days: Days): Values[] => rowsOf(db, id, days);
+    const day = { visits: 4, came: 2, missed: 2, cancelled: 0 };
+    const daysOf = (id: string, days: Days): unknown[] =>
+      read(id, days).map(({ date }) => date);
+
+    expect(read("daily", JANUARY)).toMatchObject([
+      { date: "2027-01-31", ...day, collected: 40_000 },
+      { date: "2027-01-01", ...day, collected: 40_000 },
+    ]);
+    expect(read("missed", JANUARY)).toMatchObject([
+      { visits: 8, came: 4, missed: 4 },
+    ]);
+    // Who did not come holds the hour no more.
+    expect(
+      read("occupancy", JANUARY).find(({ times }) => times !== 0)
+    ).toMatchObject({ times: 4, busy_minutes: 20 });
+    for (const id of ["plan-decisions", "measurements", "labwork"]) {
+      expect(daysOf(id, JANUARY).sort(), id).toEqual([
+        "2027-01-01",
+        "2027-01-31",
+      ]);
+      expect(daysOf(id, ALL), id).toHaveLength(4);
+    }
   });
 });
