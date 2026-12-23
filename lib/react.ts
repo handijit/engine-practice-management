@@ -22,3 +22,6 @@ export { entityOf, useDocuments } from "./react/documents";
 /** A menu page of the sector's own, its lists by tab as the engine's pages have them. */
 export { ListScreen, listTab } from "./react/list";
 export type { ListTab, PanelTab } from "./react/list";
+/** Repeated hours of one file, for a sector that gives a right to spread (a report's sessions). */
+export { SeriesDialog } from "./react/dialogs/series";
+export type { WithinRight } from "./react/dialogs/series";

@@ -20,6 +20,8 @@ import type {
   ValueKind,
 } from "@handijitcom/engine-practice-management";
 
+import { ENTITLEMENT_SOURCES } from "./rights";
+
 const { appointment, client, coverage, encounter, planItem } =
   PRACTICE_RECORD_TYPES;
 
@@ -231,6 +233,7 @@ const createFinds = (
         dueOn: addDays(row.on, -measure(rule)),
         detail: `${row.name} · ${dotted(row.on)}`,
       })),
+    // A report's sessions are given anew each month: their running out is nobody's to be called for.
     entitlement_low: (rule, today, file) =>
       all<Omit<Visit, "staff"> & { left: number; name: string }>(
         `SELECT * FROM (
@@ -241,6 +244,7 @@ const createFinds = (
            JOIN practice_service s ON 's' || replace(s.id, '-', '') = k.kind
            JOIN product_product q ON q.id = s.product_id
            WHERE k.owner_type = '${client}' AND k.deleted_at IS NULL /* of k.owner_id */
+             AND k.source_type <> '${ENTITLEMENT_SOURCES.report}'
              AND k.starts_on <= @today AND (k.expires_on IS NULL OR k.expires_on >= @today)
            GROUP BY k.id) WHERE "on" >= @from AND left <= @low`,
         { today, from: addDays(today, -RECENT_DAYS), low: measure(rule) },

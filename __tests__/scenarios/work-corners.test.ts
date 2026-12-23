@@ -937,6 +937,28 @@ describe("what is left of the corners", () => {
     expect(rows.map(({ detail }) => detail).join(" ")).toMatch(/bitti/u);
   });
 
+  it("calls nobody for a report's sessions of the month running out", () => {
+    const clinic = openClinic();
+    const { call } = clinic;
+    call("plans.entitlement.grant", {
+      client: clinic.ayse.id,
+      service: clinic.exam.id,
+      amount: 1,
+      from: "2026-01-01",
+      to: null,
+      source: "report",
+    });
+    call("encounters.close", {
+      encounter: clinic.see(),
+      services: [{ service: clinic.exam.id, quantity: 1 }],
+    });
+    call("followups.scan");
+    const { rows } = call<{ rows: { detail: string }[] }>("followups.list", {});
+    expect(rows.filter(({ detail }) => /bitti|kaldı/u.test(detail))).toEqual(
+      []
+    );
+  });
+
   it("keeps the called day of a control that was already tried", () => {
     const clinic = openClinic();
     const { call } = clinic;

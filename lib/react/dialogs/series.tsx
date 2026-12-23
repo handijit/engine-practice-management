@@ -39,13 +39,24 @@ const DAYS = [
   ["7", "Pazar"],
 ] as const;
 
+/** A series that gives the file its right of each month, and no more (a report's sessions). */
+type WithinRight = {
+  readonly service: Named | null;
+  /** Who gives them; null: asked. */
+  readonly staff: string | null;
+  /** The last day written at first. */
+  readonly until: string;
+};
+
 /** Toplu randevu: one person's repeated hours, or one service for many files. */
 const SeriesDialog = ({
   client: given = null,
+  within,
   onClose,
   onDone,
 }: {
   readonly client?: Named | null;
+  readonly within?: WithinRight;
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): ReactElement => {
@@ -55,10 +66,11 @@ const SeriesDialog = ({
   const [mode, setMode] = useState<Mode>("one");
   const [client, setClient] = useState(given);
   const [clients, setClients] = useState<readonly Named[]>([]);
-  const [service, setService] = useState<Named | null>(null);
-  const [staff, setStaff] = useState(ANYONE);
+  const [service, setService] = useState(within?.service ?? null);
+  const [staff, setStaff] = useState(within?.staff ?? ANYONE);
+  const [place, setPlace] = useState(ANYONE);
   const [from, setFrom] = useState(today);
-  const [to, setTo] = useState("");
+  const [to, setTo] = useState(within?.until ?? "");
   const [time, setTime] = useState("");
   const [weekdays, setWeekdays] = useState<readonly string[]>([]);
   const [count, setCount] = useState("8");
@@ -119,11 +131,13 @@ const SeriesDialog = ({
             client: client?.id,
             service: service?.id,
             staff: staff === ANYONE ? null : staff,
+            ...(place === ANYONE ? {} : { resources: [place] }),
             from,
             time,
             weekdays: weekdays.map(Number),
-            interval: Number(interval),
-            count: Number(count),
+            ...(within === undefined
+              ? { interval: Number(interval), count: Number(count) }
+              : { until: to, withinRights: true }),
           })
         : await call<Result>("calendar.bookBatch", {
             clients: clients.map(({ id }) => id),
@@ -139,8 +153,12 @@ const SeriesDialog = ({
             ...unfilled("client", client?.id ?? "", "Dosyayı seçin."),
             ...unfilled("staff", staff, `${term("staff")} seçin.`),
             ...unfilled("time", time, "Saati yazın."),
-            ...unfilled("count", count, "Kaç randevu olacağını yazın."),
-            ...unfilled("interval", interval, "Kaç haftada bir, yazın."),
+            ...(within === undefined
+              ? [
+                  ...unfilled("count", count, "Kaç randevu olacağını yazın."),
+                  ...unfilled("interval", interval, "Kaç haftada bir, yazın."),
+                ]
+              : unfilled("to", to, "Son günü yazın.")),
           ]
         : [
             ...(clients.length === 0
@@ -151,6 +169,10 @@ const SeriesDialog = ({
     ]);
     if (!isDone || given_ === null) return;
     const answered: Result = given_;
+    if (answered.booked.length + answered.clashes.length === 0) {
+      toast.error("Bu günler arasında verilecek hak kalmamış.");
+      return;
+    }
     onDone();
     if (answered.clashes.length > 0) {
       setResult(answered);
@@ -163,27 +185,33 @@ const SeriesDialog = ({
     <WriteFormDialog
       isOpen
       onClose={onClose}
-      title="Toplu randevu"
+      title={within === undefined ? "Toplu randevu" : "Hakkı randevulara yay"}
       submitLabel="Randevuları ver"
       isSubmitting={save.isSaving}
-      isDirty={service !== null}
+      isDirty={
+        within === undefined
+          ? service !== null
+          : time !== "" || weekdays.length > 0
+      }
       error={save.error}
       onSubmit={submit}
       size="standard"
       testId="series-dialog"
     >
       <FormGrid>
-        <FormGridItem span={12}>
-          <SegmentedControl<Mode>
-            label="Ne verilecek"
-            options={[
-              { value: "one", label: "Bir kişiye tekrarlanan" },
-              { value: "many", label: "Birçok kişiye sırayla" },
-            ]}
-            value={mode}
-            onChange={setMode}
-          />
-        </FormGridItem>
+        {within === undefined && (
+          <FormGridItem span={12}>
+            <SegmentedControl<Mode>
+              label="Ne verilecek"
+              options={[
+                { value: "one", label: "Bir kişiye tekrarlanan" },
+                { value: "many", label: "Birçok kişiye sırayla" },
+              ]}
+              value={mode}
+              onChange={setMode}
+            />
+          </FormGridItem>
+        )}
         <FormGridItem span={isOne ? 6 : 12}>
           {isOne ? (
             <RecordChoice
@@ -267,6 +295,17 @@ const SeriesDialog = ({
             error={save.fieldError("staff")}
           />
         </FormGridItem>
+        {isOne && holders.places.length > 0 && (
+          <FormGridItem span={6}>
+            <ChoiceField
+              label={term("resource")}
+              options={holders.places}
+              value={place}
+              onChange={setPlace}
+              none="Seçilmedi"
+            />
+          </FormGridItem>
+        )}
         <FormGridItem span={6}>
           <Field label="İlk gün" isRequired error={save.fieldError("from")}>
             {(props) => (
@@ -289,36 +328,58 @@ const SeriesDialog = ({
                 error={save.fieldError("time")}
               />
             </FormGridItem>
-            <FormGridItem span={6}>
-              <Field
-                label="Kaç randevu"
-                isRequired
-                error={save.fieldError("count")}
-              >
-                {(props) => (
-                  <WholeNumberInput
-                    {...props}
-                    value={count}
-                    onChange={setCount}
-                  />
-                )}
-              </Field>
-            </FormGridItem>
-            <FormGridItem span={6}>
-              <Field
-                label="Kaç haftada bir"
-                isRequired
-                error={save.fieldError("interval")}
-              >
-                {(props) => (
-                  <WholeNumberInput
-                    {...props}
-                    value={interval}
-                    onChange={setInterval}
-                  />
-                )}
-              </Field>
-            </FormGridItem>
+            {within === undefined ? (
+              <>
+                <FormGridItem span={6}>
+                  <Field
+                    label="Kaç randevu"
+                    isRequired
+                    error={save.fieldError("count")}
+                  >
+                    {(props) => (
+                      <WholeNumberInput
+                        {...props}
+                        value={count}
+                        onChange={setCount}
+                      />
+                    )}
+                  </Field>
+                </FormGridItem>
+                <FormGridItem span={6}>
+                  <Field
+                    label="Kaç haftada bir"
+                    isRequired
+                    error={save.fieldError("interval")}
+                  >
+                    {(props) => (
+                      <WholeNumberInput
+                        {...props}
+                        value={interval}
+                        onChange={setInterval}
+                      />
+                    )}
+                  </Field>
+                </FormGridItem>
+              </>
+            ) : (
+              <FormGridItem span={12}>
+                <Field
+                  label="Son gün"
+                  isRequired
+                  hint="Her ay, o ayın kalan hakkından çok randevu verilmez."
+                  error={save.fieldError("to")}
+                >
+                  {(props) => (
+                    <DateField
+                      {...props}
+                      min={from}
+                      value={to}
+                      onChange={(event) => setTo(event.target.value)}
+                    />
+                  )}
+                </Field>
+              </FormGridItem>
+            )}
             <FormGridItem span={12}>
               <Field
                 label="Günler"
@@ -369,4 +430,5 @@ const SeriesDialog = ({
   );
 };
 
+export type { WithinRight };
 export { SeriesDialog };
