@@ -3,28 +3,37 @@ import type { ReportDefinition } from "@handijitcom/report";
 import { daysOf, SOURCE_DAYS } from "./common";
 import type { Term } from "./common";
 
-/** The day after the last one asked about, so an hour of that day is still in. */
-const UNTIL = "(?2 IS NULL OR starts_at < date(?2, '+1 day'))";
+/**
+ * The days ?1 to ?2 of a column, an open end standing for all. Written as a plain range, for an
+ * `OR` would have the whole table read instead of the days by their index.
+ */
+const within = (column: string): string =>
+  `${column} >= COALESCE(?1, '') AND ${column} <= COALESCE(?2, '9999')`;
+
+/** The same for an hour: the last day is still in to its end. */
+const hoursWithin = (column: string): string =>
+  `${column} >= COALESCE(?1, '') AND ${column} < COALESCE(date(?2, '+1 day'), '9999')`;
 
 /**
  * Everyone who had an appointment in the days ?1 to ?2 and what came of it; each of a group for
- * themselves. The days are asked of the tables that keep them, by their index.
+ * themselves. The days are asked of the tables that keep them, by their index; the CROSS JOIN holds
+ * that order, for the planner would rather walk every appointment there ever was.
  */
 const VISITS = `SELECT substr(s.starts_at, 1, 10) AS date, s.resources AS resources,
     CASE s.status WHEN 'done' THEN 'came' WHEN 'arrived' THEN 'came' WHEN 'booked' THEN 'planned'
       WHEN 'cancelled' THEN CASE t.cancel_class WHEN 'late' THEN 'late' ELSE 'cancelled' END
       ELSE s.status END AS outcome
   FROM scheduling_appointment s
-  JOIN practice_appointment t ON t.source_type = 'scheduling.appointment' AND t.source_id = s.id
+  CROSS JOIN practice_appointment t ON t.source_type = 'scheduling.appointment' AND t.source_id = s.id
     AND t.deleted_at IS NULL
-  WHERE s.deleted_at IS NULL AND (?1 IS NULL OR s.starts_at >= ?1) AND ${UNTIL}
+  WHERE s.deleted_at IS NULL AND ${hoursWithin("s.starts_at")}
   UNION ALL
   SELECT substr(n.starts_at, 1, 10), n.resources,
     CASE WHEN n.status = 'cancelled' THEN CASE t.cancel_class WHEN 'late' THEN 'late' ELSE 'cancelled' END
       WHEN x.status IN ('absent', 'excused', 'sick') THEN 'no_show'
       WHEN n.status = 'done' OR x.status IN ('present', 'late') THEN 'came' ELSE 'planned' END
   FROM scheduling_session n
-  JOIN practice_appointment t ON t.source_type = 'scheduling.session' AND t.source_id = n.id
+  CROSS JOIN practice_appointment t ON t.source_type = 'scheduling.session' AND t.source_id = n.id
     AND t.deleted_at IS NULL
   JOIN practice_client_group_member m ON m.group_id = t.group_id AND m.deleted_at IS NULL
     AND m.joined_on <= substr(n.starts_at, 1, 10)
@@ -32,7 +41,7 @@ const VISITS = `SELECT substr(s.starts_at, 1, 10) AS date, s.resources AS resour
   JOIN practice_client f ON f.id = m.client_id
   LEFT JOIN scheduling_attendance x ON x.session_id = n.id AND x.contact_id = f.contact_id
     AND x.deleted_at IS NULL
-  WHERE n.deleted_at IS NULL AND (?1 IS NULL OR n.starts_at >= ?1) AND ${UNTIL}`;
+  WHERE n.deleted_at IS NULL AND ${hoursWithin("n.starts_at")}`;
 
 /** What each day brought (R01). */
 const daily = (term: Term): ReportDefinition => ({
@@ -49,12 +58,11 @@ const daily = (term: Term): ReportDefinition => ({
             outcome IN ('cancelled', 'late') AS cancelled, 0 AS charged, 0 AS collected FROM visit
           UNION ALL
           SELECT charged_on, 0, 0, 0, 0, total, 0 FROM practice_charge
-          WHERE deleted_at IS NULL AND status = 'live' AND (?1 IS NULL OR charged_on >= ?1)
-            AND (?2 IS NULL OR charged_on <= ?2)
+          WHERE deleted_at IS NULL AND status = 'live' AND ${within("charged_on")}
           UNION ALL
           SELECT date, 0, 0, 0, 0, 0, amount FROM treasury_movement
           WHERE party_account_id IS NOT NULL AND kind IN ('collection', 'down_payment', 'refund')
-            AND (?1 IS NULL OR date >= ?1) AND (?2 IS NULL OR date <= ?2))
+            AND ${within("date")})
       SELECT date AS id, date, SUM(visits) AS visits, SUM(came) AS came, SUM(missed) AS missed,
         SUM(cancelled) AS cancelled, SUM(charged) AS charged, SUM(collected) AS collected
       FROM part GROUP BY date`,

@@ -332,3 +332,42 @@ describe("the work's reports", () => {
     ]);
   });
 });
+
+describe("the reports of a period", () => {
+  it.each(["daily", "missed"])(
+    "%s reads the days asked for by their index, never the whole history",
+    (id) => {
+      const { engine } = openPractice();
+      const { source } = practiceReports(String).find(
+        (report) => report.id === id
+      ) as unknown as {
+        source: (values: Values) => { sql: string; params: string[] };
+      };
+      const { sql, params } = source({
+        period: { from: "2026-12-01", to: "2026-12-31" },
+      });
+      const { db } = engine().data as unknown as {
+        db: {
+          prepare: (sql: string) => {
+            all: (...values: unknown[]) => { detail: string }[];
+          };
+        };
+      };
+
+      const plan = db
+        .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+        .all(...params)
+        .map(({ detail }) => detail);
+
+      expect(
+        plan.filter((step) => /^SCAN (s|n|t|practice|treasury)/u.test(step))
+      ).toEqual([]);
+      for (const table of ["s", "n"])
+        expect(plan).toContainEqual(
+          expect.stringMatching(
+            new RegExp(`^SEARCH ${table} .*starts_at>`, "u")
+          )
+        );
+    }
+  );
+});

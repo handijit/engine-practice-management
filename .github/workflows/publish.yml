@@ -1,8 +1,7 @@
 # Han Dijit standard release.
 # A push to master that carries a version not yet on npm verifies, publishes with provenance,
-# tags `v<version>` and creates the GitHub Release. While the engine is being written its version
-# is 0.x: such a push is verified and never published. The first release is the commit that sets
-# version 1.0.0. A push whose version is already on npm is a no-op.
+# tags `v<version>` and creates the GitHub Release. A 0.x version is verified and never published.
+# A push whose version is already on npm is a no-op.
 name: Publish to npm
 
 on:

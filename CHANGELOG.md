@@ -6,6 +6,8 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-23
+
 ### Added
 
 - The Klinik ve danışan engine for six programs: people's or animals' files with relatives, owners, institutions and
