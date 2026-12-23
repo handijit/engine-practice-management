@@ -411,7 +411,7 @@ const SummaryTab = ({
             },
             {
               key: "no",
-              label: "Poliçe no",
+              label: term("coverage.no"),
               render: (row) => row.policy_no ?? "–",
             },
             {

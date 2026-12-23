@@ -193,6 +193,38 @@ describe("an invoice", () => {
     expect(refused(office.ayse.id, period)).toBe("Kurum bulunamadı.");
   });
 
+  it("names on each line the number that was in force on its day", () => {
+    const office = openOffice();
+    const numbered = (policy_no: string, valid_from: string) =>
+      office.add("party.coverage", {
+        client: office.ayse.id,
+        institution: office.axa.id,
+        policy_no,
+        valid_from,
+      });
+    // The one that began last, whichever was written last; not one that is still to begin.
+    numbered("P-90", "2026-12-01");
+    numbered("P-80", "2026-06-01");
+    numbered("P-99", "2027-06-01");
+    office.owe(office.exam);
+    const { rows } = office.call<{ rows: Values[] }>(
+      "billing.institution.statement",
+      { account: office.axaAccount, from: DAY, to: DAY }
+    );
+    expect(rows).toMatchObject([{ policyNo: "P-90" }]);
+    const paper = {
+      output: "institution-statement",
+      record: office.axaAccount,
+      params: { from: DAY, to: DAY },
+    };
+    expect(
+      office.call<{ html: string }>("outputs.render", paper).html
+    ).toContain("<th>Poliçe no</th>");
+    expect(JSON.stringify(office.call("outputs.excel", paper))).toContain(
+      '"Poliçe no"'
+    );
+  });
+
   it("given back takes the debt with it, once no invoice of the charge is left (S20)", () => {
     const office = openOffice();
     const [exam, extra] = [office.owe(office.exam), office.owe(office.extra)];

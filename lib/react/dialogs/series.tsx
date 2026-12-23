@@ -292,6 +292,7 @@ const SeriesDialog = ({
             value={staff}
             onChange={setStaff}
             none={isOne ? "Seçin" : "Fark etmez"}
+            isRequired={isOne}
             error={save.fieldError("staff")}
           />
         </FormGridItem>

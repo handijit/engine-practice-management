@@ -562,7 +562,7 @@ const COVERAGE = defineRecord({
     },
     policy_no: {
       kind: "text",
-      label: "Poliçe no",
+      label: { term: "coverage.no" },
       maxLength: 60,
       search: true,
     },

@@ -515,7 +515,7 @@ const institutionRecord = ({
         )
           throw practiceError(
             "BLOCKED",
-            "Poliçesi olan kurum silinmez; önce poliçeleri kaldırın."
+            "Bir dosyada ödeyen olarak yazılı kurum silinmez; önce dosyalardan kaldırın."
           );
         if (
           data.db

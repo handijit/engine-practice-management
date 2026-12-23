@@ -272,7 +272,7 @@ const NewPerson = (): ReactElement => {
                   setMissing(false);
                 }}
                 placeholder="Kurum adı"
-                error={missing ? "Poliçe için kurumu seçin." : undefined}
+                error={missing ? "Ödeyecek kurumu seçin." : undefined}
                 hint="Listede yoksa önce Kurumlar sayfasından ekleyin."
               />
               {policy.draw(POLICY)}
@@ -282,7 +282,7 @@ const NewPerson = (): ReactElement => {
             if (institution !== null || !policy.isDirty)
               return policy.check(POLICY);
             setMissing(true);
-            return "Poliçe için kurumu seçin.";
+            return "Ödeyecek kurumu seçin.";
           },
         },
         {

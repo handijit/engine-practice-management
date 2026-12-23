@@ -44,7 +44,8 @@ const institutionRows = (
            COALESCE((SELECT v.policy_no FROM practice_coverage v WHERE v.client_id = t.client_id
              AND v.institution_account_id = t.institution_account_id AND v.deleted_at IS NULL
              AND COALESCE(v.valid_from, t.charged_on) <= t.charged_on
-             ORDER BY v.created_at DESC LIMIT 1), '') AS policyNo,
+             ORDER BY COALESCE(v.valid_from, '') DESC, v.created_at DESC, v.id DESC
+             LIMIT 1), '') AS policyNo,
            COALESCE((SELECT o.open_amount FROM party_movement m
              JOIN party_open_item o ON o.movement_id = m.id
              WHERE m.source_type = 'practice.charge' AND m.source_id = t.id
@@ -115,7 +116,7 @@ const readChoices = (given: unknown): StatementChoices => {
 
 /** The institution's paper of a period, on A4 and as a sheet. */
 const registerStatement = (world: PracticeWorld): void => {
-  const { outputs, services } = world;
+  const { outputs, program, services } = world;
   const nameOf = (account: string): string => {
     const holder = services.party.accounts.get(account as never);
     if (holder === null) throw practiceError("NOT_FOUND", "Kurum bulunamadı.");
@@ -137,6 +138,7 @@ const registerStatement = (world: PracticeWorld): void => {
         from,
         to,
         hasNames: !anonymous,
+        policyLabel: program.term("coverage.no"),
         rows: anonymous
           ? rows.map((row) => ({ ...row, name: "", policyNo: "" }))
           : rows,
@@ -155,7 +157,9 @@ const registerStatement = (world: PracticeWorld): void => {
             columns: [
               { header: "Tarih", kind: "date" },
               { header: "Dosya no" },
-              ...(anonymous ? [] : [{ header: "Ad" }, { header: "Poliçe no" }]),
+              ...(anonymous
+                ? []
+                : [{ header: "Ad" }, { header: program.term("coverage.no") }]),
               { header: "İşlem" },
               { header: "Tutar", kind: "money" },
               { header: "Kurum payı", kind: "money" },

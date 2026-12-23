@@ -173,7 +173,7 @@ const StatementPage = ({
           </FormGridItem>
           <FormGridItem span={12}>
             <Checkbox
-              label="Kâğıtta adlar ve poliçe numaraları yazmasın"
+              label={`Kâğıtta adlar ve ${lower("coverage.numbers")} yazmasın`}
               hint="Yalnız dosya numarası yazılır."
               checked={isAnonymous}
               onChange={(event) => setAnonymous(event.target.checked)}
@@ -220,7 +220,7 @@ const StatementPage = ({
               },
               {
                 key: "policy",
-                label: "Poliçe no",
+                label: term("coverage.no"),
                 render: (row) => row.policyNo || "–",
               },
               { key: "what", label: "İşlem", render: (row) => row.what },

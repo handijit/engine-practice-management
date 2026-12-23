@@ -157,7 +157,7 @@ ${box("KURUM", "{{institution}}", " hd-field--2")}
 ${box("DÖNEM", "{{from | day}} – {{to | day}}", " hd-field--2")}
 </div>
 <table class="hd-table">
-<thead><tr><th>Tarih</th><th>Dosya no</th>{{#if hasNames}}<th>Ad</th><th>Poliçe no</th>{{/if}}<th>İşlem</th><th class="num">Tutar</th><th class="num">Kurum payı</th></tr></thead>
+<thead><tr><th>Tarih</th><th>Dosya no</th>{{#if hasNames}}<th>Ad</th><th>{{policyLabel}}</th>{{/if}}<th>İşlem</th><th class="num">Tutar</th><th class="num">Kurum payı</th></tr></thead>
 <tbody>
 {{#each rows as row}}
 <tr><td>{{row.on | day}}</td><td>{{row.fileNo}}</td>{{#if hasNames}}<td>{{row.name}}</td><td>{{row.policyNo}}</td>{{/if}}<td>{{row.what}}</td><td class="num">{{row.total | amount}}</td><td class="num">{{row.share | amount}}</td></tr>

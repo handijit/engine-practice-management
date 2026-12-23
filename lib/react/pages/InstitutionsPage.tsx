@@ -86,7 +86,7 @@ const InstitutionsPage = ({
         },
         {
           key: "clients",
-          label: "Poliçesi olan",
+          label: term("coverage.holders"),
           isNumeric: true,
           render: (row) => String(row["clients"]),
         },

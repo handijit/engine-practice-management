@@ -102,6 +102,7 @@ const ChoiceField = ({
   value,
   onChange,
   none = "Fark etmez",
+  isRequired = false,
   error,
 }: {
   readonly label: string;
@@ -109,9 +110,10 @@ const ChoiceField = ({
   readonly value: string;
   readonly onChange: (id: string) => void;
   readonly none?: string;
+  readonly isRequired?: boolean;
   readonly error?: string | undefined;
 }): ReactElement => (
-  <Field label={label} error={error}>
+  <Field label={label} isRequired={isRequired} error={error}>
     {({ id }) => (
       <Select<string>
         id={id}

@@ -238,7 +238,7 @@ const PartyPage = ({
           isOpen
           variant="destructive"
           title={`${row.name} silinsin mi?`}
-          description="Dosyası, poliçesi, borcu ya da ödemesi olan kayıt silinmez."
+          description="Dosyası, bir dosyada ödeyen kaydı, borcu ya da ödemesi olan kayıt silinmez."
           confirmLabel="Kaydı sil"
           onClose={close}
           onConfirm={() =>

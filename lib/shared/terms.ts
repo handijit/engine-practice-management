@@ -29,6 +29,10 @@ const ENGINE_TERMS = createTerms({
   coverage: "Poliçe",
   "coverage.plural": "Poliçeler",
   "coverage.acc": "poliçeyi",
+  // The number an institution knows a file by, and who has one.
+  "coverage.no": "Poliçe no",
+  "coverage.numbers": "Poliçe numaraları",
+  "coverage.holders": "Poliçesi olan",
   group: "Grup",
   "group.plural": "Gruplar",
   "group.acc": "grubu",
