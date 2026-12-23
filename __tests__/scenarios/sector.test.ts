@@ -1,11 +1,17 @@
 import { createStore } from "@handijitcom/data/sqlite";
-import { FIRST_RUN_CHANNELS, SETUP_CHANNELS } from "@handijitcom/engine-kit";
+import {
+  defineRecord,
+  FIRST_RUN_CHANNELS,
+  SETUP_CHANNELS,
+} from "@handijitcom/engine-kit";
+import type { FieldMap } from "@handijitcom/engine-kit";
 import {
   column,
   defineSectorSchema,
   defineSectorModule,
   operation,
   operationTable,
+  tableRecord,
 } from "@handijitcom/engine-kit/sqlite";
 import type { SampleScript, SetupScript } from "@handijitcom/engine-kit/sqlite";
 import { findText } from "@handijitcom/domain-privacy/testing";
@@ -31,6 +37,32 @@ const SCHEMA = defineSectorSchema("deneme", {
 const MODULE = defineSectorModule("deneme", {
   tables: SCHEMA.tables,
   steps: [SCHEMA.sql],
+});
+/** A list of the sector's own, which a spreadsheet can bring in. */
+const FOOD = defineRecord({
+  id: "deneme_food",
+  module: "plans",
+  class: "main",
+  channel: "deneme.food",
+  terms: { one: "plan", many: "plan.plural" },
+  fields: {
+    name: {
+      kind: "text",
+      label: "Ad",
+      required: true,
+      maxLength: 120,
+      search: true,
+    },
+  } as FieldMap,
+  title: "name",
+  list: {
+    columns: [{ field: "name" }],
+    defaultSort: { field: "name", direction: "asc" },
+    filters: [],
+  },
+  import: { key: "name", headers: { name: ["besin"] } },
+  export: { columns: ["name"] },
+  print: false,
 });
 /** A sector's own write beside the engine's. */
 const operations = (world: PracticeWorld) =>
@@ -111,6 +143,46 @@ describe("a program's sector", () => {
     });
     practice.call(SETUP_CHANNELS.setup, { chosen: ["a"] });
     expect(skills()).toEqual(["a", "b"]);
+  });
+
+  it("takes its own lists in from a spreadsheet and writes them out", () => {
+    const foods = defineSectorSchema("deneme", {
+      food: {
+        columns: { name: column.required, name_sort: column.sortText },
+        search: ["name"],
+      },
+    });
+    const practice = openPractice({
+      sector: {
+        modules: [
+          defineSectorModule("deneme", {
+            tables: foods.tables,
+            steps: [foods.sql],
+          }),
+        ],
+        records: [FOOD],
+        operations: ({ bridge, data }) =>
+          bridge(
+            FOOD,
+            tableRecord(data, {
+              table: foods.table.food,
+              select: "t.name AS name",
+              write: ({ value }) => ({
+                name: value("name") as string,
+                name_sort: value("name") as string,
+              }),
+            })
+          ),
+      },
+    });
+    const kinds = practice.call<{ kind: string }[]>("transfer.import.kinds");
+    expect(kinds.at(-1)).toMatchObject({ kind: "deneme.food" });
+    practice.call("deneme.food:save", { name: "Yulaf ezmesi" });
+    const tables = practice.call<{ rows: unknown[][] }[]>(
+      "transfer.export.tables",
+      { kinds: ["deneme.food"] }
+    );
+    expect(JSON.stringify(tables)).toContain("Yulaf ezmesi");
   });
 
   it("gives its plans as they are when what is in them is its own", () => {

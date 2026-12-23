@@ -4,6 +4,7 @@ import {
   DATABASE_FILE,
   RECORDS,
 } from "@handijitcom/engine-practice-management";
+import type { RecordDefinition } from "@handijitcom/engine-kit";
 import { createEngineDataHost } from "@handijitcom/engine-kit/sqlite";
 import type {
   EngineModule,
@@ -84,6 +85,8 @@ type PracticeDataHostOptions = {
       world: PracticeWorld,
       engine: SectorEngine
     ) => OperationTable;
+    /** The sector's own lists that go into the Excel file and that a spreadsheet can bring in. */
+    readonly records?: readonly RecordDefinition[];
     /** Raporlar's own of the sector, under the engine's headings (`REPORT_GROUPS`). */
     readonly reports?: (
       term: PracticeProgramDefinition["term"]
@@ -193,7 +196,7 @@ const createPracticeDataHost = ({
         ...retentionModule(world),
         ...shellModule(world, { startDay, setup: sector.setup }),
         ...dashboardModule(world, sector.reports?.(program.term) ?? []),
-        ...transferModule(world),
+        ...transferModule(world, sector.records),
         ...sampleModule(world, {
           script: sector.sample ?? NO_SAMPLE,
           startDay,
