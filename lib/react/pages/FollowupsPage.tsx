@@ -469,6 +469,9 @@ const FollowupsPage = ({
         tabs={[
           // Whoever is to be called stands on the first tab, whatever the reason.
           list("all", "Tümü", []),
+          ...profile.followups.map(({ id, label }) =>
+            list(`sector:${id}`, label, [id])
+          ),
           ...FOLLOWUP_TABS.map(({ id, label, kinds }) =>
             list(id, label, kinds)
           ),

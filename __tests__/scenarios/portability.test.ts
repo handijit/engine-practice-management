@@ -124,3 +124,44 @@ it("offers no list of a module the program does not have", () => {
   expect(kinds).toContain("party.client");
   expect(kinds).not.toContain("catalog.product");
 });
+
+it("takes the owners, then their animals, from one list of a clinic", () => {
+  const practice = openPractice({
+    program: definePracticeProgram({
+      id: "deneme",
+      name: "Deneme",
+      glyph: "program-frame",
+      clients: "animals",
+    }),
+  });
+  const headers = ["Ad", "Tür", "Sahip", "Sahibin telefonu"];
+  const rows = [
+    ["Fıstık", "Kedi", "Nehir Sayın", "0532 555 10 03"],
+    ["Badem", "Köpek", "Nehir Sayın", "0532 555 10 03"],
+    ["Zeytin", "Kedi", "Kaya Er", "0532 555 10 04"],
+  ];
+  for (const [channel, id] of [
+    ["party.owner", "owner"],
+    ["party.animal", "animal"],
+  ] as const) {
+    const definition = ALL_RECORDS.find((each) => each.id === id) as never;
+    const request = {
+      fileName: "liste.xlsx",
+      mapping: suggestMapping(headers, recordImportFields(definition, String)),
+      rows,
+    };
+    const { rows: preview } = practice.call<{
+      rows: { row: number; repeats?: object }[];
+    }>(`${channel}:import-preview`, request);
+    // The owner of a second animal is in the list twice: the preview says so and leaves it out.
+    const choices = preview
+      .filter(({ repeats }) => repeats !== undefined)
+      .map(({ row }) => ({ row, action: "skip" }));
+    expect(choices).toHaveLength(id === "owner" ? 1 : 0);
+    practice.call(`${channel}:import-commit`, { ...request, choices });
+  }
+  expect(practice.list("party.owner").total).toBe(2);
+  expect(
+    practice.list("party.animal").rows.map((row) => row["owner_name"])
+  ).toEqual(["Nehir Sayın", "Nehir Sayın", "Kaya Er"]);
+});

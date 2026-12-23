@@ -332,6 +332,14 @@ const OWNER = defineRecord({
       "source",
       "preferred_channel"
     ),
+    // Not "Ad": in a clinic's one list that column is the animal's.
+    name: {
+      kind: "text",
+      label: "Ad soyad",
+      required: true,
+      maxLength: 200,
+      search: true,
+    },
     animals: {
       kind: "integer",
       label: { term: "animal.plural" },
@@ -354,8 +362,15 @@ const OWNER = defineRecord({
   import: {
     duplicates: ["phone"],
     headers: {
-      name: ["sahip", "sahibi", "ad soyad", "isim"],
-      phone: ["telefon", "cep", "cep telefonu", "gsm"],
+      name: ["sahip", "sahibi", "sahip adı", "ad soyad", "isim"],
+      phone: [
+        "telefon",
+        "cep",
+        "cep telefonu",
+        "gsm",
+        "sahip telefonu",
+        "sahibin telefonu",
+      ],
       opening_balance: ["borç", "bakiye", "önceki borcu"],
     },
   },

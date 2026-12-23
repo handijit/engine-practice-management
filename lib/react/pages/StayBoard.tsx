@@ -34,7 +34,7 @@ const StayBoard = ({
   /** What the sector prints of a stay (its cage's label). */
   readonly papers?: readonly VisitPaper[];
 }): ReactElement => {
-  const { call, lower } = useEngine();
+  const { call, lower, term } = useEngine();
   const isReadOnly = useReadOnly() !== null;
   const today = todayIso();
   const [day, setDay] = useState(today);
@@ -74,7 +74,7 @@ const StayBoard = ({
     return (
       <EmptyState
         title="Henüz kafes yok"
-        description={`Kafesleri “Odalar ve cihazlar” sekmesinden ekleyin; ${lower("client.plural")} günleriyle burada görünür.`}
+        description={`Kafesleri “${term("resource.plural")}” sekmesinden ekleyin; ${lower("client.plural")} günleriyle burada görünür.`}
       />
     );
   return (

@@ -57,6 +57,26 @@ const STEP_KINDS = Object.freeze([
 /** One that a person wrote by hand, for a reason of their own. */
 const MANUAL_FOLLOWUP = Object.freeze({ id: "manual", label: "Elle eklenen" });
 
+/** A reason of the sector's own: it writes the calls itself and closes them when they are answered. */
+type SectorFollowupKind = {
+  /** Unlike every id of the engine's. */
+  readonly id: string;
+  /** Its tab of Takip and its word in the lists ("Aşı zamanı"). */
+  readonly label: string;
+  /** Whether an hour given near its day answers the call. Default false. */
+  readonly isAnsweredByBooking?: boolean;
+};
+
+/** Every reason a program's calls may have, in the order of its lists. */
+const followupKindsOf = (
+  own: readonly SectorFollowupKind[]
+): readonly { readonly id: string; readonly label: string }[] => [
+  ...FOLLOWUP_KINDS,
+  ...STEP_KINDS,
+  ...own,
+  MANUAL_FOLLOWUP,
+];
+
 type ValueKind = (typeof FOLLOWUP_KINDS)[number]["id"];
 type StepKind = (typeof STEP_KINDS)[number]["id"];
 
@@ -81,11 +101,12 @@ const FOLLOWUP_TABS = Object.freeze([
   { id: "documents", label: "Belge bitişi", kinds: ["document_expiry"] },
 ] as const);
 
-export type { StepKind, ValueKind };
+export type { SectorFollowupKind, StepKind, ValueKind };
 export {
   FOLLOWUP_KINDS,
   FOLLOWUP_STATUSES,
   FOLLOWUP_TABS,
+  followupKindsOf,
   MANUAL_FOLLOWUP,
   STEP_KINDS,
 };

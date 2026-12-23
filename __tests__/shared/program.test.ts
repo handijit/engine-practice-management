@@ -34,6 +34,17 @@ describe("a program on the engine", () => {
     ).toThrow(TypeError);
   });
 
+  it("refuses a reason to call that is called as another", () => {
+    const own = { id: "vaccine", label: "Aşı zamanı" };
+    expect(
+      definePracticeProgram({ ...SPEC, followups: [own] }).followups
+    ).toEqual([own]);
+    for (const followups of [[own, own], [{ id: "manual", label: "Başka" }]])
+      expect(() => definePracticeProgram({ ...SPEC, followups })).toThrow(
+        TypeError
+      );
+  });
+
   it("says the engine's words the sector's way", () => {
     const program = definePracticeProgram({
       ...SPEC,

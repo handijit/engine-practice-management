@@ -95,10 +95,15 @@ export {
   FOLLOWUP_KINDS,
   FOLLOWUP_STATUSES,
   FOLLOWUP_TABS,
+  followupKindsOf,
   MANUAL_FOLLOWUP,
   STEP_KINDS,
 } from "./shared/followups";
-export type { StepKind, ValueKind } from "./shared/followups";
+export type {
+  SectorFollowupKind,
+  StepKind,
+  ValueKind,
+} from "./shared/followups";
 export {
   CHARGE,
   CHARGE_SOURCES,

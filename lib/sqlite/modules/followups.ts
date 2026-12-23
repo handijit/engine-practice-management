@@ -14,6 +14,7 @@ import {
   FOLLOWUP_KINDS,
   FOLLOWUP_RULE,
   FOLLOWUP_STATUSES,
+  followupKindsOf,
   MANUAL_FOLLOWUP,
   measureField,
   practiceError,
@@ -29,20 +30,12 @@ import { recipientOf } from "../recipient";
 import type { PracticeWorld } from "../world";
 
 const { appointment: APPOINTMENT, client: CLIENT } = PRACTICE_RECORD_TYPES;
-const KINDS = [...FOLLOWUP_KINDS, ...STEP_KINDS, MANUAL_FOLLOWUP];
 const LIVE = FOLLOWUP_LIVE_STATUSES.map((status) => `'${status}'`).join(", ");
 /** What a visit answers: the calls that were for coming at all. */
 const ANSWERED_BY_VISIT = ["control", "no_visit", "absence"];
-/** What an appointment answers besides them. */
-const ANSWERED_BY_BOOKING = [
-  ...ANSWERED_BY_VISIT,
-  ...STEP_KINDS.map((kind) => kind.id as string),
-];
 const MAX_STEPS = 12;
 const MAX_DAYS = 3650;
 
-const labelOf = (kind: string): string =>
-  (KINDS.find((each) => each.id === kind) as { label: string }).label;
 const statusLabel = (status: string): string =>
   (FOLLOWUP_STATUSES.find(({ value }) => value === status) as { label: string })
     .label;
@@ -154,7 +147,7 @@ const ruleRecord = ({
       if (previous === null && !isOwn)
         throw practiceError(
           "CONFLICT",
-          `“${labelOf(trigger)}” kuralı listede var; onu değiştirin.`,
+          `“${(kindOf(trigger) as { label: string }).label}” kuralı listede var; onu değiştirin.`,
           "trigger"
         );
       const steps = isOwn ? stepsOf((row["steps"] as string | null) ?? "") : [];
@@ -226,8 +219,19 @@ type Row = {
 
 /** `followups`: whom to call again and why, and what came of the calls. */
 const followupsModule = (world: PracticeWorld): OperationTable => {
-  const { bridge, clock, data, hooks, operations, services } = world;
+  const { bridge, clock, data, hooks, operations, program, services } = world;
   const { followups: service } = services;
+  const kinds = followupKindsOf(program.followups);
+  const labelOf = (kind: string): string =>
+    (kinds.find((each) => each.id === kind) as { label: string }).label;
+  /** What an appointment answers. */
+  const answeredByBooking = [
+    ...ANSWERED_BY_VISIT,
+    ...STEP_KINDS.map((kind) => kind.id as string),
+    ...program.followups
+      .filter((kind) => kind.isAnsweredByBooking === true)
+      .map((kind) => kind.id),
+  ];
   const { db } = data;
   const FROM = `FROM reminder_followup f
     JOIN practice_client c ON c.id = f.subject_id AND c.deleted_at IS NULL
@@ -327,7 +331,7 @@ const followupsModule = (world: PracticeWorld): OperationTable => {
       }
       for (const clientId of clientIds)
         for (const row of liveOf(clientId))
-          if (ANSWERED_BY_BOOKING.includes(row.trigger) && row.dueOn <= until)
+          if (answeredByBooking.includes(row.trigger) && row.dueOn <= until)
             service.result(row.id, row.version, {
               outcome: "booked",
               note: "Randevu verildi.",
@@ -454,7 +458,7 @@ const followupsModule = (world: PracticeWorld): OperationTable => {
         input: z.object({
           kinds: z
             .array(
-              z.enum(KINDS.map((kind) => kind.id) as [string, ...string[]])
+              z.enum(kinds.map((kind) => kind.id) as [string, ...string[]])
             )
             .default([]),
           /** `due`: to call by today; `later`: after it; `done`: finished. */
@@ -465,13 +469,13 @@ const followupsModule = (world: PracticeWorld): OperationTable => {
           limit: z.number().int().min(1).max(200).default(50),
           offset: z.number().int().min(0).default(0),
         }),
-        run: ({ kinds, view, staff, client, search, limit, offset }) => {
+        run: ({ kinds: asked, view, staff, client, search, limit, offset }) => {
           const found = searchClause("c.search", search);
           const where = [
             view === "done"
               ? `f.status NOT IN (${LIVE})`
               : `f.status IN (${LIVE}) AND f.next_on ${view === "due" ? "<=" : ">"} @today`,
-            ...(kinds.length === 0
+            ...(asked.length === 0
               ? []
               : ["f.trigger_code IN (SELECT value FROM json_each(@kinds))"]),
             ...(staff === null ? [] : ["f.assignee_staff_id = @staff"]),
@@ -480,7 +484,7 @@ const followupsModule = (world: PracticeWorld): OperationTable => {
           ].join(" AND ");
           const params = {
             ...(view === "done" ? {} : { today: clock.today() }),
-            ...(kinds.length === 0 ? {} : { kinds: JSON.stringify(kinds) }),
+            ...(asked.length === 0 ? {} : { kinds: JSON.stringify(asked) }),
             ...(staff === null ? {} : { staff }),
             ...(client === null ? {} : { client }),
           };

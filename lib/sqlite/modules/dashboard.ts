@@ -20,7 +20,10 @@ const dashboardModule = (
   more: readonly ReportDefinition[]
 ): OperationTable => {
   registerReportFunctions(db.raw);
-  const definitions = [...practiceReports(program.term), ...more];
+  const definitions = [
+    ...practiceReports(program.term, program.followups),
+    ...more,
+  ];
   const reports = createReportOperations({
     db: db.raw,
     definitions: () => definitions,

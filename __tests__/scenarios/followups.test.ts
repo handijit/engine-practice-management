@@ -1,4 +1,12 @@
 import { addDays } from "@handijitcom/date";
+import {
+  definePracticeProgram,
+  PRACTICE_RECORD_TYPES,
+  practiceReports,
+} from "@handijitcom/engine-practice-management";
+import { initialValues } from "@handijitcom/report";
+import type { PracticeWorld } from "@handijitcom/engine-practice-management/sqlite";
+import type { TestWorldOptions } from "@handijitcom/engine-practice-management/testing";
 import { describe, expect, it } from "vitest";
 
 import { DAY, openPractice, versionOf } from "../support/practice";
@@ -16,8 +24,8 @@ type Call = Row & {
 };
 type View = "done" | "due" | "later";
 
-const openClinic = () => {
-  const practice = openPractice();
+const openClinic = (options: TestWorldOptions = {}) => {
+  const practice = openPractice(options);
   const { add, call, employee, list } = practice;
   const doctor = employee("Dr. Elif Kaya");
   const service = (name: string, more: Values = {}): Row =>
@@ -543,5 +551,72 @@ describe("a call and its file", () => {
         )
         .find(({ table }) => table.name === "reminder_followup")?.ids
     ).toHaveLength(1);
+  });
+});
+
+describe("a sector's own reason to call", () => {
+  it("has its word, its list and its line in the report, and an appointment answers it when it may", () => {
+    let world: PracticeWorld | undefined;
+    const clinic = openClinic({
+      program: definePracticeProgram({
+        id: "deneme",
+        name: "Deneme",
+        glyph: "program-frame",
+        followups: [
+          { id: "vaccine", label: "Aşı zamanı", isAnsweredByBooking: true },
+          { id: "result", label: "Bekleyen sonuç" },
+        ],
+      }),
+      sector: {
+        operations: (opened) => {
+          world = opened;
+          return {};
+        },
+      },
+    });
+    for (const [trigger, detail] of [
+      ["vaccine", "Karma aşı"],
+      ["result", "İstem 12"],
+    ] as const)
+      world?.services.followups.add({
+        trigger,
+        subject: {
+          type: PRACTICE_RECORD_TYPES.client,
+          id: clinic.ayse.id,
+        },
+        dueOn: DAY,
+        detail,
+      });
+    expect(clinic.calls("due", { kinds: ["vaccine"] })).toMatchObject([
+      { kindLabel: "Aşı zamanı", detail: "Karma aşı", service: null },
+    ]);
+    // Nothing looks for them: neither the night nor a closed encounter takes them away.
+    clinic.scan();
+    clinic.visit();
+    expect(clinic.calls()).toHaveLength(2);
+    clinic.book("2026-12-28");
+    expect(clinic.calls().map(({ kind }) => kind)).toEqual(["result"]);
+    expect(clinic.calls("done")).toMatchObject([
+      { kind: "vaccine", status: "booked" },
+    ]);
+    expect(
+      clinic
+        .call<{ rows: { values: { kind: string } }[] }>(
+          "dashboard.report.page",
+          {
+            id: "followups",
+            request: {
+              filters: initialValues(
+                practiceReports(String).find(
+                  ({ id }) => id === "followups"
+                ) as never,
+                DAY
+              ),
+            },
+          }
+        )
+        .rows.map(({ values }) => values.kind)
+        .toSorted((one, other) => one.localeCompare(other, "tr"))
+    ).toEqual(["Aşı zamanı", "Bekleyen sonuç"]);
   });
 });

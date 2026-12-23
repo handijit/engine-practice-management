@@ -87,7 +87,12 @@ const createWorld = (
     (value: unknown) => searchText(String(value))
   );
   const hooks = createHooks(context.events);
-  const services = createServices(context, hooks, sectorTables);
+  const services = createServices(
+    context,
+    hooks,
+    sectorTables,
+    program.followups
+  );
   const records = new Map<string, RecordService>();
   const operations: OperationWorld = {
     isModuleOn: program.isModuleOn,

@@ -1,11 +1,7 @@
 import type { ReportDefinition } from "@handijitcom/report";
 
-import {
-  FOLLOWUP_KINDS,
-  FOLLOWUP_STATUSES,
-  MANUAL_FOLLOWUP,
-  STEP_KINDS,
-} from "../followups";
+import { FOLLOWUP_STATUSES, followupKindsOf } from "../followups";
+import type { SectorFollowupKind } from "../followups";
 import { PLAN_ITEM_STATUSES } from "../records/plans";
 import { MONTH_FILTER, staffFilter, TODAY_FILTER, wordOf } from "./common";
 import type { Term } from "./common";
@@ -161,7 +157,10 @@ const entitlements = (term: Term): ReportDefinition => ({
 });
 
 /** What came of the calls (R06). */
-const followups = (term: Term): ReportDefinition => ({
+const followups = (
+  term: Term,
+  own: readonly SectorFollowupKind[]
+): ReportDefinition => ({
   id: "followups",
   group: "followups",
   title: "Takip sonuçları",
@@ -172,9 +171,7 @@ const followups = (term: Term): ReportDefinition => ({
       c.display_name_sort AS client_sort, f.detail AS detail,
       ${wordOf(
         "f.trigger_code",
-        [...FOLLOWUP_KINDS, ...STEP_KINDS, MANUAL_FOLLOWUP].map(
-          ({ id, label }) => ({ value: id, label })
-        )
+        followupKindsOf(own).map(({ id, label }) => ({ value: id, label }))
       )} AS kind,
       ${wordOf("f.status", FOLLOWUP_STATUSES)} AS state, 1 AS listed,
       f.attempts > 0 OR f.last_outcome IS NOT NULL AS called, f.status = 'booked' AS booked,

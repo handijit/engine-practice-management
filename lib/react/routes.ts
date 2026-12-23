@@ -11,7 +11,14 @@ type FormsTab = "templates" | "measures" | "diagnoses" | "fields";
 type CalendarTab = "calendar" | "places" | "rules" | "waitlist";
 type PlansTab = "presented" | "partial" | "running" | "postponed" | "all";
 type FollowupsTab =
-  "all" | "control" | "documents" | "lapsed" | "plan" | "rules";
+  | "all"
+  | "control"
+  | "documents"
+  | "lapsed"
+  | "plan"
+  | "rules"
+  // A reason of the sector's own.
+  | `sector:${string}`;
 type BillingTab =
   | "unpaid"
   | "instalments"

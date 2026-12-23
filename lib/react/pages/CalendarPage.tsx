@@ -94,7 +94,8 @@ const CLOSES = "18:00";
 const TABS: readonly { readonly id: CalendarTab; readonly label: string }[] = [
   { id: "calendar", label: "Randevular" },
   { id: "waitlist", label: "Bekleme listesi" },
-  { id: "places", label: "Odalar ve cihazlar" },
+  // Said in the program's words by `useTabs`.
+  { id: "places", label: "resource.plural" },
   { id: "rules", label: "Kurallar" },
 ];
 
@@ -104,7 +105,11 @@ const useTabs = (): readonly {
   readonly label: string;
 }[] => {
   const { calendarTabs = [] } = useSlots();
-  return [...TABS.slice(0, 1), ...calendarTabs, ...TABS.slice(1)];
+  const { term } = useEngine();
+  const tabs = TABS.map((tab) =>
+    tab.id === "places" ? { ...tab, label: term(tab.label) } : tab
+  );
+  return [...tabs.slice(0, 1), ...calendarTabs, ...tabs.slice(1)];
 };
 
 const blockId = ({ id, resource }: Block): string => `${id}|${resource}`;
@@ -575,7 +580,7 @@ const CalendarLists = ({
               })
             : (sectorTabs.find((each) => each.id === id) ?? {
                 id,
-                label: id === "places" ? term("resource.plural") : label,
+                label,
                 panel:
                   id === "places" ? (
                     <RecordListSettings<NamedRow>

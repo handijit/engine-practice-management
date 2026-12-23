@@ -14,6 +14,7 @@ import {
   STEP_KINDS,
 } from "@handijitcom/engine-practice-management";
 import type {
+  SectorFollowupKind,
   StepKind,
   ValueKind,
 } from "@handijitcom/engine-practice-management";
@@ -324,7 +325,11 @@ type PracticeFollowups = FollowupService & {
   };
 };
 
-const createFollowups = (data: DataContext): PracticeFollowups => {
+const createFollowups = (
+  data: DataContext,
+  /** The sector's own reasons: nothing looks for them, the sector writes them. */
+  own: readonly SectorFollowupKind[]
+): PracticeFollowups => {
   const finds = createFinds(data);
   const { today } = createCompanyClock(data);
   const kinds = [...FOLLOWUP_KINDS, ...STEP_KINDS];
@@ -336,7 +341,7 @@ const createFollowups = (data: DataContext): PracticeFollowups => {
         find: ({ rule, today: on }: { rule: FollowupRule; today: string }) =>
           finds[id](rule, on, null),
       })),
-      { id: MANUAL_FOLLOWUP.id },
+      ...[...own, MANUAL_FOLLOWUP].map(({ id }) => ({ id })),
     ],
     isSubjectActive: ({ id }) =>
       data.db

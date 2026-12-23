@@ -3,6 +3,8 @@ import type { TermWords, TextRef } from "@handijitcom/engine-kit";
 
 import { ANIMAL_CONSENT_DRAFTS, CONSENT_DRAFTS } from "./consent-texts";
 import type { ConsentDraft } from "./consent-texts";
+import { followupKindsOf } from "./followups";
+import type { SectorFollowupKind } from "./followups";
 import { MODULE_LIST, MODULE_NEEDS } from "./modules";
 import { PRODUCT_GROUPS } from "./records/stock";
 import { ENGINE_TERMS } from "./terms";
@@ -100,6 +102,8 @@ type PracticeProgramSpec = {
   readonly channels?: Readonly<Record<string, "read" | "write">>;
   /** The sector's own printouts by their code, as they are called. */
   readonly outputNames?: Readonly<Record<string, string>>;
+  /** The sector's own reasons to call, each a tab of Takip; default none. */
+  readonly followups?: readonly SectorFollowupKind[];
   /** The question of the first start; default none. */
   readonly setup?: PracticeSetup;
 };
@@ -133,6 +137,7 @@ const definePracticeProgram = ({
   lists = {},
   channels = {},
   outputNames = {},
+  followups = [],
   setup,
 }: PracticeProgramSpec): PracticeProgramDefinition => {
   checkProfile(
@@ -144,6 +149,12 @@ const definePracticeProgram = ({
       moduleNeeds: MODULE_NEEDS,
     }
   );
+  const reasons = followupKindsOf(followups).map((kind) => kind.id);
+  const twice = reasons.find((reason, at) => reasons.indexOf(reason) !== at);
+  if (twice !== undefined)
+    throw new TypeError(
+      `definePracticeProgram: two follow-up kinds are called "${twice}"`
+    );
   const term = ENGINE_TERMS.of(terms);
   return Object.freeze({
     id,
@@ -157,6 +168,7 @@ const definePracticeProgram = ({
     lists: { ...NO_LISTS, ...lists },
     channels,
     outputNames,
+    followups,
     setup: setup ?? null,
     terms: ENGINE_TERMS.all(terms),
     isModuleOn: (module: string) => modules.includes(module),

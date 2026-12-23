@@ -2,6 +2,7 @@ import { debtorsReport } from "@handijitcom/domain-party";
 import { cashDayReport } from "@handijitcom/domain-treasury";
 import type { ReportDefinition, ReportGroup } from "@handijitcom/report";
 
+import type { SectorFollowupKind } from "./followups";
 import { daily, missed, occupancy } from "./reports/calendar";
 import {
   diagnoses,
@@ -40,7 +41,11 @@ const REPORT_GROUPS: readonly ReportGroup[] = Object.freeze([
  * The engine's reports (Raporlar) in the program's words: the screen, printout and Excel of each
  * come from its definition.
  */
-const practiceReports = (term: Term): readonly ReportDefinition[] => [
+const practiceReports = (
+  term: Term,
+  /** The sector's own reasons to call. */
+  followupKinds: readonly SectorFollowupKind[] = []
+): readonly ReportDefinition[] => [
   daily(term),
   cashDayReport({
     id: "cash-day",
@@ -59,7 +64,7 @@ const practiceReports = (term: Term): readonly ReportDefinition[] => [
   entitlements(term),
   diagnoses(term),
   measurements(term),
-  followups(term),
+  followups(term, followupKinds),
   stock(term),
   lots(term),
   labwork(term),

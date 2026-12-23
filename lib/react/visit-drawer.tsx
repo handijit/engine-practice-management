@@ -246,14 +246,15 @@ const VisitDrawer = ({
                   label: placeName(kind),
                   value: name,
                 })),
-                now.kind === "normal"
-                  ? null
-                  : {
+                // A stay's place is its cage, said above.
+                now.kind === "home_visit"
+                  ? {
                       label: "Yer",
                       value: [labelOf(APPOINTMENT_KINDS, now.kind), now.address]
                         .filter(Boolean)
                         .join(" · "),
-                    },
+                    }
+                  : null,
                 now.cancelReason === ""
                   ? null
                   : {
