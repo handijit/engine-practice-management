@@ -41,6 +41,7 @@ const PRACTICE_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "forms.response.reopen": "write",
     "forms.response.remove": "write",
     "forms.score": "read",
+    "forms.scores": "read",
     "forms.profile.get": "read",
     "forms.profile.save": "write",
     "forms.measure.list": "read",

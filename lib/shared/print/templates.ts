@@ -332,6 +332,24 @@ ${sign("{{staffLabel}}", "{{staff}}")}
 );
 
 /** A destruction's record: codes, ways and reasons, never a name (KVKK art. 7). */
+/** What the filled scales add up to, day by day: the plain sums, with nothing said of them. */
+const SCALE_SUMMARY = A4(
+  "scale-summary",
+  "report",
+  `<div class="hd-boxes">
+${box("{{clientLabel}}", "{{person}}", " hd-field--2")}
+${box("DOSYA NO", "{{fileNo}}")}
+</div>
+{{#each scales as scale}}<div class="hd-section">{{scale.name}}</div>
+<table class="hd-table">
+<thead><tr><th width="25%">Tarih</th><th width="50%">Puan</th><th width="25%" class="num">Sonuç</th></tr></thead>
+<tbody>{{#each scale.rows as row}}
+<tr><td>{{row.on | day}}</td><td>{{row.score}}</td><td class="num">{{row.value}}</td></tr>
+{{/each}}</tbody>
+</table>{{/each}}
+<p class="hd-note">Sonuçlar formdaki yanıtların toplamıdır; tek başına tanı ya da değerlendirme yerine geçmez.</p>`
+);
+
 const DISPOSAL_REPORT = A4(
   "disposal-report",
   "report",
@@ -370,4 +388,5 @@ export {
   NOTICE,
   PROCEDURE_CONSENT,
   QUEUE_SLIP,
+  SCALE_SUMMARY,
 };

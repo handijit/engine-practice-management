@@ -176,7 +176,7 @@ const MEASURE_TYPE = defineRecord({
 /** Tanı kodu (`forms.code`): a line of a code list the user brings in (ICD-10). */
 const DIAGNOSIS_CODE = defineRecord({
   id: "diagnosis_code",
-  module: "forms",
+  module: "diagnoses",
   class: "main",
   channel: "forms.code",
   terms: { one: "diagnosisCode", many: "diagnosisCode.plural" },

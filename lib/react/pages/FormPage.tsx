@@ -18,7 +18,6 @@ import type { PastResponse } from "@handijitcom/domain-dynamic-form/react";
 import {
   Alert,
   ConfirmDialog,
-  formatNumber,
   toast,
   TotalsList,
   UIVariant,
@@ -30,26 +29,15 @@ import { ANSWER_PORTS, fillPorts } from "../form-ports";
 import { act, useEngine, useSave } from "../kit";
 import type { Named, Row } from "../kit";
 import type { Route } from "../routes";
+import { scoreText } from "../score";
+import type { Score } from "../score";
 
-type Score = {
-  readonly name: string;
-  readonly value: number | null;
-  readonly missing: readonly string[];
-  readonly problem: string | null;
-};
 type Opened = {
   readonly response: ResponseDetail;
   readonly scores: readonly Score[];
 };
 /** How many earlier ones are read beside it. */
 const COMPARED = 3;
-
-const scoreText = ({ missing, problem, value }: Score): string =>
-  value !== null
-    ? formatNumber(value / 100, 2)
-    : missing.length > 0
-      ? `Eksik yanıt: ${missing.join(", ")}`
-      : (problem ?? "Hesaplanamadı");
 
 /** The fields being filled: a half-filled form is kept as it is, a completed one is whole. */
 const Filling = ({

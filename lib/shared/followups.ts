@@ -101,11 +101,23 @@ const FOLLOWUP_TABS = Object.freeze([
   { id: "documents", label: "Belge bitişi", kinds: ["document_expiry"] },
 ] as const);
 
-/** Whether a reason belongs to a program: only a plan of priced items is left half done. */
+/**
+ * Whether a reason belongs to a program: only a plan of priced items is left half done, and only
+ * where diagnoses are written is anybody called by theirs.
+ */
 const isFollowupKindOf = (
-  { plans }: { readonly plans: { readonly isPriced: boolean } },
+  {
+    isModuleOn,
+    plans,
+  }: {
+    readonly isModuleOn: (module: string) => boolean;
+    readonly plans: { readonly isPriced: boolean };
+  },
   kind: string
-): boolean => plans.isPriced || kind !== "plan_item_postponed";
+): boolean =>
+  kind === "plan_item_postponed"
+    ? plans.isPriced
+    : kind !== "diagnosis_group" || isModuleOn("diagnoses");
 
 export type { SectorFollowupKind, StepKind, ValueKind };
 export {

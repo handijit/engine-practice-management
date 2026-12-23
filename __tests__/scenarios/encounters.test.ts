@@ -1,4 +1,8 @@
-import { definePracticeProgram } from "@handijitcom/engine-practice-management";
+import {
+  definePracticeProgram,
+  MODULE_LIST,
+  recordsOf,
+} from "@handijitcom/engine-practice-management";
 import { describe, expect, it } from "vitest";
 
 import { DAY, openPractice, versionOf } from "../support/practice";
@@ -19,8 +23,8 @@ type Opened = Values & {
 };
 
 /** A clinic with a doctor, an examination, a file, and an encounter one line away. */
-const openClinic = () => {
-  const practice = openPractice();
+const openClinic = (options: Parameters<typeof openPractice>[0] = {}) => {
+  const practice = openPractice(options);
   const { add, call, client, employee } = practice;
   const doctor = employee("Dr. Elif Kaya");
   const service = (name: string, more: Values = {}): Row =>
@@ -572,5 +576,57 @@ describe("a practice that writes no medicine", () => {
       .hooks.dossier.flatMap((find) => find(id).map(({ name }) => name));
     expect(names).toContain("Görüşmeler");
     expect(names).not.toContain("İlaçlar");
+  });
+});
+
+describe("a practice that writes no diagnosis", () => {
+  const program = definePracticeProgram({
+    id: "talk",
+    name: "Talk",
+    glyph: "program-frame",
+    modules: MODULE_LIST.filter((module) => module !== "diagnoses"),
+  });
+
+  it("has none in a file, a report, a list or a sheet, and calls nobody by theirs", () => {
+    const clinic = openClinic({ program });
+    clinic.start();
+    const { id } = clinic.ayse;
+    const [visits] = clinic
+      .engine()
+      .hooks.dossier.flatMap((find) => find(id))
+      .filter(({ name }) => name === "Görüşmeler");
+    expect(visits?.columns.map(({ header }) => header)).toEqual([
+      "Tarih",
+      "Tür",
+      "Uzman",
+      "Yakınma",
+      "Bulgu",
+      "Özet",
+    ]);
+    for (const row of visits?.rows ?? []) expect(row).toHaveLength(6);
+    const reports = JSON.stringify(clinic.call("dashboard.report.list", {}));
+    expect(reports).not.toContain("Tanı");
+    expect(() => clinic.call("forms.code:list", {})).toThrow(/kapalı/);
+  });
+
+  it("draws its records without what it does not write", () => {
+    const texts = (of: typeof program): string =>
+      JSON.stringify(
+        recordsOf(of).filter(({ id }) =>
+          ["encounter", "followup_rule"].includes(id)
+        )
+      );
+    expect(texts(program)).not.toContain('"diagnoses"');
+    expect(texts(program)).not.toContain('"Tanı grubuna göre"');
+    const whole = definePracticeProgram({
+      id: "all",
+      name: "All",
+      glyph: "program-frame",
+      plans: { isPriced: false },
+    });
+    expect(texts(whole)).toContain('"diagnoses"');
+    expect(texts(whole)).toContain('"Tanı grubuna göre"');
+    // Nothing of a plan without prices is put off.
+    expect(texts(whole)).not.toContain('"plan_item_postponed","label"');
   });
 });

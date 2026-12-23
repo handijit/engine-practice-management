@@ -29,6 +29,20 @@ type EncounterTab = {
   }) => ReactNode;
 };
 
+/** An act of the sector's in the ⋯ menu of an encounter: what is typed is kept, then its dialog opens. */
+type EncounterAction = {
+  readonly id: string;
+  readonly label: string;
+  readonly render: (
+    encounter: {
+      readonly id: string;
+      readonly client: string;
+      readonly clientName: string;
+    },
+    onClose: () => void
+  ) => ReactNode;
+};
+
 type PlanTab = {
   readonly id: string;
   readonly label: string;
@@ -52,6 +66,12 @@ type PracticeSlots = {
   readonly clientTabs?: readonly ClientTab[];
   /** The tabs of an encounter's page ("Tetkik ve sevk", "Ameliyat"), after the engine's. */
   readonly encounterTabs?: readonly EncounterTab[];
+  readonly encounterActions?: readonly EncounterAction[];
+  /** Over the private note while it is written (ready texts to begin it with). */
+  readonly noteTools?: (note: {
+    readonly client: string;
+    readonly onInsert: (text: string) => void;
+  }) => ReactNode;
   /** The tabs of a plan's page (a diet's meals), before its goals. */
   readonly planTabs?: readonly PlanTab[];
   /** Tabs of the calendar beside the appointments (nights in a cage). */
@@ -75,5 +95,12 @@ const SlotsContext = createContext<PracticeSlots>({});
 /** The program's additions to the engine's screens. */
 const useSlots = (): PracticeSlots => useContext(SlotsContext);
 
-export type { ClientTab, EncounterTab, PlanTab, PracticeSlots, SectorPage };
+export type {
+  ClientTab,
+  EncounterAction,
+  EncounterTab,
+  PlanTab,
+  PracticeSlots,
+  SectorPage,
+};
 export { SlotsContext, useSlots };

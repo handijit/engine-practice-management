@@ -31,6 +31,7 @@ export {
   INFO_NOTE,
   INFO_NOTE_SMALL,
   PLAN_PAPER,
+  SCALE_SUMMARY,
   PRESCRIPTION_NOTE,
   SESSION_SHEET,
   CLIENT_CARD,
@@ -59,6 +60,7 @@ export {
 } from "./shared/record-types";
 export {
   ALL_RECORDS,
+  recordsOf,
   isExported,
   isImported,
   isKept,

@@ -26,8 +26,10 @@ import {
   FORM_KINDS,
   FORM_TEMPLATE,
   MEASURE_TYPE,
+  OUTPUT_NAMES,
   practiceError,
   PRACTICE_RECORD_TYPES,
+  SCALE_SUMMARY,
 } from "@handijitcom/engine-practice-management";
 import { EngineError } from "@handijitcom/engine-kit";
 import type { RecordService, RecordServiceRow } from "@handijitcom/engine-kit";
@@ -47,6 +49,8 @@ import { day, id } from "../input";
 import { createMeasurements } from "../measurements";
 import { PRACTICE_TABLE } from "../schema";
 import type { PracticeWorld } from "../world";
+
+const SCORE = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 2 });
 
 /** A branch's id as the code domain-dynamic-form keeps the owner's kind with, and back. */
 const kindOfBranch = (branch: string): string =>
@@ -250,7 +254,7 @@ const entity = z.enum(["animal", "client"]);
 
 /** `forms`: templates and answers, scores, what is measured, code lists, the user's own fields. */
 const formsModule = (world: PracticeWorld): OperationTable => {
-  const { bridge, data, hooks, operations, services } = world;
+  const { bridge, data, hooks, operations, outputs, program, services } = world;
   const { customFields, forms } = services;
   const measurements = createMeasurements(world);
   const profiles = createStore(data, PRACTICE_TABLE.form_profile);
@@ -285,6 +289,59 @@ const formsModule = (world: PracticeWorld): OperationTable => {
       throw practiceError("NOT_FOUND", "Form bulunamadı; silinmiş olabilir.");
     return response;
   };
+
+  /** The completed scales of a file, the newest first, each with what it adds up to. */
+  const scalesOf = (clientId: string) =>
+    forms.responses
+      .list({ target: targetOf(clientId), limit: 1000 })
+      .filter(({ completedAt }) => completedAt !== null)
+      .flatMap((row) => {
+        const rules = profileOf(row.templateId).scores;
+        return rules.length === 0
+          ? []
+          : [
+              {
+                id: row.id as string,
+                template: row.templateId as string,
+                name: row.templateName,
+                at: row.filledAt,
+                scores: scoresOf(rules, responseOf(row.id)),
+              },
+            ];
+      });
+  outputs.register({
+    code: "scale-summary",
+    layouts: { A4: SCALE_SUMMARY },
+    title: () => OUTPUT_NAMES["scale-summary"] as string,
+    data: (clientId, company) => {
+      const file = needFile(world, clientId);
+      const filled = scalesOf(file.id);
+      if (filled.length === 0)
+        throw practiceError("NOT_FOUND", "Doldurulmuş puanlı form yok.");
+      return {
+        company,
+        document: { title: OUTPUT_NAMES["scale-summary"], subtitle: "" },
+        clientLabel: program.term("client").toLocaleUpperCase("tr"),
+        person: file.display_name,
+        fileNo: file.file_no,
+        scales: [...new Set(filled.map(({ template }) => template))].map(
+          (template) => {
+            const of = filled.filter((each) => each.template === template);
+            return {
+              name: of[0]?.name,
+              rows: of.flatMap(({ at, scores }) =>
+                scores.map(({ name, value }) => ({
+                  on: at,
+                  score: name,
+                  value: value === null ? "–" : SCORE.format(value / 100),
+                }))
+              ),
+            };
+          }
+        ),
+      };
+    },
+  });
 
   hooks.fileUses.push(
     (clientId) =>
@@ -508,6 +565,10 @@ const formsModule = (world: PracticeWorld): OperationTable => {
             scores: scoresOf(profileOf(response.templateId).scores, response),
           };
         },
+      }),
+      "forms.scores": operation({
+        input: z.object({ client: id }),
+        run: ({ client }) => ({ rows: scalesOf(needFile(world, client).id) }),
       }),
       "forms.profile.get": operation({
         input: z.object({ template: id }),

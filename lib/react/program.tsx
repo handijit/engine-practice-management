@@ -13,7 +13,7 @@ import type {
   ProgramFrameProps,
 } from "@handijitcom/app-kit/program-react";
 import type { SearchHit } from "@handijitcom/app-kit/react";
-import { ALL_RECORDS } from "@handijitcom/engine-practice-management";
+import { recordsOf } from "@handijitcom/engine-practice-management";
 import { SETUP_CHANNELS } from "@handijitcom/engine-kit";
 import type {
   PracticeProgramDefinition,
@@ -112,8 +112,8 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
     [program, slots.tours]
   );
   const records = useMemo(
-    () => [...ALL_RECORDS, ...(slots.records ?? [])],
-    [slots.records]
+    () => [...recordsOf(program), ...(slots.records ?? [])],
+    [program, slots.records]
   );
   const documents = useMemo(() => createDocuments(bridge), [bridge]);
   const helpScreenOf = useMemo(

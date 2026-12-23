@@ -77,7 +77,9 @@ const VisitsTab = ({
             { ...day("date", "Tarih"), isAlwaysVisible: true },
             text("encounter_kind", "Tür"),
             refColumn("staff", term("staff"), "employee"),
-            text("diagnoses", term("diagnosisCode")),
+            ...(profile.isModuleOn("diagnoses")
+              ? [text("diagnoses", term("diagnosisCode"))]
+              : []),
             day("next_control_on", "Sonraki kontrol"),
             state("encounter_status", ENCOUNTER_STATUSES, ENCOUNTER_TONES),
           ]}

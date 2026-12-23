@@ -26,6 +26,7 @@ import {
 import { LAB_ORDER } from "./records/labwork";
 import { RECEPTION_VISIT } from "./records/reception";
 import { INVOICE, QUOTE } from "./records/invoices";
+import { isFollowupKindOf } from "./followups";
 import { FOLLOWUP_RULE } from "./records/followups";
 import { DIAGNOSIS_CODE, FORM_TEMPLATE, MEASURE_TYPE } from "./records/forms";
 import { GOAL, PLAN, PLAN_ITEM } from "./records/plans";
@@ -109,11 +110,59 @@ const isKept =
       ? id !== CLIENT.id
       : id !== OWNER.id && id !== ANIMAL.id;
 
+type FieldChoice = { readonly value: string };
+/**
+ * Every record as a program draws and writes it out: without the diagnoses of a program that
+ * writes none, and with the reasons to call that it has.
+ */
+const recordsOf = (
+  program: Parameters<typeof isFollowupKindOf>[0]
+): readonly RecordDefinition[] =>
+  ALL_RECORDS.map((record) => {
+    if (record.id === FOLLOWUP_RULE.id) {
+      const trigger = record.fields["trigger"] as {
+        readonly options: readonly FieldChoice[];
+      };
+      return {
+        ...record,
+        fields: {
+          ...record.fields,
+          trigger: {
+            ...trigger,
+            options: trigger.options.filter(({ value }) =>
+              isFollowupKindOf(program, value)
+            ),
+          },
+        },
+      } as unknown as RecordDefinition;
+    }
+    if (record.id !== ENCOUNTER.id || program.isModuleOn("diagnoses"))
+      return record;
+    return {
+      ...record,
+      fields: Object.fromEntries(
+        Object.entries(record.fields).filter(([field]) => field !== "diagnoses")
+      ),
+      list: {
+        ...record.list,
+        columns: record.list.columns.filter(
+          ({ field }) => field !== "diagnoses"
+        ),
+      },
+      export: {
+        columns: (
+          record.export as { readonly columns: readonly string[] }
+        ).columns.filter((field) => field !== "diagnoses"),
+      },
+    } as RecordDefinition;
+  });
+
 export {
   ALL_RECORDS,
   isExported,
   isImported,
   isKept,
   RECORDS,
+  recordsOf,
   SERVICE_RECORDS,
 };

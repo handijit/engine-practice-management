@@ -3,6 +3,7 @@ export type { PracticeProgramProps } from "./react/program";
 export type { ClientsTab, Route } from "./react/routes";
 export type {
   ClientTab,
+  EncounterAction,
   EncounterTab,
   PlanTab,
   PracticeSlots,

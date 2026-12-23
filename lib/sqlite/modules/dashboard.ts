@@ -22,8 +22,10 @@ const dashboardModule = (
   registerReportFunctions(db.raw);
   const definitions = [
     ...practiceReports(program.term, program.followups).filter(
-      // Nobody says yes or no to a plan without prices.
-      ({ id }) => program.plans.isPriced || id !== "plan-decisions"
+      // Nobody says yes or no to a plan without prices, or counts diagnoses nobody writes.
+      ({ id }) =>
+        (program.plans.isPriced || id !== "plan-decisions") &&
+        (program.isModuleOn("diagnoses") || id !== "diagnoses")
     ),
     ...more,
   ];

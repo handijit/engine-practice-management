@@ -1,4 +1,4 @@
-import { formatDateTime } from "@handijitcom/app-kit";
+import { formatDateTime, formatDay } from "@handijitcom/app-kit";
 import { useLoad } from "@handijitcom/app-kit/program-react";
 import {
   TableCard,
@@ -6,7 +6,7 @@ import {
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import type { ResponseRow } from "@handijitcom/domain-dynamic-form";
-import { DataTable, StatusBadge, UIVariant } from "@handijitcom/ui";
+import { Button, DataTable, StatusBadge, UIVariant } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 
 import type { MeasureKind } from "../dialogs/measurement";
@@ -14,6 +14,22 @@ import { useEngine } from "../kit";
 import type { Named } from "../kit";
 import type { Route } from "../routes";
 import { MeasureCards } from "./client-measures";
+import { scoreText } from "../score";
+import type { Score } from "../score";
+
+type Scale = {
+  readonly id: string;
+  readonly name: string;
+  readonly at: string;
+  readonly scores: readonly Score[];
+};
+type ScoreLine = {
+  readonly key: string;
+  readonly form: string;
+  readonly at: string;
+  readonly name: string;
+  readonly score: Score;
+};
 
 /** Formlar: what was filled in; what was measured beside it, unless it has a tab of its own. */
 const FormsTab = ({
@@ -27,7 +43,7 @@ const FormsTab = ({
   readonly onEnter: (kind: MeasureKind) => void;
   readonly onChanged: () => void;
 }): ReactElement => {
-  const { call, profile } = useEngine();
+  const { call, print, profile } = useEngine();
   const navigation = useNavigation<Route>();
   const forms = useLoad(
     () =>
@@ -36,6 +52,12 @@ const FormsTab = ({
       }),
     [client.id]
   );
+  const scales = useLoad(
+    () =>
+      call<{ rows: readonly Scale[] }>("forms.scores", { client: client.id }),
+    [client.id]
+  );
+  const scored = scales.data?.rows ?? [];
   return (
     <>
       <TableCard
@@ -85,6 +107,60 @@ const FormsTab = ({
           ]}
         />
       </TableCard>
+      {scored.length > 0 && (
+        <TableCard
+          title="Puanlar"
+          toolbar={
+            <Button
+              type="button"
+              variant={UIVariant.SECONDARY}
+              onClick={() =>
+                void print({ output: "scale-summary", record: client.id })
+              }
+            >
+              Ölçek özetini yazdır
+            </Button>
+          }
+        >
+          <DataTable<ScoreLine>
+            label="Puanlar"
+            rows={scored.flatMap(({ at, id, name, scores }) =>
+              scores.map((score) => ({
+                key: `${id}·${score.name}`,
+                form: id,
+                at,
+                name,
+                score,
+              }))
+            )}
+            getRowKey={({ key }) => key}
+            emptyMessage="Puan yok."
+            onRowActivate={({ form }) =>
+              navigation.navigate({ view: "form", id: form })
+            }
+            columns={[
+              {
+                key: "name",
+                label: "Form",
+                isAlwaysVisible: true,
+                render: (row) => row.name,
+              },
+              { key: "score", label: "Puan", render: (row) => row.score.name },
+              {
+                key: "at",
+                label: "Tarih",
+                render: (row) => formatDay(row.at.slice(0, 10)),
+              },
+              {
+                key: "value",
+                label: "Sonuç",
+                isNumeric: true,
+                render: (row) => scoreText(row.score),
+              },
+            ]}
+          />
+        </TableCard>
+      )}
       {!profile.hasMeasuresTab && (
         <MeasureCards client={client} onEnter={onEnter} onChanged={onChanged} />
       )}

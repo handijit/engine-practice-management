@@ -77,7 +77,7 @@ const FormsPage = ({
 }: {
   readonly tab?: FormsTab;
 }): ReactElement => {
-  const { lower, term } = useEngine();
+  const { lower, profile, term } = useEngine();
   const navigation = useNavigation<Route>();
   const slots = useSlots();
   return (
@@ -138,31 +138,35 @@ const FormsPage = ({
             />
           ),
         },
-        {
-          id: "diagnoses",
-          label: term("diagnosisCode.plural"),
-          panel: (
-            <RecordListSettings<Row>
-              record="diagnosis_code"
-              label={term("diagnosisCode.plural")}
-              addLabel={`Yeni ${lower("diagnosisCode")}`}
-              emptyMessage="Henüz tanı yok. Elinizdeki ICD-10 listesini İçe ve dışa aktarma bölümünden alın."
-              columns={[
-                {
-                  key: "code",
-                  label: "Kod",
-                  isAlwaysVisible: true,
-                  render: (row) => String(row["code"]),
-                },
-                {
-                  key: "text",
-                  label: "Tanı",
-                  render: (row) => String(row["text"]),
-                },
-              ]}
-            />
-          ),
-        },
+        ...(profile.isModuleOn("diagnoses")
+          ? [
+              {
+                id: "diagnoses",
+                label: term("diagnosisCode.plural"),
+                panel: (
+                  <RecordListSettings<Row>
+                    record="diagnosis_code"
+                    label={term("diagnosisCode.plural")}
+                    addLabel={`Yeni ${lower("diagnosisCode")}`}
+                    emptyMessage="Henüz tanı yok. Elinizdeki ICD-10 listesini İçe ve dışa aktarma bölümünden alın."
+                    columns={[
+                      {
+                        key: "code",
+                        label: "Kod",
+                        isAlwaysVisible: true,
+                        render: (row) => String(row["code"]),
+                      },
+                      {
+                        key: "text",
+                        label: "Tanı",
+                        render: (row) => String(row["text"]),
+                      },
+                    ]}
+                  />
+                ),
+              },
+            ]
+          : []),
         { id: "fields", label: "Dosya alanları", panel: <FileFields /> },
         ...(slots.formsPageTabs ?? []),
       ]}

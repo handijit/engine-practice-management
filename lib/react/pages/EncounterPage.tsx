@@ -46,6 +46,7 @@ import {
 import { StartFormDialog } from "../dialogs/start-form";
 import {
   act,
+  capital,
   RecordChoice,
   unfilled,
   useEngine,
@@ -220,6 +221,7 @@ type EditorProps = {
 
 /** A finished encounter's note, to be read. */
 const NotesRead = ({ notes }: Pick<EditorProps, "notes">): ReactElement => {
+  const { term } = useEngine();
   const value = (label: string, text: string, span: 6 | 12): ReactElement => (
     <FormGridItem span={span}>
       <ReadOnlyValue
@@ -238,8 +240,8 @@ const NotesRead = ({ notes }: Pick<EditorProps, "notes">): ReactElement => {
         notes.nextControlOn === null ? "" : formatDay(notes.nextControlOn),
         6
       )}
-      {value("Yakınma", notes.complaint, 12)}
-      {value("Bulgu", notes.findings, 12)}
+      {value(term("complaint"), notes.complaint, 12)}
+      {value(term("findings"), notes.findings, 12)}
       {value("Özel not", notes.privateNote, 12)}
       {value("Paylaşılacak özet", notes.summary, 12)}
     </FormGrid>
@@ -248,10 +250,14 @@ const NotesRead = ({ notes }: Pick<EditorProps, "notes">): ReactElement => {
 
 /** Not: what was said and seen; the private note apart from what may be shared. */
 const NotesCard = ({
+  client,
   notes,
   set,
-}: Omit<EditorProps, "isDisabled">): ReactElement => {
-  const { profile } = useEngine();
+}: Omit<EditorProps, "isDisabled"> & {
+  readonly client: string;
+}): ReactElement => {
+  const { profile, term } = useEngine();
+  const { noteTools } = useSlots();
   const kinds = [...new Set([...profile.lists.encounterKinds, notes.kind])];
   return (
     <FormGrid>
@@ -284,19 +290,29 @@ const NotesCard = ({
       </FormGridItem>
       <FormGridItem span={12}>
         <Long
-          label="Yakınma"
+          label={term("complaint")}
           value={notes.complaint}
           onChange={(complaint) => set({ complaint })}
         />
       </FormGridItem>
       <FormGridItem span={12}>
         <Long
-          label="Bulgu"
+          label={term("findings")}
           value={notes.findings}
           onChange={(findings) => set({ findings })}
         />
       </FormGridItem>
       <FormGridItem span={12}>
+        {noteTools?.({
+          client,
+          // What is written stays; a ready text goes under it.
+          onInsert: (text) =>
+            set({
+              privateNote: [notes.privateNote.trimEnd(), text]
+                .filter(Boolean)
+                .join("\n\n"),
+            }),
+        })}
         <Long
           label="Özel not"
           hint="Çıktıya ve aramaya girmez."
@@ -622,6 +638,7 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
   const slots = useSlots();
   const [tab, setTab] = useState("notes");
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [sectorDialog, setSectorDialog] = useState<string | null>(null);
   const [typed, setTyped] = useState<Notes | null>(null);
   const save = useSave();
   const load = useLoad(async () => {
@@ -712,6 +729,17 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
             ? [paper("Reçete notunu yazdır", "prescription-note")]
             : []),
           paper("Seans föyünü yazdır", "session-sheet"),
+          ...(encounter.status === "cancelled"
+            ? []
+            : (slots.encounterActions ?? []).map((each) =>
+                action(
+                  each.label,
+                  () =>
+                    void keep().then((isKept) => {
+                      if (isKept) setSectorDialog(each.id);
+                    })
+                )
+              )),
           ...(isOpen
             ? [
                 action("Form doldur", after("fill")),
@@ -720,7 +748,7 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
                   ? []
                   : [
                       action(
-                        "Bulguyu gruptaki herkese yaz",
+                        `${capital(term("findings.acc"))} gruptaki herkese yaz`,
                         () =>
                           void act(async () => {
                             if (!(await keep())) return;
@@ -729,7 +757,9 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
                               findings: notes?.findings ?? "",
                             });
                             load.reload();
-                            toast.success("Bulgu gruptaki herkese yazıldı.");
+                            toast.success(
+                              `${term("findings")} gruptaki herkese yazıldı.`
+                            );
                           })
                       ),
                     ]),
@@ -839,7 +869,7 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
                       </Alert>
                     )}
                     {isOpen ? (
-                      <NotesCard notes={notes} set={set} />
+                      <NotesCard client={client.id} notes={notes} set={set} />
                     ) : (
                       <NotesRead notes={notes} />
                     )}
@@ -862,23 +892,27 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
                 </>
               ),
           },
-          {
-            id: "clinical",
-            label: profile.hasMedicines ? "Tanı ve ilaç" : "Tanı",
-            frame: "cards",
-            content:
-              notes === null ? null : (
-                <>
-                  <ClinicalCard
-                    notes={notes}
-                    set={set}
-                    isDisabled={!isOpen}
-                    weight={encounter?.weight ?? null}
-                  />
-                  {foot}
-                </>
-              ),
-          },
+          ...(profile.isModuleOn("diagnoses")
+            ? [
+                {
+                  id: "clinical",
+                  label: profile.hasMedicines ? "Tanı ve ilaç" : "Tanı",
+                  frame: "cards" as const,
+                  content:
+                    notes === null ? null : (
+                      <>
+                        <ClinicalCard
+                          notes={notes}
+                          set={set}
+                          isDisabled={!isOpen}
+                          weight={encounter?.weight ?? null}
+                        />
+                        {foot}
+                      </>
+                    ),
+                },
+              ]
+            : []),
           ...(encounter === null ? [] : (slots.encounterTabs ?? [])).map(
             ({ render, ...slot }) => ({
               ...slot,
@@ -1027,6 +1061,12 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
             : []),
         ])}
       />
+      {encounter !== null &&
+        slots.encounterActions
+          ?.find((each) => each.id === sectorDialog)
+          ?.render({ id, client: client.id, clientName: client.name }, () =>
+            setSectorDialog(null)
+          )}
       {encounter === null || dialog === null ? null : dialog === "close" ? (
         <EncounterCloseDialog
           encounter={encounter}

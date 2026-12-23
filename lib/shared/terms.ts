@@ -82,6 +82,10 @@ const ENGINE_TERMS = createTerms({
   encounter: "Görüşme",
   "encounter.plural": "Görüşmeler",
   "encounter.acc": "görüşmeyi",
+  // What the person says and what the professional sees, as the note names them.
+  complaint: "Yakınma",
+  findings: "Bulgu",
+  "findings.acc": "bulguyu",
   charge: "Ücret",
   "charge.plural": "Ücretler",
   "charge.acc": "ücreti",

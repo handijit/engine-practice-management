@@ -156,6 +156,7 @@ const encountersModule = (
       : `Kapanmamış ${program.term("encounter").toLocaleLowerCase("tr")} var.`
   );
   // What a person asks of their file is theirs; the private note is the professional's own.
+  const hasDiagnoses = program.isModuleOn("diagnoses");
   hooks.dossier.push((clientId) => [
     {
       name: program.term("encounter.plural"),
@@ -163,9 +164,11 @@ const encountersModule = (
         { header: "Tarih", kind: "datetime" },
         { header: "Tür" },
         { header: program.term("staff"), width: 24 },
-        { header: "Yakınma", width: 40 },
-        { header: "Bulgu", width: 50 },
-        { header: program.term("diagnosisCode"), width: 40 },
+        { header: program.term("complaint"), width: 40 },
+        { header: program.term("findings"), width: 50 },
+        ...(hasDiagnoses
+          ? [{ header: program.term("diagnosisCode"), width: 40 }]
+          : []),
         { header: "Özet", width: 50 },
       ],
       rows: all<{
@@ -188,7 +191,7 @@ const encountersModule = (
         nameOfStaff(row.staff),
         row.complaint,
         row.findings,
-        row.diagnoses,
+        ...(hasDiagnoses ? [row.diagnoses] : []),
         row.summary,
       ]),
     },

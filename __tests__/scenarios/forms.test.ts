@@ -128,6 +128,29 @@ describe("a scale", () => {
     });
     expect(side).toMatchObject({ value: 100 });
 
+    // Only what was completed is summed up for the person, with nothing said of it.
+    const plain = start(clinic, template(clinic, "Not kâğıdı"), client);
+    const finish = (of: string): void => {
+      const { version } = clinic.call<{ response: Row }>("forms.response.get", {
+        id: of,
+      }).response;
+      clinic.call("forms.response.complete", { id: of, version });
+    };
+    const summary = { output: "scale-summary", record: client.id };
+    expect(clinic.refusal("outputs.render", summary)).toBe("NOT_FOUND");
+    answer(clinic, plain, { uyku: 1, istah: 1, agri: true });
+    finish(plain);
+    finish(response);
+    const { rows } = clinic.call<{ rows: Values[] }>("forms.scores", {
+      client: client.id,
+    });
+    expect(rows).toMatchObject([{ id: response, name: "Ölçek" }]);
+    const paper = JSON.stringify(clinic.call("outputs.render", summary));
+    for (const text of ["ÖLÇEK SONUÇ ÖZETİ", "Toplam", ">6<", "Zeynep"])
+      expect(paper.toLocaleUpperCase("tr")).toContain(
+        text.toLocaleUpperCase("tr")
+      );
+
     // A question added later: the old answers keep the version they were given on.
     const draft = clinic.call<{ version: number; fields: Values[] }>(
       "forms.template.fields.get",
