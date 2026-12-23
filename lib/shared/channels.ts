@@ -23,6 +23,8 @@ const PRACTICE_OUTPUT_CHANNELS = Object.freeze([
 /** The hand-written operations (engine document section 5.2), each with its access. */
 const PRACTICE_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
   Object.freeze({
+    "core.document.choices": "read",
+    "core.document.choices.save": "write",
     "party.open": "read",
     "party.timeline": "read",
     "party.duplicates.find": "read",

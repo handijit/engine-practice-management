@@ -29,6 +29,7 @@ export { clientNameSql, clientSearchSql } from "./shared/client-sql";
 export { MODULE_LIST, MODULE_NEEDS } from "./shared/modules";
 export type { PracticeModule } from "./shared/modules";
 export { OUTPUT_NAMES } from "./shared/outputs";
+export { DOCUMENT_RULES } from "./shared/print/document-rules";
 export {
   APPOINTMENT_CARD,
   APPOINTMENT_CARD_ROLL,

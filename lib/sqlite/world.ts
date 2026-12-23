@@ -8,6 +8,7 @@ import {
 } from "@handijitcom/doc-template/sqlite";
 import type { PracticeProgramDefinition } from "@handijitcom/engine-practice-management";
 import {
+  DOCUMENT_RULES,
   settingDefaultsOf,
   SETUP_SETTING,
 } from "@handijitcom/engine-practice-management";
@@ -169,6 +170,12 @@ const createWorld = (
     track: undo.track,
     transaction,
   };
+  const outputs = createOutputs({
+    data,
+    store: createDocTemplateStore(data),
+    company: () => companyLetterhead(data),
+    stylesheet,
+  });
   return {
     ...engine,
     program,
@@ -176,12 +183,15 @@ const createWorld = (
     operations,
     clock: createCompanyClock(data),
     settings,
-    outputs: createOutputs({
-      data,
-      store: createDocTemplateStore(data),
-      company: () => companyLetterhead(data),
-      stylesheet,
-    }),
+    outputs: {
+      ...outputs,
+      register: (provider) => {
+        outputs.register({
+          choices: DOCUMENT_RULES[provider.code] ?? {},
+          ...provider,
+        });
+      },
+    },
     hooks,
     services,
     privacy: createPrivacy(engine, services, hooks, sectorTables),

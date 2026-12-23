@@ -383,6 +383,32 @@ describe("a quote", () => {
   const statusOf = (office: ReturnType<typeof openOffice>, id: string) =>
     office.get("quotes.quote", id)["decision"];
 
+  it("prints what the practice chose, an issued one as it was, an invoice with its VAT", () => {
+    const office = openOffice();
+    const { plan } = planned(office);
+    const page = (output: string, record: string): string =>
+      office.call<{ html: string }>("outputs.render", { output, record }).html;
+    const issued = quote(office, plan);
+    const before = page("quote", issued.id);
+    office.call("core.document.choices.save", {
+      phone: false,
+      signs: false,
+      vat: false,
+      note: "Teklif süresi içinde aynı fiyat geçerlidir.",
+    });
+    expect(page("quote", issued.id)).toBe(before);
+    expect(before).not.toContain("hd-without-vat");
+    const next = page("quote", quote(office, planned(office).plan).id);
+    expect(next).toContain("hd-without-vat");
+    expect(next).toContain("Teklif süresi içinde aynı fiyat geçerlidir.");
+    const invoice = page(
+      "invoice",
+      office.issue(office.account, [office.owe(office.extra)]).id
+    );
+    expect(invoice).not.toContain("hd-without-vat");
+    expect(invoice).toContain("Teklif süresi içinde aynı fiyat geçerlidir.");
+  });
+
   it("says the plan's price, and its acceptance accepts the plan", () => {
     const office = openOffice();
     const { plan } = planned(office);

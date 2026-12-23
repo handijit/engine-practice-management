@@ -1,4 +1,8 @@
 import {
+  DOCUMENT_CHOICE_CHANNELS,
+  documentChoiceOps,
+} from "@handijitcom/doc-template/sqlite";
+import {
   operation,
   operationTable,
   settingsOps,
@@ -52,6 +56,15 @@ const coreModule = ({
     terms: program.terms,
   }),
   ...operationTable(operations, "core", {
+    [DOCUMENT_CHOICE_CHANNELS.get]: operation({
+      input: z.unknown(),
+      run: documentChoiceOps(outputs).get,
+    }),
+    [DOCUMENT_CHOICE_CHANNELS.save]: operation({
+      input: z.unknown(),
+      undo: "Belge seçenekleri değişti",
+      run: documentChoiceOps(outputs).save,
+    }),
     "outputs.render": operation({ input: outputItem, run: outputs.render }),
     "outputs.merge": operation({
       input: z.object({ items: z.array(outputItem).min(1) }),

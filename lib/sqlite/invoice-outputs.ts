@@ -49,7 +49,7 @@ const accountLineOf = (
 
 /** The papers of what is offered and invoiced; the look is domain-commercial-document's. */
 const registerInvoiceOutputs = (
-  { outputs, services: { documents } }: PracticeWorld,
+  { outputs, program, services: { documents } }: PracticeWorld,
   {
     accounts,
     invoices,
@@ -92,6 +92,8 @@ const registerInvoiceOutputs = (
     frozen: isFinal,
     live,
   });
+  // A program without quotes offers none of a quote's choices (Ayarlar › Belge seçenekleri).
+  if (!program.isModuleOn("quotes")) return;
   outputs.register({
     code: "quote",
     layouts: { A4: templates.offer },

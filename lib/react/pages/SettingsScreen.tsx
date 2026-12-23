@@ -6,6 +6,7 @@ import {
   LicenseSettingsSection,
   SampleSettings,
   useCompanySettings,
+  useDocumentChoiceSettings,
   useMessageTextSettings,
 } from "@handijitcom/app-kit/program-react";
 import { SettingsPage, useNavigation } from "@handijitcom/app-kit/react";
@@ -45,6 +46,7 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
   const messages = useMessageTextSettings({
     texts: messageTextsOf(profile.text),
   });
+  const documents = useDocumentChoiceSettings();
   return (
     <SettingsPage
       sections={[
@@ -54,6 +56,7 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
           description: "Yazdırdığınız her belgenin başında görünür.",
           ...company,
         },
+        { id: "documents", ...documents },
         { id: "messages", ...messages },
         {
           id: "transfer",
