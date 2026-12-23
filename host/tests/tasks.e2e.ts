@@ -217,6 +217,10 @@ test("a clinic's first day, a destruction, a backup and another computer", async
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await openFile(page, /Karadağ/);
     await more(page, "Ölçüm gir");
+    // Today's date is already there: typing begins with the first value.
+    await expect(
+      dialogOf(page).locator('input:not([type="date"])').first()
+    ).toBeFocused();
     await asked(page, "Nabız").fill("130");
     await dialogOf(page).getByRole("button", { name: "Kaydet" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
