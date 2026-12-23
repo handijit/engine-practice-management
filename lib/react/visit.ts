@@ -44,6 +44,8 @@ type Visit = {
   readonly startsAt: string;
   readonly endsAt: string;
   readonly status: VisitStatus;
+  /** Its hour has come: who is not here may be marked. */
+  readonly isStarted: boolean;
   readonly note: string;
   readonly who: string;
   readonly fileNo: string | null;

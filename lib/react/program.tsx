@@ -24,7 +24,7 @@ import type {
   PracticeProgramDefinition,
   PracticeSetup,
 } from "@handijitcom/engine-practice-management";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FC, ReactNode } from "react";
 
 import { createDocuments, DocumentsContext } from "./documents";
@@ -137,6 +137,9 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
   const [chosen, setChosen] = useState<readonly string[] | null>(
     base.setup === null ? [] : null
   );
+  const readKind = useCallback((next: readonly string[]): void => {
+    setChosen((now) => (now?.join() === next.join() ? now : next));
+  }, []);
   const program = useMemo(() => base.as(chosen ?? []), [base, chosen]);
   const slots = useMemo(
     () => (typeof given === "function" ? given(program) : given),
@@ -272,6 +275,7 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
         return (
           <StatementPage
             {...(route.id === undefined ? {} : { id: route.id })}
+            {...(route.month === undefined ? {} : { month: route.month })}
           />
         );
       case "day-end":
@@ -392,9 +396,9 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
         >
           <DocumentsContext value={documents}>
             <SlotsContext value={slots}>
-              {chosen === null ? (
-                <Kind onRead={setChosen} />
-              ) : (
+              {/* Read again after a restore: the other file may be another kind's. */}
+              {program.setup !== null && <Kind onRead={readKind} />}
+              {chosen !== null && (
                 <DayStart channel="shell.day.start">{screenOf(route)}</DayStart>
               )}
             </SlotsContext>

@@ -185,7 +185,7 @@ const VisitDrawer = ({
       isWrite: false,
       onClick: () => void print({ output, record: id }),
     })),
-    ...(now.group === null && isWaiting(now.status)
+    ...(now.group === null && isWaiting(now.status) && now.isStarted
       ? [{ label: "Gelmedi", onClick: () => missed(null) }]
       : []),
     ...(now.group === null &&
@@ -315,7 +315,8 @@ const VisitDrawer = ({
                     srLabel: "İşlemler",
                     isAlwaysVisible: true,
                     render: (row) =>
-                      now.status === "cancelled" ? null : (
+                      now.status === "cancelled" ||
+                      (row.mark === "present" && !now.isStarted) ? null : (
                         <WriteButton
                           type="button"
                           variant={UIVariant.GHOST}

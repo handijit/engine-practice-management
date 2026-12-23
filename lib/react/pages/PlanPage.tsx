@@ -16,6 +16,7 @@ import type { RecordAction } from "@handijitcom/app-kit/react";
 import {
   GOAL_LEVELS,
   GOAL_STATUSES,
+  goalTree,
   phasesOf,
   PLAN_ITEM_STATUSES,
   PLAN_STATUSES,
@@ -168,6 +169,9 @@ const PlanPage = ({
     quotes = [],
     revisions = [],
   } = load.data ?? {};
+  const placed = goalTree(goals);
+  const placeOf = (goalId: string) =>
+    placed.find(({ goal }) => goal.id === goalId);
   const phases = phasesOf(items, profile.lists.planPhases);
   const status = plan?.plan_status ?? "";
   const isDraft = status === "draft";
@@ -556,11 +560,23 @@ const PlanPage = ({
               >
                 <DataTable<Row>
                   label={term("goal.plural")}
-                  rows={[...goals]}
+                  rows={placed.map(({ goal }) => goal)}
                   getRowKey={(row) => row.id}
                   emptyMessage={`Yazılmış ${lower("goal")} yok.`}
                   columns={[
-                    { ...text("text", term("goal")), isAlwaysVisible: true },
+                    {
+                      key: "text",
+                      label: term("goal"),
+                      isAlwaysVisible: true,
+                      render: (row) => (
+                        <span
+                          className="hd-practice-goal"
+                          data-depth={placeOf(row.id)?.depth}
+                        >
+                          {String(row["text"])}
+                        </span>
+                      ),
+                    },
                     choice("level", "Düzey", GOAL_LEVELS),
                     text("criterion", "Ölçüt"),
                     {
@@ -702,7 +718,13 @@ const PlanPage = ({
           record="goal"
           title={dialog.row === null ? `${term("goal")} ekle` : term("goal")}
           row={dialog.row}
-          fields={GOAL_FIELDS}
+          // What a goal made of others has reached is told by those.
+          fields={GOAL_FIELDS.filter(
+            (field) =>
+              field !== "progress" ||
+              dialog.row === null ||
+              placeOf(dialog.row.id)?.isParent !== true
+          )}
           {...(dialog.row === null ? { initial: { plan: id } } : {})}
           onClose={close}
           onSaved={changed}

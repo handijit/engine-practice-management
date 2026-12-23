@@ -56,6 +56,8 @@ const searchSources = ({
       readonly from: string;
       readonly where: string;
       readonly param: string;
+      /** Whose phones are looked at; by itself the card's. */
+      readonly phone?: string;
       readonly search: string;
       readonly orderBy: string;
     },
@@ -75,7 +77,7 @@ const searchSources = ({
       const hits = data.db
         .prepare(
           `SELECT ${query.select}, c.phone_e164 AS phone FROM ${query.from}
-           WHERE ${query.where} AND ((${words.sql})${phone === null ? "" : " OR c.phone_e164 LIKE ?"})
+           WHERE ${query.where} AND ((${words.sql})${phone === null ? "" : ` OR ${query.phone ?? "c.phone_e164 LIKE ?"}`})
            ORDER BY ${query.orderBy} LIMIT ?`
         )
         .all(...params) as Hit[];
@@ -118,7 +120,21 @@ const searchSources = ({
             phoneText(phone)
           ),
         ]
-      : [source(CLIENT, { ...files, param: "person" }, file)]),
+      : [
+          source(
+            CLIENT,
+            {
+              ...files,
+              param: "person",
+              // A child is found by the parent who calls.
+              phone: `c.id IN (WITH near AS (
+                SELECT id FROM party_contact WHERE phone_e164 LIKE ? AND deleted_at IS NULL
+              ) SELECT id FROM near UNION SELECT l.contact_id FROM party_contact_link l
+                JOIN near ON near.id = l.related_id WHERE l.deleted_at IS NULL)`,
+            },
+            file
+          ),
+        ]),
     // An institution's page opens by its account.
     source(
       INSTITUTION,

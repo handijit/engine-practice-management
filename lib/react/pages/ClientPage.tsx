@@ -175,9 +175,9 @@ const ClientPage = ({
               meta: [
                 client.file_no,
                 isAnimal ? opened.contact.name : null,
-                opened.contact.phone === null
-                  ? null
-                  : formatPhone(opened.contact.phone),
+                formatPhone(
+                  opened.contact.phone ?? client.relative_phone ?? ""
+                ),
                 client.last_visit === null
                   ? "Henüz gelmedi"
                   : `Son geliş ${formatDay(client.last_visit)}`,

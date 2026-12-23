@@ -72,7 +72,12 @@ type Route =
   | { readonly view: "followups"; readonly tab?: FollowupsTab }
   | { readonly view: "billing"; readonly tab?: BillingTab }
   | { readonly view: "invoice"; readonly id: string }
-  | { readonly view: "institution-statement"; readonly id?: string }
+  | {
+      readonly view: "institution-statement";
+      readonly id?: string;
+      /** "2026-12"; left out: the month before this one. */
+      readonly month?: string;
+    }
   | { readonly view: "day-end" }
   | { readonly view: "day-ends" }
   | { readonly view: "staff"; readonly tab?: StaffTab }

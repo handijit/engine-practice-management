@@ -48,9 +48,13 @@ type Statement = {
   readonly open: number;
 };
 
-/** The month before this one: an institution is written to after the month is over. */
-const lastMonth = (): { start: string; end: string } => {
-  const [year, month] = todayIso().split("-").map(Number) as [number, number];
+/** A month's days; by itself the one before this: an institution is written to when it is over. */
+const daysOf = (asked?: string): { start: string; end: string } => {
+  const [year, now] = (asked ?? todayIso()).split("-").map(Number) as [
+    number,
+    number,
+  ];
+  const month = asked === undefined ? now : now + 1;
   const iso = (time: number): string =>
     new Date(time).toISOString().slice(0, 10);
   return {
@@ -60,12 +64,18 @@ const lastMonth = (): { start: string; end: string } => {
 };
 
 /** Kurum dökümü: a period of one institution, on paper, as a sheet, and its one invoice. */
-const StatementPage = ({ id }: { readonly id?: string }): ReactElement => {
+const StatementPage = ({
+  id,
+  month,
+}: {
+  readonly id?: string;
+  readonly month?: string;
+}): ReactElement => {
   const { call, excel, lower, print, term } = useEngine();
   const navigation = useNavigation<Route>();
   const open = useOpen();
   const [chosen, setChosen] = useState<Named | null>(null);
-  const [period, setPeriod] = useState(lastMonth);
+  const [period, setPeriod] = useState(() => daysOf(month));
   const [isAnonymous, setAnonymous] = useState(false);
   const [isWriting, setWriting] = useState(false);
   const given = useLoad(

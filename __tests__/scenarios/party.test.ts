@@ -62,6 +62,40 @@ describe("a person's file", () => {
     );
   });
 
+  it("is found by the phone of the parent who calls, which stands where a child has none", () => {
+    const clinic = openPractice();
+    const child = clinic.client("Ela Şahin", { birth_date: "2020-01-01" });
+    clinic.client("Can Ak", { phone: "0532 555 44 33" });
+    clinic.add("party.relation", {
+      client: child.id,
+      name: "Fatma Şahin",
+      phone: "0537 444 55 66",
+      relation_kind: "parent",
+      can_be_informed: true,
+    });
+    const listed = (search: string) =>
+      clinic.list("party.client", { search }).rows;
+    const found = (text: string) =>
+      clinic
+        .call<{ title: string }[]>("shell.search", { text })
+        .map(({ title }) => title);
+    for (const text of [
+      "0537 444 55 66",
+      "05374445566",
+      "5374445566",
+      "5566",
+    ]) {
+      expect(listed(text), text).toMatchObject([
+        { name: "Ela Şahin", relative_phone: "+905374445566" },
+      ]);
+      expect(found(text), text).toEqual(["Ela Şahin"]);
+    }
+    expect(listed("0537 444 55 67")).toEqual([]);
+    expect(listed("4433")).toMatchObject([
+      { name: "Can Ak", relative_phone: null },
+    ]);
+  });
+
   it("is listed by what it is and found by name, number and phone", () => {
     const clinic = openPractice();
     const doctor = clinic.employee("Dr. Ayşe Tan");

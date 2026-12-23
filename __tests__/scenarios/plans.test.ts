@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { goalTree } from "@handijitcom/engine-practice-management";
 import { createPlans } from "../../lib/sqlite/plans";
 import { createRights } from "../../lib/sqlite/rights";
 import { DAY, openPractice, tl, versionOf } from "../support/practice";
@@ -347,6 +348,48 @@ describe("a plan's card, its items and its goals", () => {
       })["progress"]
     ).toBe(100);
     call("plans.goal:remove", { id: target.id, version: 2 });
+  });
+
+  it("reads a goal made of others as far as the last ones under it are", () => {
+    const { add, call, change, plan } = clinic();
+    const made = plan();
+    const goal = (text: string, parent: Row | null, progress = 0): Row =>
+      add("plans.goal", {
+        plan: made.id,
+        text,
+        level: "long",
+        parent: parent?.id ?? null,
+        progress,
+      });
+    const long = goal("Yönerge izler", null, 10);
+    const short = goal("İki basamak", long);
+    const [, , given] = [80, 71, 0].map((progress, at) =>
+      goal(`Hedef ${String(at)}`, short, progress)
+    );
+    const read = () =>
+      call<{ rows: Row[] }>("plans.goal:list", {
+        filters: { plan: [made.id] },
+      }).rows;
+    const progressOf = (of: Row) =>
+      read().find(({ id }) => id === of.id)?.["progress"];
+    expect([progressOf(long), progressOf(short)]).toEqual([50, 50]);
+    change("plans.goal", given as Row, { goal_status: "dropped" });
+    expect([progressOf(long), progressOf(short)]).toEqual([76, 76]);
+    change("plans.goal", long, { goal_status: "achieved" });
+    expect([progressOf(long), progressOf(short)]).toEqual([100, 76]);
+    expect(
+      goalTree(read()).map(({ goal: { id }, depth, isParent }) => [
+        id === long.id,
+        depth,
+        isParent,
+      ])
+    ).toEqual([
+      [true, 0, true],
+      [false, 1, true],
+      [false, 2, false],
+      [false, 2, false],
+      [false, 2, false],
+    ]);
   });
 });
 

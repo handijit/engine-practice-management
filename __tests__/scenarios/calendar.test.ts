@@ -227,7 +227,9 @@ describe("an appointment", () => {
     const absences = (of: string) =>
       clinic.call<{ absences: object }>("calendar.open", { appointment: of })
         .absences;
+    expect(clinic.open(id)).toMatchObject({ isStarted: false });
     clinic.later(1);
+    expect(clinic.open(id)).toMatchObject({ isStarted: true });
     clinic.call("calendar.noShow", { appointment: id, reason: "Hastalık" });
     expect(absences(id)).toEqual({ who: "Hastalık" });
     clinic.call("calendar.reopen", { appointment: id });

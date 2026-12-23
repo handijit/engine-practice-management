@@ -169,7 +169,10 @@ const ClientsPage = ({
     {
       key: "phone",
       label: "Telefon",
-      render: (row) => phoneText(isAnimals ? row.owner_phone : row.phone),
+      render: (row) =>
+        phoneText(
+          isAnimals ? row.owner_phone : (row.phone ?? row.relative_phone)
+        ),
     },
     {
       key: "last",

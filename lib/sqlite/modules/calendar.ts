@@ -473,6 +473,8 @@ const calendarModule = (
     const file = found.client === null ? null : needFile(world, found.client);
     return {
       ...found,
+      // Nobody has failed to come to an hour that is still ahead.
+      isStarted: found.startsAt <= calendar.nowWall(),
       statusLabel: labelOf(found.status),
       who:
         found.client !== null

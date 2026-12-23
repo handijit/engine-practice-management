@@ -50,6 +50,8 @@ type ClientRow = Row & {
   readonly name: string;
   readonly file_no: string;
   readonly phone?: string | null;
+  /** The number of the relative to be told, for a file without one of its own. */
+  readonly relative_phone?: string | null;
   readonly email?: string | null;
   readonly tax_number?: string | null;
   readonly address?: string | null;

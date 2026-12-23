@@ -260,6 +260,23 @@ const itemRecord = (
 /** How deep a goal's tree goes: long, short, target. */
 const MAX_DEPTH = 3;
 
+/**
+ * How far a goal is. One that is made of others is the mean of the last ones under it, those given
+ * up left out: nobody writes it, and it never stays behind them.
+ */
+const GOAL_PROGRESS = `CASE WHEN t.status = 'achieved' THEN 100 ELSE COALESCE((
+  WITH RECURSIVE under(id, status, own) AS (
+    SELECT g.id, g.status, g.progress_pct FROM ${PRACTICE_TABLE.goal.name} g
+    WHERE g.parent_id = t.id AND g.deleted_at IS NULL
+    UNION ALL
+    SELECT g.id, g.status, g.progress_pct FROM ${PRACTICE_TABLE.goal.name} g
+    JOIN under u ON g.parent_id = u.id WHERE g.deleted_at IS NULL
+  )
+  SELECT CAST(ROUND(AVG(own)) AS INTEGER) FROM under WHERE status <> 'dropped'
+    AND NOT EXISTS (SELECT 1 FROM ${PRACTICE_TABLE.goal.name} c
+      WHERE c.parent_id = under.id AND c.deleted_at IS NULL)
+), t.progress_pct) END`;
+
 const goalRecord = (
   { data }: PracticeWorld,
   plans: PracticePlans
@@ -283,7 +300,7 @@ const goalRecord = (
   return tableRecord(data, {
     table: PRACTICE_TABLE.goal,
     select: `t.plan_id AS plan, t.text AS text, t.level AS level, t.parent_id AS parent,
-      t.criterion AS criterion, t.status AS goal_status, t.progress_pct AS progress`,
+      t.criterion AS criterion, t.status AS goal_status, ${GOAL_PROGRESS} AS progress`,
     search: "practice_fold(t.text || ' ' || t.criterion)",
     name: "t.created_at",
     sorts: { text: "practice_fold(t.text)" },

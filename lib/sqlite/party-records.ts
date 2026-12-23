@@ -46,6 +46,18 @@ const fileSelect = (alias: string): string => `${alias}.file_no AS file_no,
   ${alias}.primary_staff_id AS primary_staff,
   ${lastVisitSql(alias)} AS last_visit`;
 
+/** A file's relatives by their cards, each bond that lives. */
+const RELATIVES = `party_contact_link l JOIN party_contact r ON r.id = l.related_id
+  WHERE l.contact_id = f.contact_id AND l.deleted_at IS NULL`;
+/** The number to call where the person left none: of the relative who may be told. */
+const RELATIVE_PHONE = `(SELECT r.phone_e164 FROM ${RELATIVES} AND l.can_be_informed = 1
+  AND r.phone_e164 <> '' ORDER BY l.is_primary DESC, l.created_at, l.id LIMIT 1)`;
+/** Their numbers as words of the search, as they are said: whole, in pieces and by the end. */
+const RELATIVE_NUMBERS = `COALESCE((SELECT group_concat('0' || n || ' ' || n || ' 0'
+  || substr(n, 1, 3) || ' ' || substr(n, 4, 3) || ' ' || substr(n, 7, 2) || ' '
+  || substr(n, 9) || ' ' || substr(n, 7), ' ')
+  FROM (SELECT substr(r.phone_e164, 4) AS n FROM ${RELATIVES} AND r.phone_e164 LIKE '+90%')), '')`;
+
 /** A file with something in it stays: it is made passive, or destroyed with its record. */
 const refuseUsedFile = (
   { hooks, services }: PracticeWorld,
@@ -80,10 +92,10 @@ const clientRecord = (world: PracticeWorld): RecordService => {
       contactOf: (id) =>
         files.require(id, { deleted: true })["contact_id"] as ContactId,
       version: "f.version",
-      search: "f.search",
+      search: `f.search || ' ' || ${RELATIVE_NUMBERS}`,
       from: `JOIN practice_client f ON f.contact_id = c.id AND f.kind = 'person'
         AND f.deleted_at IS NULL`,
-      select: fileSelect("f"),
+      select: `${fileSelect("f")}, ${RELATIVE_PHONE} AS relative_phone`,
       read: (row) => ({ last_visit: dayOf(row["last_visit"]) }),
       save: ({ accountId, contactId }, { values }, previous) => {
         const { name } = party.contacts.get(contactId) as Contact;

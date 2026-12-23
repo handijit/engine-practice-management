@@ -7,6 +7,7 @@ import {
   DAY_LIST,
   GOAL,
   GOAL_LEVELS,
+  goalTree,
   INFO_NOTE,
   INFO_NOTE_SMALL,
   OUTPUT_NAMES,
@@ -309,7 +310,7 @@ const registerCareOutputs = (
           })
         ),
         total: items.reduce((sum, item) => sum + (item["total"] as number), 0),
-        goals: goals.map((goal) => ({
+        goals: goalTree(goals).map(({ goal }) => ({
           level: labelIn(GOAL_LEVELS, goal["level"]),
           text: goal["text"],
           criterion: goal["criterion"],
