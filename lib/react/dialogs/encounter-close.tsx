@@ -316,7 +316,7 @@ const EncounterCloseDialog = ({
         )}
         <FormGridItem span={6}>
           <Field
-            label="Sonraki kontrol"
+            label={term("control.next")}
             hint="O gün Takip'te aranacaklar arasına düşer."
             error={save.fieldError("nextControlOn")}
           >

@@ -6,6 +6,7 @@ import type {
 } from "@handijitcom/domain-reminder";
 import { createFollowupService } from "@handijitcom/domain-reminder/sqlite";
 import type { FollowupService } from "@handijitcom/domain-reminder/sqlite";
+import type { TextRef } from "@handijitcom/engine-kit";
 import { createCompanyClock } from "@handijitcom/engine-kit/sqlite";
 import {
   FOLLOWUP_KINDS,
@@ -83,11 +84,14 @@ type Find = (
   client: string | null
 ) => FollowupCandidate[];
 
+type Text = (ref: TextRef) => string;
+
 const dotted = (on: string): string => on.split("-").reverse().join(".");
 
-const createFinds = ({
-  db,
-}: Pick<DataContext, "db">): Readonly<Record<StepKind | ValueKind, Find>> => {
+const createFinds = (
+  { db }: Pick<DataContext, "db">,
+  text: Text
+): Readonly<Record<StepKind | ValueKind, Find>> => {
   /** Rows of a question that has a `/* of column *\/` where one file is asked for. */
   const all = <Row>(
     sql: string,
@@ -161,7 +165,7 @@ const createFinds = ({
         subject: fileOf(row.client),
         anchor: { type: encounter, id: row.id },
         dueOn: addDays(row.on, -measure(rule)),
-        detail: `Kontrol günü ${dotted(row.on)}`,
+        detail: `${text({ term: "control.day" })} ${dotted(row.on)}`,
         assigneeStaffId: row.staff,
       })),
     plan_item_postponed: (rule, today, file) =>
@@ -328,9 +332,10 @@ type PracticeFollowups = FollowupService & {
 const createFollowups = (
   data: DataContext,
   /** The sector's own reasons: nothing looks for them, the sector writes them. */
-  own: readonly SectorFollowupKind[]
+  own: readonly SectorFollowupKind[],
+  text: Text
 ): PracticeFollowups => {
-  const finds = createFinds(data);
+  const finds = createFinds(data, text);
   const { today } = createCompanyClock(data);
   const kinds = [...FOLLOWUP_KINDS, ...STEP_KINDS];
   const service = createFollowupService({
@@ -354,7 +359,7 @@ const createFollowups = (
     service.rules.seed(
       FOLLOWUP_KINDS.map(({ id, label, value }) => ({
         code: id,
-        name: label,
+        name: text(label),
         trigger: id,
         params: { value },
         retryDays: 3,

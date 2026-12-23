@@ -411,7 +411,7 @@ const createEncounters = (
     if (nextControlOn != null && nextControlOn <= on)
       throw practiceError(
         "INVALID",
-        "Kontrol günü görüşmeden sonra olmalı.",
+        `${world.program.term("control.next")} daha ileri bir gün olmalı.`,
         "nextControlOn"
       );
     if (new Set(done.map(({ service }) => service)).size < done.length)

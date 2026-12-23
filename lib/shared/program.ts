@@ -58,6 +58,21 @@ const NO_LISTS: PracticeLists = {
   productGroups: PRODUCT_GROUPS,
 };
 
+/** What a kind of practice says its own way; its modules and tables are the program's. */
+type PracticeChanges = Partial<
+  Pick<
+    PracticeProgramSpec,
+    | "followups"
+    | "hasGroups"
+    | "hasMeasuresTab"
+    | "hasMedicines"
+    | "lists"
+    | "menu"
+    | "plans"
+    | "terms"
+  >
+>;
+
 /** What the first start asks once of a new file (ORTAK section 8): its options pick the ready lists. */
 type PracticeSetup = {
   /** The step's name ("Branş paketleri"). */
@@ -71,6 +86,8 @@ type PracticeSetup = {
     readonly value: string;
     readonly label: string;
     readonly description?: string;
+    /** What the kind of practice changes in the program (a therapy centre's words and menu). */
+    readonly changes?: PracticeChanges;
   }[];
 };
 
@@ -143,6 +160,8 @@ type PracticeProgramDefinition = Readonly<
   readonly lists: PracticeLists;
   readonly plans: PracticePlansOf;
   readonly setup: PracticeSetup | null;
+  /** The program as the kind of practice its file was set up for (`shell.setup`). */
+  readonly as: (chosen: readonly string[]) => PracticeProgramDefinition;
   readonly isModuleOn: (module: string) => boolean;
   /** A word of the program; the key itself when it has none. */
   readonly term: (key: string) => string;
@@ -153,25 +172,30 @@ type PracticeProgramDefinition = Readonly<
 };
 
 /** Builds a program from its sector's definition; a mistake in it is a `TypeError` at start. */
-const definePracticeProgram = ({
-  id,
-  name,
-  glyph,
-  clients = "people",
-  hasGroups = false,
-  hasMeasuresTab = false,
-  hasMedicines = true,
-  menu = MENU_ITEMS,
-  modules = MODULE_LIST,
-  terms = {},
-  consentTexts = clients === "animals" ? ANIMAL_CONSENT_DRAFTS : CONSENT_DRAFTS,
-  lists = {},
-  channels = {},
-  outputNames = {},
-  followups = [],
-  plans = {},
-  setup,
-}: PracticeProgramSpec): PracticeProgramDefinition => {
+const definePracticeProgram = (
+  spec: PracticeProgramSpec
+): PracticeProgramDefinition => {
+  const {
+    id,
+    name,
+    glyph,
+    clients = "people",
+    hasGroups = false,
+    hasMeasuresTab = false,
+    hasMedicines = true,
+    menu = MENU_ITEMS,
+    modules = MODULE_LIST,
+    terms = {},
+    consentTexts = clients === "animals"
+      ? ANIMAL_CONSENT_DRAFTS
+      : CONSENT_DRAFTS,
+    lists = {},
+    channels = {},
+    outputNames = {},
+    followups = [],
+    plans = {},
+    setup,
+  } = spec;
   checkProfile(
     { menu, modules },
     {
@@ -188,7 +212,7 @@ const definePracticeProgram = ({
       `definePracticeProgram: two follow-up kinds are called "${twice}"`
     );
   const term = ENGINE_TERMS.of(terms);
-  return Object.freeze({
+  const program: PracticeProgramDefinition = Object.freeze({
     id,
     name,
     glyph,
@@ -205,15 +229,36 @@ const definePracticeProgram = ({
     followups,
     plans: { ...PRICED_PLANS, ...plans },
     setup: setup ?? null,
+    as: (chosen: readonly string[]) => {
+      const changes = (setup?.options ?? []).flatMap((option) =>
+        chosen.includes(option.value) && option.changes !== undefined
+          ? [option.changes]
+          : []
+      );
+      if (changes.length === 0) return program;
+      const {
+        terms: words,
+        lists: own,
+        ...rest
+      }: PracticeChanges = Object.assign({}, ...changes);
+      return definePracticeProgram({
+        ...spec,
+        ...rest,
+        terms: { ...terms, ...words },
+        lists: { ...lists, ...own },
+      });
+    },
     terms: ENGINE_TERMS.all(terms),
     isModuleOn: (module: string) => modules.includes(module),
     term,
     lookup: ENGINE_TERMS.lookup(terms),
     text: (ref: TextRef) => (typeof ref === "string" ? ref : term(ref.term)),
   });
+  return program;
 };
 
 export type {
+  PracticeChanges,
   PracticeLists,
   PracticePlansOf,
   MenuItemId,

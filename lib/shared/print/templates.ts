@@ -255,7 +255,7 @@ const INFO_SOURCE = `${VISIT_BOXES}
 <table class="hd-table"><tbody>{{#each medications as line}}
 <tr><td>{{line.name}}</td><td>{{line.dose}}</td><td>{{line.usage}}</td><td>{{line.duration}}</td></tr>
 {{/each}}</tbody></table>{{/if}}
-{{#if nextControlOn}}<p>Kontrol gününüz: <strong>{{nextControlOn | day}}</strong></p>{{/if}}
+{{#if nextControlOn}}<p>{{controlDay}}nüz: <strong>{{nextControlOn | day}}</strong></p>{{/if}}
 {{#if nextAt}}<p>Sıradaki randevunuz: <strong>{{nextAt}}</strong></p>{{/if}}
 <p class="hd-note">Bu not {{staff}} tarafından size özel yazılmıştır. Şikâyetiniz artarsa {{#if phone}}{{phone}} numarasını{{#if isPerson}}, {{/if}}{{/if}}{{#if isPerson}}acil durumda 112'yi{{else}}{{#if phone}}{{else}}bizi{{/if}}{{/if}} arayınız.</p>`;
 const INFO_NOTE = A4("info-note", "slip", INFO_SOURCE);

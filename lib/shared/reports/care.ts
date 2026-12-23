@@ -172,7 +172,10 @@ const followups = (
       c.display_name_sort AS client_sort, f.detail AS detail,
       ${wordOf(
         "f.trigger_code",
-        followupKindsOf(own).map(({ id, label }) => ({ value: id, label }))
+        followupKindsOf(own).map(({ id, label }) => ({
+          value: id,
+          label: typeof label === "string" ? label : term(label.term),
+        }))
       )} AS kind,
       ${wordOf("f.status", FOLLOWUP_STATUSES)} AS state, 1 AS listed,
       f.attempts > 0 OR f.last_outcome IS NOT NULL AS called, f.status = 'booked' AS booked,

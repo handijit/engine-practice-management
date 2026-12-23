@@ -38,7 +38,7 @@ import {
   PRACTICE_RECORD_TYPES,
   RESOURCE_KINDS,
 } from "@handijitcom/engine-practice-management";
-import type { SectorFollowupKind } from "@handijitcom/engine-practice-management";
+import type { PracticeProgramDefinition } from "@handijitcom/engine-practice-management";
 import type { TableDefinition } from "@handijitcom/data";
 import type { EngineContext } from "@handijitcom/engine-kit/sqlite";
 import { sortKeyTr } from "@handijitcom/tr";
@@ -103,7 +103,10 @@ const createServices = (
   hooks: PracticeHooks,
   /** The sector's own: what names a file in them moves and stays with it as the engine's does. */
   sectorTables: readonly TableDefinition[],
-  followupKinds: readonly SectorFollowupKind[]
+  {
+    followups: followupKinds,
+    text,
+  }: Pick<PracticeProgramDefinition, "followups" | "text">
 ): PracticeServices => {
   const clientReferences = referencesTo(PRACTICE_TABLE.client.name, [
     ...PRACTICE_TABLES,
@@ -333,7 +336,7 @@ const createServices = (
     contacts: party.contacts,
     onEvent,
   });
-  const followups = createFollowups(data, followupKinds);
+  const followups = createFollowups(data, followupKinds, text);
   const attachments = createAttachmentStore(data);
   const customFields = createCustomFieldStore(data);
   // The whole file is held in memory: long forms take a third of the room this way.

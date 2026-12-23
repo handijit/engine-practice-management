@@ -62,9 +62,9 @@ const helpOf = (
       body: (
         <p>
           Randevuya ya da dosyaya tıklayıp {small(work)} açın. Notları ve
-          formları yazın, Bitir&apos;e basıp yapılanları ve sonraki kontrol
-          gününü girin. Bitince kayıt kilitlenir; yanlış yazdıysanız düzeltme
-          ekleyin, ilk hali de durur.
+          formları yazın, Bitir&apos;e basıp yapılanları ve{" "}
+          {small(program.term("control.next"))} gününü girin. Bitince kayıt
+          kilitlenir; yanlış yazdıysanız düzeltme ekleyin, ilk hali de durur.
         </p>
       ),
       keywords: ["not", "muayene", "seans", "bitir", "kilit", "düzeltme"],
@@ -138,14 +138,14 @@ const helpOf = (
     }),
     ...of("followups", {
       id: "followups",
-      title: "Kontrole çağırmak",
+      title: `${program.term("control.dat")} çağırmak`,
       summary: `${calls}: arayın, sonucunu yazın.`,
       body: (
         <p>
-          Bitirirken yazdığınız kontrol günü gelince ad {calls} listesine düşer;
-          uzun süredir gelmeyenler de buradadır. Arayınca sonucu yazın ya da
-          randevusunu verin. Kaç gün sonra listeye düşeceğini {calls} &gt;
-          Kurallar&apos;da değiştirirsiniz.
+          Bitirirken yazdığınız {small(program.term("control.day"))} gelince ad{" "}
+          {calls} listesine düşer; uzun süredir gelmeyenler de buradadır.
+          Arayınca sonucu yazın ya da randevusunu verin. Kaç gün sonra listeye
+          düşeceğini {calls} &gt; Kurallar&apos;da değiştirirsiniz.
         </p>
       ),
       keywords: ["takip", "kontrol", "ara", "hatırlat"],

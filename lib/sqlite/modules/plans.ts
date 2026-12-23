@@ -422,7 +422,9 @@ const plansModule = (
 
   hooks.timeline.push({
     kind: "plan",
-    label: program.term("plan"),
+    get label() {
+      return program.term("plan");
+    },
     find: (clientId, { before, limit }) =>
       plansOf(clientId)
         .filter(({ at }) => at < before)

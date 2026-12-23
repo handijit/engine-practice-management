@@ -7,7 +7,10 @@ import {
   createOutputs,
 } from "@handijitcom/doc-template/sqlite";
 import type { PracticeProgramDefinition } from "@handijitcom/engine-practice-management";
-import { SETTING_DEFAULTS } from "@handijitcom/engine-practice-management";
+import {
+  settingDefaultsOf,
+  SETUP_SETTING,
+} from "@handijitcom/engine-practice-management";
 import { serviceRecordOps } from "@handijitcom/engine-kit";
 import type {
   FieldMap,
@@ -71,12 +74,76 @@ type PracticeWorld = EngineWorld & {
 };
 
 /**
+ * The program as the file's kind of practice, asked at every use: a new file learns what it is
+ * after it was opened, and what was already handed the program follows it.
+ */
+const programOfFile = (
+  base: PracticeProgramDefinition,
+  chosen: () => readonly string[]
+): PracticeProgramDefinition => {
+  if (!base.setup?.options.some(({ changes }) => changes !== undefined))
+    return base;
+  const kinds = new Map<string, PracticeProgramDefinition>();
+  const now = (): PracticeProgramDefinition => {
+    const kind = chosen();
+    const key = kind.join();
+    const known = kinds.get(key) ?? base.as(kind);
+    kinds.set(key, known);
+    return known;
+  };
+  const words = [
+    ...new Set([
+      ...Object.keys(base.terms),
+      ...base.setup.options.flatMap(({ changes }) =>
+        Object.keys(changes?.terms ?? {})
+      ),
+    ]),
+  ];
+  return {
+    ...base,
+    get followups() {
+      return now().followups;
+    },
+    get hasGroups() {
+      return now().hasGroups;
+    },
+    get hasMeasuresTab() {
+      return now().hasMeasuresTab;
+    },
+    get hasMedicines() {
+      return now().hasMedicines;
+    },
+    get lists() {
+      return now().lists;
+    },
+    get menu() {
+      return now().menu;
+    },
+    get plans() {
+      return now().plans;
+    },
+    terms: Object.defineProperties(
+      {},
+      Object.fromEntries(
+        words.map((key) => [
+          key,
+          { enumerable: true, get: () => now().term(key) },
+        ])
+      )
+    ),
+    term: (key) => now().term(key),
+    lookup: (key) => now().lookup(key),
+    text: (ref) => now().text(ref),
+  };
+};
+
+/**
  * One open file's services, made once and handed to every module: engine-kit's world, the
  * company's clock, the settings and the outputs. A module adds the domain services it owns.
  */
 const createWorld = (
   engine: EngineWorld,
-  { program, sectorTables, stylesheet }: WorldOptions
+  { program: base, sectorTables, stylesheet }: WorldOptions
 ): PracticeWorld => {
   const { context, undo } = engine;
   const { data, transaction } = context;
@@ -86,13 +153,16 @@ const createWorld = (
     { deterministic: true },
     (value: unknown) => searchText(String(value))
   );
-  const hooks = createHooks(context.events);
-  const services = createServices(
-    context,
-    hooks,
-    sectorTables,
-    program.followups
+  const settings = createSettingStore(data, {
+    table: SETTING_TABLE,
+    defaults: settingDefaultsOf(base.term),
+  });
+  const program = programOfFile(
+    base,
+    () => settings.read(SETUP_SETTING) as readonly string[]
   );
+  const hooks = createHooks(context.events);
+  const services = createServices(context, hooks, sectorTables, program);
   const records = new Map<string, RecordService>();
   const operations: OperationWorld = {
     isModuleOn: program.isModuleOn,
@@ -105,10 +175,7 @@ const createWorld = (
     data,
     operations,
     clock: createCompanyClock(data),
-    settings: createSettingStore(data, {
-      table: SETTING_TABLE,
-      defaults: SETTING_DEFAULTS,
-    }),
+    settings,
     outputs: createOutputs({
       data,
       store: createDocTemplateStore(data),

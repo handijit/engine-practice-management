@@ -30,7 +30,11 @@ const ENCOUNTER = defineRecord({
       readOnly: true,
     },
     summary: { kind: "text", label: "Paylaşılacak özet", readOnly: true },
-    next_control_on: { kind: "date", label: "Sonraki kontrol", readOnly: true },
+    next_control_on: {
+      kind: "date",
+      label: { term: "control.next" },
+      readOnly: true,
+    },
     encounter_status: {
       kind: "choice",
       label: "Durum",

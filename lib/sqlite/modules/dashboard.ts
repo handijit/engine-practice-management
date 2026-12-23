@@ -17,21 +17,22 @@ import type { PracticeWorld } from "../world";
 const dashboardModule = (
   { clock, db, operations, outputs, program, services }: PracticeWorld,
   /** The sector's own. */
-  more: readonly ReportDefinition[]
+  more: () => readonly ReportDefinition[]
 ): OperationTable => {
   registerReportFunctions(db.raw);
-  const definitions = [
+  // Read at every use: the file's kind of practice gives them their words.
+  const definitions = () => [
     ...practiceReports(program.term, program.followups).filter(
       // Nobody says yes or no to a plan without prices, or counts diagnoses nobody writes.
       ({ id }) =>
         (program.plans.isPriced || id !== "plan-decisions") &&
         (program.isModuleOn("diagnoses") || id !== "diagnoses")
     ),
-    ...more,
+    ...more(),
   ];
   const reports = createReportOperations({
     db: db.raw,
-    definitions: () => definitions,
+    definitions,
     groups: REPORT_GROUPS,
     isModuleOn: program.isModuleOn,
     choices: {

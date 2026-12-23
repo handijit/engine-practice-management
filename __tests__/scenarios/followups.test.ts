@@ -4,6 +4,7 @@ import {
   PRACTICE_RECORD_TYPES,
   practiceReports,
 } from "@handijitcom/engine-practice-management";
+import { SETTINGS_CHANNELS } from "@handijitcom/engine-kit";
 import { initialValues } from "@handijitcom/report";
 import type { PracticeWorld } from "@handijitcom/engine-practice-management/sqlite";
 import type { TestWorldOptions } from "@handijitcom/engine-practice-management/testing";
@@ -185,6 +186,36 @@ describe("a control", () => {
       followups: [{ kindLabel: "Kontrol zamanı" }],
       nextControlOn: "2027-03-22",
     });
+  });
+
+  it("is called in the profession's own words", () => {
+    const clinic = openClinic({
+      program: definePracticeProgram({
+        id: "deneme",
+        name: "Deneme",
+        glyph: "program-frame",
+        terms: {
+          "control.time": "Görüşme zamanı",
+          "control.day": "Görüşme günü",
+          "control.rule": "Görüşme gününden kaç gün önce",
+          "control.yours": "görüşmenizin",
+        },
+      }),
+    });
+    expect(clinic.rule("control")).toMatchObject({
+      name: "Görüşme zamanı",
+      when: "Görüşme gününden 3 gün önce",
+    });
+    clinic.visit({}, { nextControlOn: "2027-03-22" });
+    expect(clinic.calls("later")).toMatchObject([
+      { kindLabel: "Görüşme zamanı", detail: "Görüşme günü 22.03.2027" },
+    ]);
+    const key = "messaging.text.followup";
+    expect(
+      clinic.call<Record<string, { value: string }>>(SETTINGS_CHANNELS.get, {
+        keys: [key],
+      })[key]?.value
+    ).toContain("planlanan görüşmenizin zamanı geldi");
   });
 
   it("stays through a visit for something else and is over once they came for it", () => {

@@ -23,6 +23,8 @@ import {
 import type { Route } from "./routes";
 import type { SectorPage } from "./slots";
 
+type MenuItemId = PracticeProgramDefinition["menu"][number];
+
 type MenuItem = {
   readonly label: string;
   readonly route: Route;
@@ -46,14 +48,23 @@ const searchTextOf = ({
     ? `${term("animal")}, ${term("owner").toLocaleLowerCase("tr")}, telefon ya da mikroçip`
     : "Ad, telefon ya da dosya no";
 
-/** The program's sidebar, in its own order and words. */
+/** Under which item a screen stands in a program whose sidebar has none of its own. */
+const HOME_OF: Partial<Record<MenuItemId, MenuItemId>> = {
+  plans: "clients",
+  labwork: "clients",
+  institutions: "clients",
+  commission: "staff",
+  reception: "calendar",
+  stock: "services",
+  followups: "today",
+};
+
+/** The program's sidebar, in its own order and words; one item is current on every screen. */
 const menuOf = (
   program: PracticeProgramDefinition,
   pages: readonly SectorPage[] = []
 ): readonly (MenuItem & { readonly id: string })[] => {
-  const items: Readonly<
-    Record<PracticeProgramDefinition["menu"][number], MenuItem>
-  > = {
+  const items: Readonly<Record<MenuItemId, MenuItem>> = {
     today: { label: "Bugün", route: { view: "today" }, icon: <House /> },
     calendar: {
       label: program.term("page.calendar"),
@@ -149,8 +160,19 @@ const menuOf = (
       icon: <BarChart />,
     },
   };
+  const strays = (id: MenuItemId): readonly Route["view"][] =>
+    (Object.keys(HOME_OF) as MenuItemId[])
+      .filter((item) => HOME_OF[item] === id && !program.menu.includes(item))
+      .flatMap((item) => [
+        items[item].route.view,
+        ...(items[item].matches ?? []),
+      ]);
   return program.menu.flatMap((id) => [
-    { id, ...items[id] },
+    {
+      id,
+      ...items[id],
+      matches: [...(items[id].matches ?? []), ...strays(id)],
+    },
     ...pages
       .filter(({ after }) => after === id)
       .map((page) => ({

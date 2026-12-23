@@ -241,7 +241,7 @@ const NotesRead = ({ notes }: Pick<EditorProps, "notes">): ReactElement => {
     <FormGrid>
       {value("Tür", notes.kind, 6)}
       {value(
-        "Sonraki kontrol",
+        term("control.next"),
         notes.nextControlOn === null ? "" : formatDay(notes.nextControlOn),
         6
       )}
@@ -280,7 +280,7 @@ const NotesCard = ({
         </Field>
       </FormGridItem>
       <FormGridItem span={6}>
-        <Field label="Sonraki kontrol">
+        <Field label={term("control.next")}>
           {(props) => (
             <DateField
               {...props}

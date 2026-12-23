@@ -86,6 +86,13 @@ const ENGINE_TERMS = createTerms({
   complaint: "Yakınma",
   findings: "Bulgu",
   "findings.acc": "bulguyu",
+  // The day a person is seen again, as each profession calls it (a psychologist's is a session).
+  "control.next": "Sonraki kontrol",
+  "control.time": "Kontrol zamanı",
+  "control.day": "Kontrol günü",
+  "control.rule": "Kontrol gününden kaç gün önce",
+  "control.dat": "Kontrole",
+  "control.yours": "kontrolünüzün",
   charge: "Ücret",
   "charge.plural": "Ücretler",
   "charge.acc": "ücreti",

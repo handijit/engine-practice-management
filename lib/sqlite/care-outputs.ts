@@ -184,6 +184,7 @@ const registerCareOutputs = (
         document: document("info-note", file.file_no),
         ...visit,
         phone: phoneText(company.phone),
+        controlDay: program.term("control.day"),
         nextControlOn: row.next_control_on,
         nextAt: next === undefined ? "" : wallText(next.at),
       };

@@ -494,7 +494,7 @@ const FollowupsPage = ({
           ),
           ...FOLLOWUP_TABS.filter(({ kinds }) =>
             kinds.some((kind) => isFollowupKindOf(profile, kind))
-          ).map(({ id, label, kinds }) => list(id, label, kinds)),
+          ).map(({ id, label, kinds }) => list(id, profile.text(label), kinds)),
           rules,
         ]}
       />

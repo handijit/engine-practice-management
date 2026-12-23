@@ -2,6 +2,7 @@ import { createStore } from "@handijitcom/data/sqlite";
 import {
   defineRecord,
   FIRST_RUN_CHANNELS,
+  SETTINGS_CHANNELS,
   SETUP_CHANNELS,
 } from "@handijitcom/engine-kit";
 import type { FieldMap } from "@handijitcom/engine-kit";
@@ -143,6 +144,72 @@ describe("a program's sector", () => {
     });
     practice.call(SETUP_CHANNELS.setup, { chosen: ["a"] });
     expect(skills()).toEqual(["a", "b"]);
+  });
+
+  it("is the kind of practice the first start was answered, in the file that is already open", () => {
+    const seen: string[] = [];
+    const practice = openPractice({
+      program: definePracticeProgram({
+        id: "deneme",
+        name: "Deneme",
+        glyph: "program-frame",
+        setup: {
+          label: "Merkezin türü",
+          options: [
+            {
+              value: "school",
+              label: "Özel eğitim",
+              changes: {
+                terms: { staff: "Öğretmen", pupil: "Öğrenci", plan: "BEP" },
+                lists: { encounterKinds: ["Bireysel seans"] },
+                menu: ["today", "clients", "reports"],
+                plans: { kind: "iep", isPriced: false },
+                followups: [{ id: "report", label: "Rapor bitişi" }],
+                hasGroups: true,
+                hasMeasuresTab: true,
+                hasMedicines: false,
+              },
+            },
+            { value: "clinic", label: "Fizik tedavi" },
+          ],
+        },
+      }),
+      sector: {
+        setup,
+        reports: (term, program) => {
+          seen.push(`${term("staff")} ${String(program.plans.isPriced)}`);
+          return [];
+        },
+      },
+    });
+    const { program } = practice.engine();
+    const reports = () =>
+      practice
+        .call<{ reports: { id: string }[] }[]>("dashboard.report.list")
+        .flatMap((group) => group.reports.map(({ id }) => id));
+    expect(program.term("staff")).toBe("Uzman");
+    expect(reports()).toContain("plan-decisions");
+    practice.call(SETUP_CHANNELS.setup, { chosen: ["school"] });
+    expect(program).toMatchObject({
+      hasGroups: true,
+      hasMeasuresTab: true,
+      hasMedicines: false,
+      menu: ["today", "clients", "reports"],
+      plans: { kind: "iep", isPriced: false },
+      lists: { encounterKinds: ["Bireysel seans"] },
+      followups: [{ id: "report", label: "Rapor bitişi" }],
+    });
+    expect([
+      program.term("staff"),
+      program.text({ term: "plan" }),
+      program.lookup("pupil"),
+    ]).toEqual(["Öğretmen", "BEP", "Öğrenci"]);
+    expect(practice.call(SETTINGS_CHANNELS.terms)).toMatchObject({
+      staff: "Öğretmen",
+      pupil: "Öğrenci",
+    });
+    expect(reports()).not.toContain("plan-decisions");
+    expect(seen.at(-1)).toBe("Öğretmen false");
   });
 
   it("takes its own lists in from a spreadsheet and writes them out", () => {

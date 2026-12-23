@@ -4,6 +4,7 @@ import {
   isImported,
   MENU_ITEMS,
   MESSAGE_TEXTS,
+  messageTextsOf,
   MODULE_LIST,
   OUTPUT_NAMES,
   RECORDS,
@@ -45,6 +46,48 @@ describe("a program on the engine", () => {
       );
   });
 
+  it("becomes the kind of practice it was set up for", () => {
+    const program = definePracticeProgram({
+      ...SPEC,
+      terms: { staff: "Uzman", "staff.plural": "Uzmanlar" },
+      lists: { encounterKinds: ["Seans"], documentTypes: ["Rapor"] },
+      setup: {
+        label: "Merkezin türü",
+        options: [
+          { value: "plain", label: "Olduğu gibi" },
+          {
+            value: "school",
+            label: "Özel eğitim",
+            changes: {
+              terms: { staff: "Öğretmen" },
+              lists: { documentTypes: ["Tutanak"] },
+              menu: ["today", "clients", "reports"],
+              hasGroups: true,
+            },
+          },
+        ],
+      },
+    });
+    for (const nothing of [[], ["plain"], ["unknown"]])
+      expect(program.as(nothing)).toBe(program);
+    const unasked = definePracticeProgram(SPEC);
+    expect(unasked.as(["school"])).toBe(unasked);
+    const school = program.as(["school"]);
+    expect(school).toMatchObject({
+      hasGroups: true,
+      menu: ["today", "clients", "reports"],
+    });
+    expect([school.term("staff"), school.term("staff.plural")]).toEqual([
+      "Öğretmen",
+      "Uzmanlar",
+    ]);
+    expect(school.lists).toMatchObject({
+      encounterKinds: ["Seans"],
+      documentTypes: ["Tutanak"],
+    });
+    expect(program.term("staff")).toBe("Uzman");
+  });
+
   it("says the engine's words the sector's way", () => {
     const program = definePracticeProgram({
       ...SPEC,
@@ -80,6 +123,9 @@ describe("the engine's lists", () => {
   });
 
   it("has a default for every message text, with only the marks the text fills", () => {
+    expect(messageTextsOf(String).map(({ kind }) => kind)).toEqual(
+      MESSAGE_TEXTS.map(({ kind }) => kind)
+    );
     for (const { setting, marks } of MESSAGE_TEXTS) {
       const known = new Set([...marks, "müşteri", "firma", "telefon"]);
       const used = [

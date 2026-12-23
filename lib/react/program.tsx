@@ -7,19 +7,24 @@ import {
   ImportPage,
   ProgramFrame,
   ProgramSearch,
+  useEngine,
+  useLoad,
 } from "@handijitcom/app-kit/program-react";
 import type {
   FirstStartSetup,
   ProgramFrameProps,
 } from "@handijitcom/app-kit/program-react";
 import type { SearchHit } from "@handijitcom/app-kit/react";
-import { recordsOf } from "@handijitcom/engine-practice-management";
-import { SETUP_CHANNELS } from "@handijitcom/engine-kit";
+import {
+  recordsOf,
+  SETUP_SETTING,
+} from "@handijitcom/engine-practice-management";
+import { SETTINGS_CHANNELS, SETUP_CHANNELS } from "@handijitcom/engine-kit";
 import type {
   PracticeProgramDefinition,
   PracticeSetup,
 } from "@handijitcom/engine-practice-management";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FC, ReactNode } from "react";
 
 import { createDocuments, DocumentsContext } from "./documents";
@@ -69,7 +74,8 @@ type PracticeProgramProps = {
   /** The page's `window.desktop` as a client (`createClient()` of electron/renderer). */
   readonly bridge: ProgramBridge;
   /** What the sector adds to the engine's screens. */
-  readonly slots?: PracticeSlots;
+  readonly slots?:
+    PracticeSlots | ((program: PracticeProgramDefinition) => PracticeSlots);
 };
 
 const NO_SLOTS: PracticeSlots = {};
@@ -83,21 +89,59 @@ const routeOf = ({ kind, id }: SearchHit): Route | null =>
       : null;
 
 /** The first start's question, its answer kept with the lists it brings. */
-const setupOf = ({
-  isMultiple = false,
-  ...setup
-}: PracticeSetup): FirstStartSetup => ({
+const setupOf = (
+  { isMultiple = false, options, ...setup }: PracticeSetup,
+  onSaved: (chosen: readonly string[]) => void
+): FirstStartSetup => ({
   ...setup,
+  options: options.map(({ value, label, description }) => ({
+    value,
+    label,
+    ...(description === undefined ? {} : { description }),
+  })),
   multiple: isMultiple,
-  save: (chosen, call) => call(SETUP_CHANNELS.setup, { chosen }),
+  save: async (chosen, call) => {
+    await call(SETUP_CHANNELS.setup, { chosen });
+    onSaved(chosen);
+  },
 });
+
+/** The kind of practice the file was set up as; until it is read nothing is drawn. */
+const Kind = ({
+  onRead,
+}: {
+  readonly onRead: (chosen: readonly string[]) => void;
+}): null => {
+  const { call } = useEngine();
+  const load = useLoad(
+    () =>
+      call<Readonly<Record<string, { value: readonly string[] }>>>(
+        SETTINGS_CHANNELS.get,
+        { keys: [SETUP_SETTING] }
+      ),
+    []
+  );
+  const chosen = load.data?.[SETUP_SETTING]?.value;
+  useEffect(() => {
+    if (chosen !== undefined) onRead(chosen);
+  }, [chosen, onRead]);
+  return null;
+};
 
 /** A whole program on the engine: app-kit's frame with the program's menu and screens. */
 const PracticeProgram: FC<PracticeProgramProps> = ({
-  program,
+  program: base,
   bridge,
-  slots = NO_SLOTS,
+  slots: given = NO_SLOTS,
 }) => {
+  const [chosen, setChosen] = useState<readonly string[] | null>(
+    base.setup === null ? [] : null
+  );
+  const program = useMemo(() => base.as(chosen ?? []), [base, chosen]);
+  const slots = useMemo(
+    () => (typeof given === "function" ? given(program) : given),
+    [given, program]
+  );
   const glyph = program.glyph as ProgramFrameProps<Route>["glyph"];
   const items = useMemo(
     () => menuOf(program, slots.pages),
@@ -333,7 +377,9 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
               "Yazdırdığınız belgelerin başında kurumunuzun adı yazar. Sonra Ayarlar > Kurum bilgisi'nden değiştirebilirsiniz.",
             companyName: "Kurum adı",
           }}
-          {...(program.setup === null ? {} : { setup: setupOf(program.setup) })}
+          {...(program.setup === null
+            ? {}
+            : { setup: setupOf(program.setup, setChosen) })}
           done={done}
         />
       )}
@@ -346,7 +392,11 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
         >
           <DocumentsContext value={documents}>
             <SlotsContext value={slots}>
-              <DayStart channel="shell.day.start">{screenOf(route)}</DayStart>
+              {chosen === null ? (
+                <Kind onRead={setChosen} />
+              ) : (
+                <DayStart channel="shell.day.start">{screenOf(route)}</DayStart>
+              )}
             </SlotsContext>
           </DocumentsContext>
         </EngineProvider>

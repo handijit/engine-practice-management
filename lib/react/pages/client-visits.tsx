@@ -80,7 +80,7 @@ const VisitsTab = ({
             ...(profile.isModuleOn("diagnoses")
               ? [text("diagnoses", term("diagnosisCode"))]
               : []),
-            day("next_control_on", "Sonraki kontrol"),
+            day("next_control_on", term("control.next")),
             state("encounter_status", ENCOUNTER_STATUSES, ENCOUNTER_TONES),
           ]}
         />

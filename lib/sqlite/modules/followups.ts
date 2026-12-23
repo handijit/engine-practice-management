@@ -1,3 +1,4 @@
+import type { TextRef } from "@handijitcom/engine-kit";
 import { addDays } from "@handijitcom/date";
 import type { Followup, FollowupId } from "@handijitcom/domain-reminder";
 import { FOLLOWUP_LIVE_STATUSES } from "@handijitcom/domain-reminder";
@@ -72,15 +73,20 @@ const stepsOf = (text: string): number[] => {
 };
 
 /** When a rule calls, in words. */
-const whenOf = ({ params, trigger }: FollowupRule): string => {
+const whenOf = (
+  { params, trigger }: FollowupRule,
+  text: (ref: TextRef) => string
+): string => {
   const kind = kindOf(trigger);
-  if (kind !== undefined)
+  if (kind !== undefined) {
+    const rule = text(kind.rule);
     return (
       params["value"] === 0
         ? // "Kontrol gününden 0 gün önce" is the day itself.
-          kind.rule.replace(/n kaç gün önce$/u, "")
-        : kind.rule
+          rule.replace(/n kaç gün önce$/u, "")
+        : rule
     ).replace(/kaç/iu, String(params["value"]));
+  }
   const steps = params["steps"] as readonly number[];
   const every = params["every"] as number | null;
   return [
@@ -114,7 +120,7 @@ const ruleRecord = ({
       max_attempts: rule.maxAttempts,
       retry_days: rule.retryDays,
       active: rule.isActive,
-      when: whenOf(rule),
+      when: whenOf(rule, program.text),
     }) as unknown as RecordServiceRow;
   const find = (ruleId: string): FollowupRule | undefined =>
     rules.list().find((rule) => rule.id === ruleId);
@@ -154,7 +160,7 @@ const ruleRecord = ({
       if (previous === null && !isOwn)
         throw practiceError(
           "CONFLICT",
-          `“${(kindOf(trigger) as { label: string }).label}” kuralı listede var; onu değiştirin.`,
+          `“${program.text((kindOf(trigger) as { label: TextRef }).label)}” kuralı listede var; onu değiştirin.`,
           "trigger"
         );
       const steps = isOwn ? stepsOf((row["steps"] as string | null) ?? "") : [];
@@ -230,7 +236,9 @@ const followupsModule = (world: PracticeWorld): OperationTable => {
   const { followups: service } = services;
   const kinds = followupKindsOf(program.followups);
   const labelOf = (kind: string): string =>
-    (kinds.find((each) => each.id === kind) as { label: string }).label;
+    program.text(
+      (kinds.find((each) => each.id === kind) as { label: TextRef }).label
+    );
   /** What an appointment answers. */
   const answeredByBooking = [
     ...ANSWERED_BY_VISIT,
@@ -304,7 +312,11 @@ const followupsModule = (world: PracticeWorld): OperationTable => {
             )
             .get(encounterId) as { day: string | null };
           if (row.trigger === "control" && control.day === null)
-            service.close(row.id, row.version, "Kontrol günü kaldırıldı.");
+            service.close(
+              row.id,
+              row.version,
+              `${program.term("control.day")} kaldırıldı.`
+            );
           else if (row.trigger === "control")
             reschedule(row, control.day as string);
         }
@@ -317,7 +329,11 @@ const followupsModule = (world: PracticeWorld): OperationTable => {
       if (controls.some(({ anchor }) => anchor?.id === encounterId))
         for (const row of controls)
           if (row.anchor?.id !== encounterId)
-            service.close(row.id, row.version, "Yeni kontrol günü verildi.");
+            service.close(
+              row.id,
+              row.version,
+              `Yeni ${program.term("control.day").toLocaleLowerCase("tr")} verildi.`
+            );
     }
   );
   /** An untouched control whose day was corrected waits for the new day. */

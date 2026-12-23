@@ -65,7 +65,7 @@ const toursOf = (
         ),
         ...stop(
           "followups",
-          "Kontrol zamanı gelenler ve uzun süredir gelmeyenler; arayınca sonucunu yazarsınız."
+          `${term("control.time")} gelenler ve uzun süredir gelmeyenler; arayınca sonucunu yazarsınız.`
         ),
         ...stop(
           "billing",
@@ -120,7 +120,7 @@ const toursOf = (
           id: "close",
           target: listRow,
           title: "Bitirin",
-          content: `${term("encounter")} sayfasında “Bitir”e basınca yapılan hizmetleri ve sonraki kontrol gününü yazarsınız. Ücret kendiliğinden yazılır.`,
+          content: `${term("encounter")} sayfasında “Bitir”e basınca yapılan hizmetleri ve ${term("control.next").toLocaleLowerCase("tr")} gününü yazarsınız. Ücret kendiliğinden yazılır.`,
           route: { view: "clients", tab: "all" },
         },
       ],
@@ -173,14 +173,14 @@ const toursOf = (
     }),
     ...tour("followups", {
       id: "followup",
-      title: "Kontrol zamanı gelenleri arayın",
+      title: `${term("control.time")} gelenleri arayın`,
       summary: "Arayın, sonucu ve randevuyu yazın.",
       steps: [
         {
           id: "list",
-          target: tab("Kontrol zamanı"),
-          title: "Kontrol zamanı",
-          content: `${term("encounter")} bitirirken yazdığınız sonraki kontrol günü gelince ad buraya düşer.`,
+          target: tab(term("control.time")),
+          title: term("control.time"),
+          content: `${term("encounter")} bitirirken yazdığınız ${term("control.next").toLocaleLowerCase("tr")} günü gelince ad buraya düşer.`,
           route: { view: "followups", tab: "control" },
         },
         {

@@ -13,11 +13,12 @@ import type { SettingsSectionId } from "@handijitcom/app-kit/react";
 import {
   ALL_RECORDS,
   isImported,
-  MESSAGE_TEXTS,
+  messageTextsOf,
 } from "@handijitcom/engine-practice-management";
 import { Alert } from "@handijitcom/ui";
 import type { FC } from "react";
 
+import { useEngine } from "../kit";
 import type { Route } from "../routes";
 
 type SettingsScreenProps = {
@@ -32,6 +33,7 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
   bridge,
   section = "company",
 }) => {
+  const { profile } = useEngine();
   const navigation = useNavigation<Route>();
   const company = useCompanySettings({
     texts: {
@@ -40,7 +42,9 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
       saved: "Kurum bilgileri kaydedildi.",
     },
   });
-  const messages = useMessageTextSettings({ texts: MESSAGE_TEXTS });
+  const messages = useMessageTextSettings({
+    texts: messageTextsOf(profile.text),
+  });
   return (
     <SettingsPage
       sections={[
@@ -50,14 +54,7 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
           description: "Yazdırdığınız her belgenin başında görünür.",
           ...company,
         },
-        ...(MESSAGE_TEXTS.length === 0
-          ? []
-          : [
-              {
-                id: "messages" as const,
-                ...messages,
-              },
-            ]),
+        { id: "messages", ...messages },
         {
           id: "transfer",
           content: (

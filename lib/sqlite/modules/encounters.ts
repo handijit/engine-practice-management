@@ -115,7 +115,9 @@ const encountersModule = (
 
   hooks.timeline.push({
     kind: "encounter",
-    label: program.term("encounter"),
+    get label() {
+      return program.term("encounter");
+    },
     find: (clientId, { before, limit }) =>
       all<{ id: string; at: string; kind: string; diagnoses: string | null }>(
         `SELECT t.id AS id, t.started_at AS at, t.kind AS kind, ${DIAGNOSES} AS diagnoses

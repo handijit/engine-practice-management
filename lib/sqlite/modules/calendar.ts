@@ -491,7 +491,9 @@ const calendarModule = (
   // --- What the calendar gives the others ------------------------------------------------------
   hooks.timeline.push({
     kind: "appointment",
-    label: program.term("appointment"),
+    get label() {
+      return program.term("appointment");
+    },
     // The time a person came at is a wall time; the history is read by it.
     find: (clientId, { before, limit }) =>
       ofClient(

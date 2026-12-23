@@ -344,7 +344,9 @@ const billingModule = (
   );
   hooks.timeline.push({
     kind: "charge",
-    label: program.term("charge"),
+    get label() {
+      return program.term("charge");
+    },
     find: (clientId, { before, limit }) =>
       (
         data.db

@@ -1,9 +1,11 @@
+import type { TextRef } from "@handijitcom/engine-kit";
+
 /** Why somebody is called again (engine document section 3.2), in the words of Takip. */
 type FollowupKind = {
   readonly id: string;
-  readonly label: string;
+  readonly label: TextRef;
   /** What its rule is measured in, as its form asks. */
-  readonly rule: string;
+  readonly rule: TextRef;
   /** The measure of a new file. */
   readonly value: number;
 };
@@ -12,8 +14,8 @@ type FollowupKind = {
 const FOLLOWUP_KINDS = Object.freeze([
   {
     id: "control",
-    label: "Kontrol zamanı",
-    rule: "Kontrol gününden kaç gün önce",
+    label: { term: "control.time" },
+    rule: { term: "control.rule" },
     value: 3,
   },
   {
@@ -70,7 +72,7 @@ type SectorFollowupKind = {
 /** Every reason a program's calls may have, in the order of its lists. */
 const followupKindsOf = (
   own: readonly SectorFollowupKind[]
-): readonly { readonly id: string; readonly label: string }[] => [
+): readonly { readonly id: string; readonly label: TextRef }[] => [
   ...FOLLOWUP_KINDS,
   ...STEP_KINDS,
   ...own,
@@ -93,7 +95,7 @@ const FOLLOWUP_STATUSES = Object.freeze([
 const FOLLOWUP_TABS = Object.freeze([
   {
     id: "control",
-    label: "Kontrol zamanı",
+    label: { term: "control.time" },
     kinds: ["control", "service_done", "diagnosis_group"],
   },
   { id: "plan", label: "Yarım plan", kinds: ["plan_item_postponed"] },

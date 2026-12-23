@@ -77,7 +77,9 @@ const labworkModule = (
   }));
   hooks.timeline.push({
     kind: "labwork",
-    label: program.term("labOrder"),
+    get label() {
+      return program.term("labOrder");
+    },
     find: (clientId, { before, limit }) =>
       data.db
         .prepare(

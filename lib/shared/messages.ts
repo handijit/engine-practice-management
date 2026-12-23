@@ -1,9 +1,12 @@
 import type { JsonValue } from "@handijitcom/data";
+import type { TextRef } from "@handijitcom/engine-kit";
+
+import { ENGINE_TERMS } from "./terms";
 
 /** A ready text of Ayarlar › Mesaj metinleri, in app-kit's `MessageTextDefinition` shape. */
 type MessageText = {
   readonly kind: string;
-  readonly label: string;
+  readonly label: TextRef;
   readonly setting: string;
   readonly marks: readonly string[];
 };
@@ -30,7 +33,7 @@ const MESSAGE_TEXTS: readonly MessageText[] = Object.freeze([
   },
   {
     kind: "followup",
-    label: "Kontrol zamanı",
+    label: { term: "control.time" },
     setting: "messaging.text.followup",
     marks: ["tarih"],
   },
@@ -54,11 +57,23 @@ const MESSAGE_TEXTS: readonly MessageText[] = Object.freeze([
   },
 ]);
 
-/** Every setting's value until the user changes it. */
-const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
+/** The ready texts as a program says them, for app-kit's screens. */
+const messageTextsOf = (
+  text: (ref: TextRef) => string
+): readonly (Omit<MessageText, "label"> & { readonly label: string })[] =>
+  MESSAGE_TEXTS.map(({ label, ...each }) => ({ ...each, label: text(label) }));
+
+/** The setting that keeps what the first start was answered. */
+const SETUP_SETTING = "shell.setup";
+
+/** Every setting's value until the user changes it, in the program's words. */
+const settingDefaultsOf = (
+  term: (key: string) => string
+): Readonly<Record<string, JsonValue>> => ({
   // A practice whose people are not under a duty of secrecy (KVKK art. 6/3-e) needs the
   // person's consent to keep health data at all.
   "consent.healthProfession": true,
+  [SETUP_SETTING]: [],
   // How far apart the hours offered and drawn stand.
   "calendar.slotMinutes": 15,
   // An appointment given up fewer hours before is a late one.
@@ -74,8 +89,7 @@ const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
     "Merhaba {müşteri}, {tarih} günü saat {saat} için randevunuz oluşturuldu. Uzmanınız: {uzman}. {firma} {telefon}",
   "messaging.text.appointmentReminder":
     "Merhaba {müşteri}, {tarih} günü saat {saat} randevunuzu hatırlatırız. Gelemeyecekseniz bize yazın. {firma} {telefon}",
-  "messaging.text.followup":
-    "Merhaba {müşteri}, {tarih} için planlanan kontrolünüzün zamanı geldi. Uygun gününüzü yazarsanız randevu verelim. {firma} {telefon}",
+  "messaging.text.followup": `Merhaba {müşteri}, {tarih} için planlanan ${term("control.yours")} zamanı geldi. Uygun gününüzü yazarsanız randevu verelim. {firma} {telefon}`,
   // Says nothing of why: a reason may tell of the person's health.
   "messaging.text.call":
     "Merhaba {müşteri}, sizinle görüşmek istiyoruz. Uygun olduğunuzda bizi arayabilir ya da buraya yazabilirsiniz. {firma} {telefon}",
@@ -85,5 +99,13 @@ const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
     "Merhaba {müşteri}, {belge} belgenizin süresi {tarih} günü bitiyor. Yenilediğinizde bize iletin. {firma} {telefon}",
 });
 
+const SETTING_DEFAULTS = Object.freeze(settingDefaultsOf(ENGINE_TERMS.of({})));
+
 export type { MessageText };
-export { MESSAGE_TEXTS, SETTING_DEFAULTS };
+export {
+  MESSAGE_TEXTS,
+  messageTextsOf,
+  SETTING_DEFAULTS,
+  settingDefaultsOf,
+  SETUP_SETTING,
+};

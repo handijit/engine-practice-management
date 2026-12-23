@@ -289,7 +289,7 @@ const SummaryTab = ({
               : `${whenText(opened.appointments[0].startsAt)} · ${opened.appointments[0].serviceName}`
           )}
           {value(
-            "Sonraki kontrol",
+            term("control.next"),
             opened.nextControlOn == null
               ? null
               : formatDay(opened.nextControlOn)

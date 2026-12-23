@@ -1,7 +1,7 @@
 import { formatDay } from "@handijitcom/app-kit";
 import { MessageDialog, useLoad } from "@handijitcom/app-kit/program-react";
 import type { MessageAsk } from "@handijitcom/app-kit/program-react";
-import { MESSAGE_TEXTS } from "@handijitcom/engine-practice-management";
+import { messageTextsOf } from "@handijitcom/engine-practice-management";
 import type { ReactElement } from "react";
 
 import { act, useEngine } from "../kit";
@@ -31,14 +31,14 @@ const Message = ({
   readonly to: MessageTo;
   readonly onClose: () => void;
 }): ReactElement => {
-  const { call } = useEngine();
+  const { call, profile } = useEngine();
   const reminded = async (): Promise<void> => {
     if (remind !== undefined)
       await act(() => call("calendar.reminded", remind));
   };
   return (
     <MessageDialog
-      texts={MESSAGE_TEXTS}
+      texts={messageTextsOf(profile.text)}
       asks={asks}
       recipient={{ name, phone }}
       onClose={onClose}

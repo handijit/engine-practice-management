@@ -89,7 +89,8 @@ type PracticeDataHostOptions = {
     readonly records?: readonly RecordDefinition[];
     /** Raporlar's own of the sector, under the engine's headings (`REPORT_GROUPS`). */
     readonly reports?: (
-      term: PracticeProgramDefinition["term"]
+      term: PracticeProgramDefinition["term"],
+      program: PracticeProgramDefinition
     ) => readonly ReportDefinition[];
     /** Writes the ready lists into a new file, once, before the first start asks anything. */
     readonly setup?: SetupScript;
@@ -195,7 +196,10 @@ const createPracticeDataHost = ({
         ...receptionModule(world, createReception(world, { calendar, rights })),
         ...retentionModule(world),
         ...shellModule(world, { startDay, setup: sector.setup }),
-        ...dashboardModule(world, sector.reports?.(program.term) ?? []),
+        ...dashboardModule(
+          world,
+          () => sector.reports?.(world.program.term, world.program) ?? []
+        ),
         ...transferModule(world, sector.records),
         ...sampleModule(world, {
           script: sector.sample ?? NO_SAMPLE,
