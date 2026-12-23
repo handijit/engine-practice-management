@@ -84,7 +84,16 @@ export const unlock = async (page: Page, code: string): Promise<void> => {
 /** The first start: the recovery code, the company's name, then the sample or an empty program. */
 export const passFirstStart = async (
   page: Page,
-  { company, isSample }: { company: string; isSample: boolean }
+  {
+    company,
+    isSample,
+    isTourOffered = true,
+  }: {
+    company: string;
+    isSample: boolean;
+    /** The offer is this computer's, not the records': answered once, it is not made again. */
+    isTourOffered?: boolean;
+  }
 ): Promise<string> => {
   const code = await passRecoveryCode(page);
   await page.getByRole("textbox", { name: /Kurum adı/ }).fill(company);
@@ -93,8 +102,8 @@ export const passFirstStart = async (
     .getByText(isSample ? "Örnek veriyle başla" : "Boş başla", { exact: true })
     .click();
   await page.getByRole("button", { name: /Bitir|Başla/ }).click();
-  // The general tour is offered once.
-  await page.getByRole("button", { name: "Sonra", exact: true }).click();
+  if (isTourOffered)
+    await page.getByRole("button", { name: "Sonra", exact: true }).click();
   await page.getByRole("heading", { name: "Bugün" }).first().waitFor();
   return code;
 };

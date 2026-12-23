@@ -658,6 +658,38 @@ describe("the board", () => {
     expect(blocks).toHaveLength(2);
   });
 
+  test("keeps a stay of weeks in its cage, on its last day too", () => {
+    const clinic = openClinic();
+    const cage = clinic.add("calendar.resource", {
+      name: "Kafes 1",
+      resource_kind: "cage",
+      all_day: true,
+    });
+    const stay = {
+      staff: null,
+      resources: [cage.id],
+      kind: "overnight",
+      startsAt: at("17:00"),
+      endsAt: at("10:00", "2027-01-20"),
+    };
+    clinic.book(stay);
+    const { blocks } = clinic.call<Board>("calendar.board", {
+      from: "2027-01-20",
+      to: "2027-01-20",
+      axis: "place",
+    });
+    expect(blocks).toHaveLength(1);
+    expect(
+      refused(clinic, "calendar.book", {
+        ...stay,
+        client: clinic.client("Pamuk").id,
+        service: clinic.service.id,
+        startsAt: at("09:00", "2027-01-20"),
+        endsAt: at("12:00", "2027-01-20"),
+      })
+    ).toBe("CONFLICT");
+  });
+
   test("opens and closes by the practice's own hours", () => {
     const clinic = openClinic();
     type Hours = { hours: unknown[]; closedDays: Row[] };

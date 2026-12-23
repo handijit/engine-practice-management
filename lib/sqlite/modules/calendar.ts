@@ -151,8 +151,8 @@ const appointmentRecord = ({ data }: PracticeWorld): RecordService => {
             },
           ]);
           return {
-            sql: `t.source_id IN (SELECT id FROM scheduling_appointment WHERE ${range.sql}
-              UNION ALL SELECT id FROM scheduling_session WHERE ${range.sql})`,
+            sql: `t.source_id IN (SELECT id FROM scheduling_appointment WHERE deleted_at IS NULL AND ${range.sql}
+              UNION ALL SELECT id FROM scheduling_session WHERE deleted_at IS NULL AND ${range.sql})`,
             params: [...range.params, ...range.params],
           };
         },
@@ -371,14 +371,16 @@ const calendarModule = (
   ): Line[] =>
     all<Line>(
       `WITH x (type, id) AS (
-         SELECT '${APPOINTMENT_TYPE}', x.id FROM scheduling_appointment x WHERE ${where}
+         SELECT '${APPOINTMENT_TYPE}', x.id FROM scheduling_appointment x
+           WHERE x.deleted_at IS NULL AND ${where}
          UNION ALL SELECT '${SESSION_TYPE}', x.id FROM scheduling_session x
-           WHERE ${where.replaceAll("x.ends_at", sessionEnd("x"))})
+           WHERE x.deleted_at IS NULL AND ${where.replaceAll("x.ends_at", sessionEnd("x"))})
        SELECT t.id AS id, ${STARTS_AT} AS startsAt, ${ENDS_AT} AS endsAt,
          t.client_id AS client, t.group_id AS "group", ${WHO} AS who,
          t.service_id AS service, p.name AS serviceName, t.kind AS kind, ${STATUS_SQL} AS status,
          ${STAFF_OF} AS staff, COALESCE(s.note, n.note) AS note
-       FROM x JOIN practice_appointment t ON t.source_type = x.type AND t.source_id = x.id
+       -- CROSS JOIN: the days asked are read first, by their index, never all the years.
+       FROM x CROSS JOIN practice_appointment t ON t.source_type = x.type AND t.source_id = x.id
          AND t.deleted_at IS NULL
        ${VISIT_JOINS}
        LEFT JOIN practice_client c ON c.id = t.client_id

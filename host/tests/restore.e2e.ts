@@ -486,6 +486,7 @@ test("a data file without its beginning, on a computer without the key, comes ba
     fresh = await passFirstStart(page, {
       company: "Demir Klinik",
       isSample: false,
+      isTourOffered: false,
     });
     expect(fresh).not.toBe(code);
     expect(await patients()).toBe(0);

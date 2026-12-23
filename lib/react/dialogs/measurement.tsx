@@ -217,9 +217,11 @@ const MeasurementDialog = ({
   ]);
   const grid = useRef<HTMLDivElement>(null);
   const isReady = row === null && drawn.length > 0;
-  // The day is already today's: typing begins with the first value, once its fields have come.
+  // The day is already today's: typing begins with the first value, once its fields have come. Who
+  // began to write the day meanwhile stays in it.
+  const hasTyped = useRef(false);
   useEffect(() => {
-    if (isReady)
+    if (isReady && !hasTyped.current)
       grid.current
         ?.querySelector<HTMLInputElement>('input:not([type="date"])')
         ?.focus();
@@ -261,7 +263,12 @@ const MeasurementDialog = ({
       size={isTable ? "document" : "standard"}
       testId="measurement-dialog"
     >
-      <div ref={grid}>
+      <div
+        ref={grid}
+        onKeyDown={() => {
+          hasTyped.current = true;
+        }}
+      >
         <FormGrid>
           <FormGridItem span={6}>
             <Field label="Tarih" isRequired error={save.fieldError("on")}>
