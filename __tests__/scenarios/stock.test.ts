@@ -489,11 +489,14 @@ describe("the shelves", () => {
         product: store.gloves.id,
       })
       .rows.map(
-        ({ document: { id, type } }) => `${String(type)} ${String(id)}`
+        ({ document: { id, label, type } }) =>
+          `${String(label)}: ${String(type)} ${String(id)}`
       );
     expect(new Set(opens).size).toBe(3);
-    expect(opens).toContain(`practice.encounter ${encounter}`);
-    expect(opens).toContain(`practice.client ${store.ayse.id}`);
+    // The link is the file's name: it says where it goes, and for whom the product was used.
+    const { name } = store.ayse as unknown as { name: string };
+    expect(opens).toContain(`${name}: practice.encounter ${encounter}`);
+    expect(opens).toContain(`${name}: practice.client ${store.ayse.id}`);
   });
 
   it("leaves the stock through a sector's own work, and comes back with it", () => {

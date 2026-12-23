@@ -322,7 +322,8 @@ const createPracticeStock = ({
 
   /**
    * The page a movement came from, as a product's page links it: the delivery, or the visit (else the
-   * file) the product was used for. A count and a discard have no page; the movement's kind says them.
+   * file) the product was used for, by the file's name, which both pages open with. A count and a
+   * discard have no page; the movement's kind says them.
    */
   const pageOf = ({
     id,
@@ -335,7 +336,13 @@ const createPracticeStock = ({
     if (type !== USAGE) return null;
     const { client_id, encounter_id } = usages.get(id) as unknown as UsageRow;
     return {
-      label: "Kullanım",
+      label: (
+        data.db
+          .prepare(
+            "SELECT display_name AS name FROM practice_client WHERE id = ?"
+          )
+          .get(client_id) as { name: string }
+      ).name,
       ...(encounter_id === null
         ? { type: CLIENT, id: client_id }
         : { type: ENCOUNTER, id: encounter_id }),
