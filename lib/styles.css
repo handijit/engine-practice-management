@@ -4,6 +4,7 @@
  */
 @import "@handijitcom/app-kit/program.css";
 @import "@handijitcom/ui/calendar.css";
+@import "@handijitcom/ui/charts.css";
 @import "@handijitcom/report/styles.css";
 @import "@handijitcom/domain-treasury/styles.css";
 @import "@handijitcom/domain-commercial-document/styles.css";
@@ -77,6 +78,13 @@ td .hd-practice-actions {
 .hd-practice-column {
   display: grid;
   gap: var(--hd-space-2);
+}
+
+/* A measure's line under the choice of which. */
+.hd-practice-course {
+  display: grid;
+  gap: var(--hd-space-4);
+  padding: var(--hd-space-4);
 }
 
 /* A written text as it was typed, line by line. */

@@ -133,7 +133,7 @@ const measureRecord = (world: PracticeWorld): RecordService => {
   };
   const record = tableRecord(data, {
     table: PRACTICE_TABLE.measure_type,
-    select: `t.name AS name, t.code AS code, NULLIF(t.unit, '') AS unit,
+    select: `t.name AS name, t.code AS code, t.kind AS measure_kind, NULLIF(t.unit, '') AS unit,
       t.min_value AS min_value, t.max_value AS max_value, t.ref_low AS ref_low,
       t.ref_high AS ref_high, NULLIF(t.formula, '') AS formula, t.qualifier_json AS qualifiers`,
     // The computed ones last, in the order they were made: each after what it reads, so that an
@@ -147,7 +147,9 @@ const measureRecord = (world: PracticeWorld): RecordService => {
         (name) => ({ name })
       ),
     }),
+    filters: { kind: "t.kind" },
     write: ({ value, previous }) => ({
+      kind: value("measure_kind"),
       code: value("code"),
       code_key: freeKey(
         data,
@@ -558,7 +560,7 @@ const formsModule = (world: PracticeWorld): OperationTable => {
             data.db
               .prepare(
                 `SELECT m.id AS id, m.version AS version, m.measure_type_id AS type,
-                   t.name AS name, t.code AS code, t.unit AS unit, m.qualifier AS qualifier,
+                   t.name AS name, t.kind AS kind, t.code AS code, t.unit AS unit, m.qualifier AS qualifier,
                    m.value AS value, m.measured_on AS measured_on,
                    m.ref_low AS ref_low, m.ref_high AS ref_high,
                    t.formula <> '' AS is_computed
@@ -573,6 +575,13 @@ const formsModule = (world: PracticeWorld): OperationTable => {
             ...row,
             is_computed: row["is_computed"] === 1,
           })),
+          /** Whether the practice keeps laboratory results at all. */
+          hasLab:
+            data.db
+              .prepare(
+                "SELECT 1 FROM practice_measure_type WHERE kind = 'lab' AND deleted_at IS NULL LIMIT 1"
+              )
+              .get() !== undefined,
         }),
       }),
       "forms.measure.save": operation({

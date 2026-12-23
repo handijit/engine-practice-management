@@ -152,6 +152,7 @@ export {
   FORM_KINDS,
   FORM_TEMPLATE,
   MEASURE_CODE,
+  MEASURE_KINDS,
   MEASURE_TYPE,
 } from "./shared/records/forms";
 export {

@@ -26,6 +26,7 @@ import { useOpenEncounter } from "../visit-drawer";
 import { ConsentsTab } from "./client-consents";
 import { DocumentsTab } from "./client-documents";
 import { FormsTab } from "./client-forms";
+import { MeasureCards } from "./client-measures";
 import { PlansTab } from "./client-plans";
 import { SummaryTab } from "./client-summary";
 import type { Opened } from "./client-summary";
@@ -76,6 +77,7 @@ type Dialog =
   | "dispose"
   | "edit"
   | "fill"
+  | "lab"
   | "measure"
   | "merge"
   | "message"
@@ -264,6 +266,23 @@ const ClientPage = ({
                 />
               ),
           },
+          ...(profile.hasMeasuresTab
+            ? [
+                {
+                  id: "measures",
+                  label: "Ölçümler",
+                  frame: "cards" as const,
+                  content: (
+                    <MeasureCards
+                      key={round}
+                      client={named}
+                      onEnter={setDialog}
+                      onChanged={changed}
+                    />
+                  ),
+                },
+              ]
+            : []),
           ...sectorTabs("summary"),
           {
             id: "encounters",
@@ -292,14 +311,14 @@ const ClientPage = ({
           ...sectorTabs(undefined),
           {
             id: "forms",
-            label: "Formlar ve ölçümler",
+            label: profile.hasMeasuresTab ? "Formlar" : "Formlar ve ölçümler",
             frame: "cards",
             content: (
               <FormsTab
                 key={round}
                 client={named}
                 onFill={() => setDialog("fill")}
-                onMeasure={() => setDialog("measure")}
+                onEnter={setDialog}
                 onChanged={changed}
               />
             ),
@@ -377,8 +396,13 @@ const ClientPage = ({
         />
       ) : dialog === "fill" ? (
         <StartFormDialog client={named} onClose={close} />
-      ) : dialog === "measure" ? (
-        <MeasurementDialog client={named} onClose={close} onSaved={changed} />
+      ) : dialog === "measure" || dialog === "lab" ? (
+        <MeasurementDialog
+          client={named}
+          kind={dialog}
+          onClose={close}
+          onSaved={changed}
+        />
       ) : dialog === "merge" ? (
         <MergeDialog
           keep={{ ...named, phone: opened.contact.phone }}

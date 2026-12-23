@@ -220,6 +220,13 @@ describe("a program's sector", () => {
     expect(refusal("plans.give", { plan: plan.id })).toBe("INVALID");
     written = 3;
     call("plans.give", { plan: plan.id });
+    // A plan without a priced item is in the person's own request all the same.
+    expect(
+      practice
+        .engine()
+        .hooks.dossier.flatMap((sheets) => sheets(ayse.id))
+        .find(({ name }) => name === "Planlar")?.rows
+    ).toEqual([["Beslenme planı", expect.any(String), "", null, null]]);
     expect(get("plans.plan", plan.id)).toMatchObject({
       plan_status: "in_progress",
       presented_on: "2026-12-22",

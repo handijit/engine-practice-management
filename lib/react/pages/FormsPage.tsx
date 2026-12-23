@@ -10,7 +10,10 @@ import {
 } from "@handijitcom/app-kit/react";
 import type { CustomFieldDefinition } from "@handijitcom/domain-custom-field";
 import { CustomFieldEditor } from "@handijitcom/domain-custom-field/react";
-import { FORM_KINDS } from "@handijitcom/engine-practice-management";
+import {
+  FORM_KINDS,
+  MEASURE_KINDS,
+} from "@handijitcom/engine-practice-management";
 import { formatNumber } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 
@@ -94,6 +97,7 @@ const FormsPage = ({
               fields={[
                 "name",
                 "code",
+                "measure_kind",
                 "unit",
                 "min_value",
                 "max_value",
@@ -107,6 +111,11 @@ const FormsPage = ({
               emptyMessage={`Henüz ${lower("measureType")} yok.`}
               columns={[
                 nameColumn,
+                {
+                  key: "kind",
+                  label: "Çeşit",
+                  render: (row) => labelOf(MEASURE_KINDS, row["measure_kind"]),
+                },
                 {
                   key: "unit",
                   label: "Birim",

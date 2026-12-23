@@ -107,6 +107,11 @@ type PracticeProgramSpec = {
   readonly clients?: "people" | "animals";
   /** Whether couples, families and groups come to one session (a psychologist's). Default false. */
   readonly hasGroups?: boolean;
+  /**
+   * Whether what is measured has a tab of its own, second on a file (a dietitian's); default it
+   * stands with the forms.
+   */
+  readonly hasMeasuresTab?: boolean;
   /** The sidebar, in order; default every item of the engine. */
   readonly menu?: readonly MenuItemId[];
   /** The program's modules; default every module of the engine. */
@@ -152,6 +157,7 @@ const definePracticeProgram = ({
   glyph,
   clients = "people",
   hasGroups = false,
+  hasMeasuresTab = false,
   menu = MENU_ITEMS,
   modules = MODULE_LIST,
   terms = {},
@@ -185,6 +191,7 @@ const definePracticeProgram = ({
     glyph,
     clients,
     hasGroups,
+    hasMeasuresTab,
     menu,
     modules,
     consentTexts,

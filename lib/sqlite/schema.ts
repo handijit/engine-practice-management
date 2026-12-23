@@ -372,6 +372,7 @@ const TABLES = {
       code_key: key("code"),
       name: required,
       name_sort: sortText,
+      kind: choice(["measure", "lab"], "measure"),
       unit: text,
       min_value: optionalSigned("qty4"),
       max_value: optionalSigned("qty4"),

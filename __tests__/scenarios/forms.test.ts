@@ -230,6 +230,35 @@ const body = (clinic: Practice) => {
 };
 
 describe("what is measured", () => {
+  it("a laboratory's result keeps the range its paper gives, apart from what is measured here", () => {
+    const clinic = openPractice();
+    const { kilo } = body(clinic);
+    const client = clinic.client("Zeynep");
+    const read = () =>
+      clinic.call<{ rows: Values[]; hasLab: boolean }>("forms.measure.list", {
+        client: client.id,
+      });
+    expect(read()).toEqual({ rows: [], hasLab: false });
+    const sugar = measure(clinic, "Açlık şekeri", {
+      code: "aks",
+      measure_kind: "lab",
+      unit: "mg/dL",
+    });
+    write(clinic, client, DAY, [
+      { type: kilo.id, value: n(80) },
+      { type: sugar.id, value: n(92), refLow: n(70), refHigh: n(100) },
+    ]);
+    const { hasLab, rows } = read();
+    expect(hasLab).toBe(true);
+    expect(rows).toMatchObject([
+      { kind: "lab", ref_low: n(70), ref_high: n(100) },
+      { kind: "measure", ref_low: null, ref_high: null },
+    ]);
+    expect(
+      clinic.list("forms.measure-type", { filters: { kind: ["lab"] } }).total
+    ).toBe(1);
+  });
+
   it("a formula is worked out each day from the latest of its parts", () => {
     const clinic = openPractice();
     const { kilo, boy } = body(clinic);

@@ -76,6 +76,12 @@ const measureIssues = (row: object): FieldIssue[] => {
   ];
 };
 
+/** Measured at the practice, or read off a laboratory's paper with the range written on it. */
+const MEASURE_KINDS = Object.freeze([
+  { value: "measure", label: "Ölçüm" },
+  { value: "lab", label: "Tahlil" },
+] as const);
+
 const value = (label: string) =>
   ({ kind: "number", label, scale: "qty4" }) as const;
 
@@ -101,6 +107,14 @@ const MEASURE_TYPE = defineRecord({
       maxLength: 40,
       search: true,
       help: "Formüllerde bu adla geçer: kilo, boy.",
+    },
+    measure_kind: {
+      kind: "choice",
+      label: "Çeşit",
+      required: true,
+      default: "measure",
+      options: MEASURE_KINDS,
+      help: "Tahlil: laboratuvarın yazdığı referans aralığı sonucun yanında sorulur.",
     },
     unit: { kind: "text", label: "Birim", maxLength: 20 },
     min_value: value("En az"),
@@ -131,6 +145,9 @@ const MEASURE_TYPE = defineRecord({
       { field: "unit", sortable: false },
     ],
     defaultSort: { field: "name", direction: "asc" },
+    filters: [
+      { id: "kind", label: "Çeşit", field: "measure_kind", kind: "choice" },
+    ],
   },
   import: {
     key: "code",
@@ -143,7 +160,15 @@ const MEASURE_TYPE = defineRecord({
     },
   },
   export: {
-    columns: ["name", "code", "unit", "ref_low", "ref_high", "formula"],
+    columns: [
+      "name",
+      "code",
+      "measure_kind",
+      "unit",
+      "ref_low",
+      "ref_high",
+      "formula",
+    ],
   },
   print: false,
 });
@@ -212,5 +237,6 @@ export {
   FORM_KINDS,
   FORM_TEMPLATE,
   MEASURE_CODE,
+  MEASURE_KINDS,
   MEASURE_TYPE,
 };
