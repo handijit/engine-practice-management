@@ -90,3 +90,9 @@ td .hd-practice-actions {
   color: var(--hd-text-2);
   font-size: var(--hd-type-small-size);
 }
+
+/* A phone number is never cut in two. */
+.hd-practice-sub > span {
+  display: inline-block;
+  white-space: nowrap;
+}

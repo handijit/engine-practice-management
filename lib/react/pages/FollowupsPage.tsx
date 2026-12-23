@@ -92,11 +92,16 @@ const EMPTY: Readonly<Record<View, string>> = {
 };
 
 /** Who is called and at what number: an animal's owner, or a child's relative, by their name. */
-const calledOf = ({ recipient: { name, phone, role } }: Followup): string =>
-  [
-    ...(role === "self" ? [] : [name]),
-    phone === null ? "Telefonu yazılmamış" : formatPhone(phone),
-  ].join(" · ");
+const Called = ({
+  to: { name, phone, role },
+}: {
+  readonly to: Recipient;
+}): ReactElement => (
+  <small className="hd-practice-sub">
+    {role !== "self" && <span>{`${name} ·`}</span>}{" "}
+    <span>{phone === null ? "Telefonu yazılmamış" : formatPhone(phone)}</span>
+  </small>
+);
 
 /** The ready texts for a call: what its reason fills first, then the one that names no reason. */
 const asksOf = ({ kind, detail }: Followup) => {
@@ -387,7 +392,7 @@ const FollowupsPage = ({
           render: (row) => (
             <>
               <Reference text={row.name} onOpen={open("client", row.client)} />
-              <small className="hd-practice-sub">{calledOf(row)}</small>
+              <Called to={row.recipient} />
             </>
           ),
         },
