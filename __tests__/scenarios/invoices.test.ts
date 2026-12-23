@@ -413,6 +413,8 @@ describe("a quote", () => {
     });
     expect(html).toContain("Üç taksit yapılabilir.");
     expect(html).toContain("almakla yükümlü kılmaz");
+    // The lines are without VAT, the total with it: the sentence says which.
+    expect(html).toContain("Genel toplama KDV dahildir.");
     office.call("quotes.accept", { quote: second.id });
     expect(statusOf(office, second.id)).toBe("accepted");
     expect(office.get("plans.plan", plan.id)["plan_status"]).toBe("accepted");

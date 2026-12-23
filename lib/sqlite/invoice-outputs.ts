@@ -16,7 +16,7 @@ import type { PracticeWorld } from "./world";
 
 /** The last lines of a quote. */
 const QUOTE_SENTENCE =
-  "Fiyatlara KDV dahildir. Muayenede yeni bir bulgu çıkarsa plan ve bedel size anlatılır, onayınız olmadan değiştirilmez. Bu teklif sizi hizmeti almakla yükümlü kılmaz.";
+  "Genel toplama KDV dahildir. Muayenede yeni bir bulgu çıkarsa plan ve bedel size anlatılır, onayınız olmadan değiştirilmez. Bu teklif sizi hizmeti almakla yükümlü kılmaz.";
 
 /**
  * A document's account line ("Önceki borcunuz + Bu belge − Ödenen = Toplam borcunuz"): the ledger
