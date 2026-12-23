@@ -1,3 +1,4 @@
+import { clientNameSql } from "@handijitcom/engine-practice-management";
 import { addDays } from "@handijitcom/date";
 import { createStore } from "@handijitcom/data/sqlite";
 import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
@@ -45,7 +46,7 @@ const messagingModule = (world: PracticeWorld): OperationTable => {
         rows: (
           data.db
             .prepare(
-              `SELECT t.id AS appointment, c.id AS client, c.display_name AS who,
+              `SELECT t.id AS appointment, c.id AS client, ${clientNameSql("c")} AS who,
                  x.starts_at AS startsAt, t.reminded_json AS reminded,
                  (SELECT e.name FROM scheduling_allocation h
                    JOIN scheduling_resource r ON r.id = h.resource_id

@@ -2,7 +2,7 @@ import { tourTargets } from "@handijitcom/app-kit/react";
 import type { GuidedTour } from "@handijitcom/app-kit/react";
 import type { PracticeProgramDefinition } from "@handijitcom/engine-practice-management";
 
-import { menuOf, subjectOf } from "./menu";
+import { menuOf, searchTextOf, subjectOf } from "./menu";
 import type { Route } from "./routes";
 
 const { action, listRow, menu, search, tab } = tourTargets;
@@ -261,7 +261,7 @@ const toursOf = (
       steps: [
         {
           id: "search",
-          target: search("Ad, telefon ya da dosya no ara"),
+          target: search(`${searchTextOf(program)} ara`),
           title: "Her yerden arayın",
           content: `Adın birkaç harfi, telefon ya da dosya numarası yeter. Sayfanın başında borç, sekmelerinde geçmiş ${lower(term("encounter.plural"))} ve ödemeler durur.`,
           route: { view: "today" },

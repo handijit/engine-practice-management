@@ -16,7 +16,12 @@ type MessageTo = {
   readonly remind?: { readonly appointment: string; readonly client: string };
 };
 /** Whom a file's messages go to (`messaging.recipient`): the person, or who may be told. */
-type Recipient = { readonly name: string; readonly phone: string | null };
+type Recipient = {
+  readonly name: string;
+  readonly phone: string | null;
+  /** The card itself, a relative told of it, or an animal's owner. */
+  readonly role: "owner" | "relative" | "self";
+};
 
 /** "Mesaj yaz": the program sends nothing; WhatsApp opens with the text. */
 const Message = ({

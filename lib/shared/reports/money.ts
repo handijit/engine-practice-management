@@ -1,3 +1,4 @@
+import { clientNameSql } from "../client-sql";
 import type { ReportDefinition } from "@handijitcom/report";
 
 import { LAB_STATUSES } from "../records/labwork";
@@ -12,7 +13,7 @@ const revenue = (term: Term): ReportDefinition => ({
   title: "Yapılan iş ve ciro",
   description: `Ücretler, ${term("service").toLocaleLowerCase("tr")} ve ${term("staff").toLocaleLowerCase("tr")} başına.`,
   keywords: "ciro gelir hizmet uzman ücret satış",
-  source: `SELECT x.id AS id, x.charged_on AS date, c.display_name AS client_name,
+  source: `SELECT x.id AS id, x.charged_on AS date, ${clientNameSql("c")} AS client_name,
       c.display_name_sort AS client_sort, p.name AS service, COALESCE(e.name, '') AS staff,
       x.staff_id AS staff_id, x.quantity AS quantity, x.discount AS discount,
       x.institution_share AS institution_share, x.client_share AS client_share, x.total AS total
@@ -81,7 +82,7 @@ const institutions = (term: Term): ReportDefinition => ({
   description: "Kurumların payına düşen tutar ve ödenmemiş kalan.",
   keywords: "kurum sigorta alacak anlaşmalı dönem",
   source: `SELECT x.id AS id, x.charged_on AS date, a.name AS institution,
-      k.name_sort AS institution_sort, c.display_name AS client_name,
+      k.name_sort AS institution_sort, ${clientNameSql("c")} AS client_name,
       c.display_name_sort AS client_sort, p.name AS service, x.total AS total,
       x.institution_share AS share, COALESCE((SELECT o.open_amount FROM party_movement m
         JOIN party_open_item o ON o.movement_id = m.id WHERE m.source_type = 'practice.charge'
@@ -307,7 +308,7 @@ const labwork = (term: Term): ReportDefinition => ({
   description: "Gönderilen işler, gecikme günü ve maliyeti.",
   keywords: "laboratuvar iş gecikme protez maliyet",
   source: ({ today }) => ({
-    sql: `SELECT o.id AS id, o.sent_on AS date, c.display_name AS client_name,
+    sql: `SELECT o.id AS id, o.sent_on AS date, ${clientNameSql("c")} AS client_name,
         c.display_name_sort AS client_sort, a.name AS laboratory, o.work_type AS work_type,
         o.expected_on AS expected_on, o.returned_on AS returned_on,
         CASE WHEN COALESCE(o.returned_on, ?1) > o.expected_on AND o.status <> 'cancelled'

@@ -1,3 +1,4 @@
+import { withAlertNote } from "../alert-note";
 import { formatDay, todayIso } from "@handijitcom/app-kit";
 import {
   ProgramRecordDialog,
@@ -247,7 +248,7 @@ const ClientPage = ({
         error={load.error}
         onRetry={load.reload}
         testId="client"
-        tabs={[
+        tabs={withAlertNote(client?.alert_note, [
           {
             id: "summary",
             label: "Özet",
@@ -331,7 +332,7 @@ const ClientPage = ({
               />
             ),
           },
-        ]}
+        ])}
       />
       {client === null || opened === null || dialog === null ? null : dialog ===
           "edit" ||

@@ -21,7 +21,7 @@ import { useState } from "react";
 
 import { RecordChoice, useEngine, useSave } from "../kit";
 import type { Named } from "../kit";
-import { subjectOf } from "../menu";
+import { searchTextOf, subjectOf } from "../menu";
 import type { Route } from "../routes";
 
 type Duplicate = {
@@ -119,7 +119,7 @@ const MergeDialog = ({
             value={other}
             onChange={setOther}
             exclude={keep.id}
-            placeholder="Ad, telefon ya da dosya no"
+            placeholder={searchTextOf(profile)}
             error={save.fieldError("merge")}
             isRequired
           />

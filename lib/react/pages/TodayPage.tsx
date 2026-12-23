@@ -211,7 +211,7 @@ const TodayPage = (): ReactElement => {
     })),
     ...(data?.prospects?.rows ?? []).map((row): HomeListItem => ({
       id: row.id,
-      title: row.name,
+      title: [row.name, row.owner_name].filter(Boolean).join(" · "),
       meta: `Dosya ${row.file_no}`,
       status: statusBadge("prospect"),
       onOpen: () => navigation.navigate({ view: "client", id: row.id }),

@@ -1,3 +1,4 @@
+import { clientNameSql, clientSearchSql } from "../client-sql";
 import type { ReportDefinition } from "@handijitcom/report";
 
 import type { Term } from "./common";
@@ -116,8 +117,8 @@ const measurements = (term: Term): ReportDefinition => ({
   title: "Ölçüm gelişimi",
   description: "Ölçülen değerler ve yanlarında yazılan referans aralığı.",
   keywords: "ölçüm tahlil referans gelişim",
-  source: `SELECT m.id AS id, m.measured_on AS date, f.display_name AS name,
-      f.display_name_sort AS name_sort, f.search AS search, t.name AS measure,
+  source: `SELECT m.id AS id, m.measured_on AS date, ${clientNameSql("f")} AS name,
+      f.display_name_sort AS name_sort, ${clientSearchSql("f")} AS search, t.name AS measure,
       t.name_sort AS measure_sort, m.qualifier AS qualifier, m.value AS value, t.unit AS unit,
       m.ref_low AS ref_low, m.ref_high AS ref_high
     FROM practice_measurement m JOIN practice_measure_type t ON t.id = m.measure_type_id

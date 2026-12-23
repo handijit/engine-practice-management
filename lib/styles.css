@@ -83,3 +83,10 @@ td .hd-practice-actions {
 .hd-practice-text {
   white-space: pre-wrap;
 }
+
+/* Under a row's name: whom to call and at what number. */
+.hd-practice-sub {
+  display: block;
+  color: var(--hd-text-2);
+  font-size: var(--hd-type-small-size);
+}

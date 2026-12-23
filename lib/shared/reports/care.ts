@@ -1,3 +1,4 @@
+import { clientNameSql } from "../client-sql";
 import type { ReportDefinition } from "@handijitcom/report";
 
 import { FOLLOWUP_STATUSES, followupKindsOf } from "../followups";
@@ -14,7 +15,7 @@ const planDecisions = (term: Term): ReportDefinition => ({
   description:
     "Sunulan kalemlerden kabul edilenler, bekletilenler ve vazgeçilenler, nedeniyle.",
   keywords: "plan teklif kabul red vazgeçme neden oran huni",
-  source: `SELECT i.id AS id, p.presented_on AS date, c.display_name AS client_name,
+  source: `SELECT i.id AS id, p.presented_on AS date, ${clientNameSql("c")} AS client_name,
       c.display_name_sort AS client_sort, p.title AS plan, q.name AS service,
       COALESCE(e.name, '') AS staff, p.staff_id AS staff_id,
       ${wordOf("i.status", PLAN_ITEM_STATUSES)} AS decision, i.reason AS reason, 1 AS offered,
@@ -99,7 +100,7 @@ const entitlements = (term: Term): ReportDefinition => ({
         FROM entitlement_package k LEFT JOIN entitlement_movement m ON m.package_id = k.id
           AND m.reversed_by IS NULL AND m.reverses_id IS NULL
         WHERE k.deleted_at IS NULL AND k.owner_type = 'practice.client' GROUP BY k.id)
-      SELECT h.id AS id, h.date AS date, c.display_name AS client_name,
+      SELECT h.id AS id, h.date AS date, ${clientNameSql("c")} AS client_name,
         c.display_name_sort AS client_sort, COALESCE(n.name, '') AS service, h.granted AS granted,
         h.used AS used, h.remaining AS remaining, h.expires_on AS expires_on,
         CASE WHEN h.is_closed THEN 'İptal' WHEN h.expires_on < ?1 THEN 'Süresi doldu'
@@ -167,7 +168,7 @@ const followups = (
   description:
     "Takibe düşenlerden kaçı arandı, kaçına randevu verildi, kaçı geldi.",
   keywords: "takip arama dönüşüm randevu geri gelen",
-  source: `SELECT f.id AS id, f.due_on AS date, c.display_name AS client_name,
+  source: `SELECT f.id AS id, f.due_on AS date, ${clientNameSql("c")} AS client_name,
       c.display_name_sort AS client_sort, f.detail AS detail,
       ${wordOf(
         "f.trigger_code",
@@ -223,7 +224,7 @@ const diagnoses = (term: Term): ReportDefinition => ({
   title: "Tanı dağılımı",
   description: "Yazılan tanılar ve kaç kez yazıldıkları.",
   keywords: "tanı dağılım kronik icd",
-  source: `SELECT d.id AS id, e.seen_on AS date, c.display_name AS client_name,
+  source: `SELECT d.id AS id, e.seen_on AS date, ${clientNameSql("c")} AS client_name,
       c.display_name_sort AS client_sort, d.code AS code, d.text AS diagnosis,
       d.chronic_group AS chronic_group, s.name AS staff, e.staff_id AS staff_id, 1 AS times
     FROM practice_diagnosis d JOIN practice_encounter e ON e.id = d.encounter_id

@@ -1,3 +1,7 @@
+import {
+  clientNameSql,
+  clientSearchSql,
+} from "@handijitcom/engine-practice-management";
 import { createStore } from "@handijitcom/data/sqlite";
 import {
   addDays,
@@ -46,7 +50,7 @@ import { needFile } from "../client";
 import { day, id, nothing, reason } from "../input";
 import { PRACTICE_TABLE } from "../schema";
 import { undoable } from "../undoable";
-import { namesOf, staffNameOf } from "../names";
+import { fileNameOf, namesOf, staffNameOf } from "../names";
 import type { PracticeWorld } from "../world";
 
 const wallTime = z
@@ -96,7 +100,7 @@ const kindList = RESOURCE_KINDS.map(({ value }) => `'${value}'`).join(",");
 const STAFF_OF = `(SELECT r.subject_id FROM scheduling_allocation h
   JOIN scheduling_resource r ON r.id = h.resource_id AND r.subject_type = '${PRACTICE_RECORD_TYPES.staff}'
   WHERE h.owner_type = t.source_type AND h.owner_id = t.source_id LIMIT 1)`;
-const WHO = "COALESCE(c.display_name, g.name)";
+const WHO = `COALESCE(${clientNameSql("c")}, g.name)`;
 
 const appointmentRecord = ({ data }: PracticeWorld): RecordService => {
   const refuse = (): never => {
@@ -115,7 +119,7 @@ const appointmentRecord = ({ data }: PracticeWorld): RecordService => {
         ${WHO} AS who, t.client_id AS client, t.group_id AS "group",
         ${STAFF_OF} AS staff, t.service_id AS service, t.kind AS appointment_kind,
         t.cancel_class AS cancel_class, ${STATUS_SQL} AS appointment_status${namesOf({ staff: STAFF_OF, service: "t.service_id" })}`,
-      search: "COALESCE(c.search, '')",
+      search: `COALESCE(${clientSearchSql("c")}, '')`,
       name: STARTS_AT,
       sorts: { date: STARTS_AT },
       filters: {
@@ -242,7 +246,7 @@ const waitlistRecord = (world: PracticeWorld): RecordService =>
     read: (row) => ({
       weekdays: preferenceOf(row).weekdays.map((weekday) => ({ day: weekday })),
     }),
-    search: "c.search",
+    search: clientSearchSql("c"),
     name: "t.created_at",
     sorts: { wanted_from: "COALESCE(t.wanted_from, '')" },
     filters: { status: "t.status", client: "t.client_id", staff: "t.staff_id" },
@@ -454,12 +458,13 @@ const calendarModule = (
       ...found,
       statusLabel: labelOf(found.status),
       who:
-        file?.display_name ??
-        (
-          data.db
-            .prepare("SELECT name FROM practice_client_group WHERE id = ?")
-            .get(found.group) as { name: string }
-        ).name,
+        found.client !== null
+          ? fileNameOf(world, found.client)
+          : (
+              data.db
+                .prepare("SELECT name FROM practice_client_group WHERE id = ?")
+                .get(found.group) as { name: string }
+            ).name,
       fileNo: file?.file_no ?? null,
       serviceName: (
         data.db
@@ -477,7 +482,7 @@ const calendarModule = (
           ? []
           : calendar.membersOf(found.group).map(({ client, contact }) => ({
               client,
-              name: needFile(world, client).display_name,
+              name: fileNameOf(world, client),
               mark: marks.get(contact) ?? "enrolled",
             })),
     };
@@ -645,7 +650,7 @@ const calendarModule = (
       .map((row) => ({
         id: row["id"] as string,
         client: row["client_id"] as string,
-        name: needFile(world, row["client_id"] as string).display_name,
+        name: fileNameOf(world, row["client_id"] as string),
         note: row["note"] as string,
         status: row["status"] as string,
       }));

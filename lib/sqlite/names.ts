@@ -1,3 +1,4 @@
+import { clientNameSql } from "@handijitcom/engine-practice-management";
 import { formatPhone } from "@handijitcom/tr";
 
 import type { PracticeWorld } from "./world";
@@ -21,9 +22,22 @@ const namesOf = (
   (Object.entries(columns) as [keyof typeof NAMED, string][])
     .map(
       ([of, column]) =>
-        `, (SELECT n.${of === "client" ? "display_name" : "name"} FROM ${NAMED[of]} = ${column}) AS ${of}_name`
+        `, (SELECT ${of === "client" ? clientNameSql("n") : "n.name"} FROM ${NAMED[of]} = ${column}) AS ${of}_name`
     )
     .join("");
+
+/** One file's name as the lists say it: an animal's with its owner's. */
+const fileNameOf = (
+  { data }: Pick<PracticeWorld, "data">,
+  clientId: string
+): string =>
+  (
+    data.db
+      .prepare(
+        `SELECT ${clientNameSql("c")} AS name FROM practice_client c WHERE c.id = ?`
+      )
+      .get(clientId) as { name: string }
+  ).name;
 
 /** A person of the staff by their name; null for nobody. The one whose card is gone has none. */
 const staffNameOf = (
@@ -38,4 +52,4 @@ const staffNameOf = (
 const phoneText = (phone: string | null | undefined): string =>
   formatPhone(phone ?? "") ?? phone ?? "";
 
-export { namesOf, phoneText, staffNameOf };
+export { fileNameOf, namesOf, phoneText, staffNameOf };

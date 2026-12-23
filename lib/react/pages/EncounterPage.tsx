@@ -1,3 +1,4 @@
+import { withAlertNote } from "../alert-note";
 import { formatDateTime, formatDay, todayIso } from "@handijitcom/app-kit";
 import { ReasonDialog, useLoad } from "@handijitcom/app-kit/program-react";
 import {
@@ -85,6 +86,7 @@ type Encounter = Notes & {
   readonly version: number;
   readonly client: string;
   readonly clientName: string;
+  readonly alert: string;
   readonly group: string | null;
   readonly staff: string;
   readonly staffName: string;
@@ -817,7 +819,7 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
         error={load.error}
         onRetry={load.reload}
         testId="encounter"
-        tabs={[
+        tabs={withAlertNote(encounter?.alert, [
           {
             id: "notes",
             label: "Not",
@@ -1019,7 +1021,7 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
                 },
               ]
             : []),
-        ]}
+        ])}
       />
       {encounter === null || dialog === null ? null : dialog === "close" ? (
         <EncounterCloseDialog

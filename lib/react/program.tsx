@@ -24,7 +24,7 @@ import type { FC, ReactNode } from "react";
 
 import { createDocuments, DocumentsContext } from "./documents";
 import { helpOf } from "./help";
-import { menuOf, SETTINGS_ITEM, subjectOf } from "./menu";
+import { menuOf, searchTextOf, SETTINGS_ITEM, subjectOf } from "./menu";
 import { BillingPage } from "./pages/BillingPage";
 import { CalendarPage } from "./pages/CalendarPage";
 import { ClientPage } from "./pages/ClientPage";
@@ -310,7 +310,7 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
       search={
         <ProgramSearch<Route>
           routeOf={routeOf}
-          placeholder="Ad, telefon ya da dosya no ara"
+          placeholder={`${searchTextOf(program)} ara`}
           kindLabels={{
             client: program.term("client"),
             animal: program.term("animal"),

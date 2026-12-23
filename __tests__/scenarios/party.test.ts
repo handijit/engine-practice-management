@@ -1,8 +1,15 @@
 import { definePracticeProgram } from "@handijitcom/engine-practice-management";
 import { describe, expect, it } from "vitest";
 
-import { openPractice, tl, versionOf } from "../support/practice";
+import { DAY, openPractice, tl, versionOf } from "../support/practice";
 import type { Row } from "../support/practice";
+
+const VET = definePracticeProgram({
+  id: "vet",
+  name: "Vet",
+  glyph: "program-frame",
+  clients: "animals",
+});
 
 type Page = { rows: Row[]; total: number };
 
@@ -150,12 +157,7 @@ describe("an animal's file", () => {
 
   it("is known by its chip, which no two animals have", () => {
     const clinic = openPractice({
-      program: definePracticeProgram({
-        id: "vet",
-        name: "Vet",
-        glyph: "program-frame",
-        clients: "animals",
-      }),
+      program: VET,
     });
     const ece = clinic.owner("Ece Kaya");
     const pamuk = clinic.animal("Pamuk", ece, {
@@ -196,6 +198,84 @@ describe("an animal's file", () => {
         .call<{ subtitle: string }[]>("shell.search", { text: "pamuk" })
         .map(({ subtitle }) => subtitle.split(" · ")[0])
     ).toEqual(["Ece Kaya", "Can Demir"]);
+  });
+
+  it("finds an animal by its name, its owner, their phone or its microchip", () => {
+    const clinic = openPractice({ program: VET });
+    const minnos = clinic.animal(
+      "Minnoş",
+      clinic.owner("Zeynep Demir", { phone: "0532 555 12 34" }),
+      { microchip: "900012000111222" }
+    );
+    clinic.animal("Paşa", clinic.owner("Mert Ak"));
+    for (const text of [
+      "minnoş",
+      "zeynep",
+      "0532 555 12 34",
+      "05325551234",
+      "1234",
+      "900012000111222",
+    ]) {
+      expect(
+        clinic
+          .call<{ id: string; kind: string }[]>("shell.search", { text })
+          .filter(({ kind }) => kind === "animal")
+          .map(({ id }) => id),
+        text
+      ).toEqual([minnos.id]);
+      expect(
+        clinic.list("party.animal", { search: text }).rows.map(({ id }) => id),
+        text
+      ).toEqual([minnos.id]);
+    }
+  });
+
+  it("names an animal with its owner where the day's work is listed, and shows its warning", () => {
+    const clinic = openPractice();
+    const doctor = clinic.employee("Dr. Elif Kaya");
+    const exam = clinic.add("services.service", {
+      name: "Muayene",
+      sale_price: 1_000_000,
+      vat_rate: 1000,
+      duration: 30,
+    });
+    const minnos = clinic.animal("Minnoş", clinic.owner("Zeynep Demir"), {
+      alert_note: "Penisilin alerjisi",
+    });
+    const who = "Minnoş · Zeynep Demir";
+    const { id } = clinic.call<{ id: string }>("calendar.book", {
+      client: minnos.id,
+      service: exam.id,
+      staff: doctor.id,
+      startsAt: `${DAY}T14:00`,
+    });
+    expect(clinic.call("calendar.open", { appointment: id })).toMatchObject({
+      who,
+    });
+    expect(
+      clinic.list("calendar.appointment", { search: "zeynep" }).rows[0]
+    ).toMatchObject({ who });
+    const [encounter = ""] = clinic.call<{ ids: string[] }>("encounters.open", {
+      client: minnos.id,
+      staff: doctor.id,
+      kind: "Muayene",
+    }).ids;
+    expect(clinic.call("encounters.get", { encounter })).toMatchObject({
+      alert: "Penisilin alerjisi",
+    });
+    expect(
+      clinic.list("encounters.encounter", { search: "zeynep" }).rows[0]
+    ).toMatchObject({ client_name: who });
+    // A person is only themselves.
+    const can = clinic.client("Can Demir");
+    clinic.call("encounters.open", {
+      client: can.id,
+      staff: doctor.id,
+      kind: "Muayene",
+    });
+    expect(
+      clinic.list("encounters.encounter", { search: "can" }).rows[0]
+    ).toMatchObject({ client_name: "Can Demir" });
   });
 
   it("keeps what only the file that goes knew of it", () => {

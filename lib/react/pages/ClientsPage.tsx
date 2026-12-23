@@ -27,7 +27,7 @@ import {
   useOpen,
 } from "../kit";
 import type { ClientRow, Page, Row } from "../kit";
-import { subjectOf } from "../menu";
+import { searchTextOf, subjectOf } from "../menu";
 import type { ClientsTab, Route } from "../routes";
 
 type Debtor = Omit<DebtorRow, "account"> & {
@@ -256,7 +256,7 @@ const ClientsPage = ({
               ? "Ad"
               : tab === "owners" || tab === "debtors"
                 ? "Ad ya da telefon"
-                : "Ad, telefon ya da dosya no",
+                : searchTextOf(profile),
         }}
         footer={{ count: countText(page, noun) }}
         isLoading={page === null && list.error === null}

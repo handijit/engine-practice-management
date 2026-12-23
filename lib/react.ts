@@ -10,6 +10,7 @@ export type {
 } from "./react/slots";
 /** What a sector's own dialogs choose a record with, as the engine's do. */
 export type { Named } from "./react/kit";
+export { AlertNote } from "./react/alert-note";
 export { MoneyField, RecordChoice, WordField } from "./react/kit";
 /** The places' nights, for a sector that keeps somebody overnight. */
 export { StayBoard } from "./react/pages/StayBoard";

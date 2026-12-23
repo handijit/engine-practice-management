@@ -213,11 +213,6 @@ const SummaryTab = ({
   );
   return (
     <>
-      {(client.alert_note ?? "") !== "" && (
-        <Alert tone="danger" title="Uyarı">
-          {client.alert_note}
-        </Alert>
-      )}
       {opened.consentMissing.length > 0 && (
         <Alert
           tone="warning"

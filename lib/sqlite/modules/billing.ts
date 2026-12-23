@@ -1,3 +1,4 @@
+import { clientSearchSql } from "@handijitcom/engine-practice-management";
 import type { RecordService } from "@handijitcom/engine-kit";
 import {
   inClause,
@@ -65,7 +66,7 @@ const chargeRecord = ({ data }: PracticeWorld): RecordService => {
         t.institution_share AS institution_share, t.client_share AS client_share,
         ${OPEN} AS open, NULLIF(t.external_no, '') AS external_no,
         ${STATUS} AS charge_status${namesOf({ client: "t.client_id", staff: "t.staff_id", institution: "t.institution_account_id" })}`,
-      search: "c.search",
+      search: clientSearchSql("c"),
       name: "t.charged_on",
       sorts: { date: "t.charged_on" },
       filters: {

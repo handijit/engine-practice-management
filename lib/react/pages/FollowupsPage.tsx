@@ -16,6 +16,7 @@ import {
 import {
   DateField,
   Field,
+  formatPhone,
   FormGrid,
   FormGridItem,
   IconButton,
@@ -89,6 +90,13 @@ const EMPTY: Readonly<Record<View, string>> = {
   later: "Sonraya bırakılan kimse yok.",
   done: "Henüz sonuçlanan arama yok.",
 };
+
+/** Who is called and at what number: an animal's owner, or a child's relative, by their name. */
+const calledOf = ({ recipient: { name, phone, role } }: Followup): string =>
+  [
+    ...(role === "self" ? [] : [name]),
+    phone === null ? "Telefonu yazılmamış" : formatPhone(phone),
+  ].join(" · ");
 
 /** The ready texts for a call: what its reason fills first, then the one that names no reason. */
 const asksOf = ({ kind, detail }: Followup) => {
@@ -267,7 +275,7 @@ const FollowupsPage = ({
 }: {
   readonly tab?: FollowupsTab;
 }): ReactElement => {
-  const { call, profile, term } = useEngine();
+  const { call, lower, profile, term } = useEngine();
   const navigation = useNavigation<Route>();
   const open = useOpen();
   const isReadOnly = useReadOnly() !== null;
@@ -366,7 +374,10 @@ const FollowupsPage = ({
         id === "all"
           ? EMPTY[view]
           : `${label} için ${EMPTY[view].toLocaleLowerCase("tr")}`,
-      placeholder: "Ad ya da telefon",
+      placeholder:
+        profile.clients === "animals"
+          ? `${term("client")}, ${lower("owner")} ya da telefon`
+          : "Ad ya da telefon",
       add: { label: "Takip ekle", onClick: () => setDialog({ kind: "add" }) },
       columns: [
         {
@@ -374,7 +385,10 @@ const FollowupsPage = ({
           label: term("client"),
           isAlwaysVisible: true,
           render: (row) => (
-            <Reference text={row.name} onOpen={open("client", row.client)} />
+            <>
+              <Reference text={row.name} onOpen={open("client", row.client)} />
+              <small className="hd-practice-sub">{calledOf(row)}</small>
+            </>
           ),
         },
         {

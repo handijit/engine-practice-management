@@ -492,6 +492,39 @@ describe("a message", () => {
     });
   });
 
+  it("calls an owner once for all their animals, by name and phone", () => {
+    const clinic = openClinic();
+    const { animal, call, calls, owner } = clinic;
+    const zeynep = owner("Zeynep Demir", { phone: "0532 555 12 34" });
+    const mert = owner("Mert Ak");
+    const minnos = animal("Minnoş", zeynep);
+    const pasa = animal("Paşa", zeynep);
+    const zeytin = animal("Zeytin", mert);
+    for (const [pet, dueOn] of [
+      [zeytin, addDays(DAY, 1)],
+      [pasa, addDays(DAY, 2)],
+      [minnos, DAY],
+    ] as const)
+      call("followups.add", { client: pet.id, dueOn, detail: "Aransın" });
+    clinic.later(3);
+    // Zeynep's two stand together, though Mert's day is between them.
+    expect(calls().map(({ client }) => client)).toEqual([
+      minnos.id,
+      pasa.id,
+      zeytin.id,
+    ]);
+    expect(calls()[0]?.recipient).toEqual({
+      name: "Zeynep Demir",
+      phone: "+905325551234",
+      role: "owner",
+    });
+    const found = (search: string): string[] =>
+      calls("due", { search }).map(({ client }) => client);
+    expect(found("zeynep")).toEqual([minnos.id, pasa.id]);
+    expect(found("5551234")).toEqual([minnos.id, pasa.id]);
+    expect(found("zeytin")).toEqual([zeytin.id]);
+  });
+
   it("reminds of tomorrow's appointments once, and again when the hour changes", () => {
     const clinic = openClinic();
     const { ayse, book, call } = clinic;

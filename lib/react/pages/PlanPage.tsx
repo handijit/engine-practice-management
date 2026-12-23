@@ -1,3 +1,4 @@
+import { withAlertNote } from "../alert-note";
 import { formatDay, formatDateTime } from "@handijitcom/app-kit";
 import {
   ProgramRecordDialog,
@@ -57,6 +58,7 @@ type PlanRow = Row & {
   readonly title: string;
   readonly client: string;
   readonly client_name: string;
+  readonly client_alert: string;
   readonly staff: string | null;
   readonly staff_name: string | null;
   readonly plan_status: string;
@@ -424,7 +426,7 @@ const PlanPage = ({
         error={load.error}
         onRetry={load.reload}
         testId="plan"
-        tabs={[
+        tabs={withAlertNote(plan?.client_alert, [
           {
             id: "items",
             label: "Kalemler",
@@ -625,7 +627,7 @@ const PlanPage = ({
                   ),
                 },
               ]),
-        ]}
+        ])}
       />
       {plan === null || dialog === null ? null : dialog.kind === "item" ? (
         <ProgramRecordDialog

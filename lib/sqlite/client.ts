@@ -21,6 +21,8 @@ type ClientFile = {
   readonly species: string | null;
   readonly breed: string;
   readonly microchip: string;
+  /** The written warning (an allergy), as it is kept: shown, never read into. */
+  readonly alert_note: string;
 };
 
 /** The live file of an id; refuses one that is gone. */

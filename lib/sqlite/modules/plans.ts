@@ -1,3 +1,4 @@
+import { clientSearchSql } from "@handijitcom/engine-practice-management";
 import { createStore } from "@handijitcom/data/sqlite";
 import { newId } from "@handijitcom/data";
 import { addDays, addMonths, endOfMonth } from "@handijitcom/date";
@@ -58,8 +59,8 @@ const planRecord = (
       t.presented_on AS presented_on, t.decided_on AS decided_on,
       ${sumOf("<> 'cancelled'")} AS total,
       ${sumOf("IN ('accepted','in_progress','done')")} AS accepted_total,
-      ${sumOf("IN ('accepted','in_progress')")} AS open_total${namesOf({ client: "t.client_id", staff: "t.staff_id" })}`,
-    search: "(t.search || ' ' || c.search)",
+      ${sumOf("IN ('accepted','in_progress')")} AS open_total, c.alert_note AS client_alert${namesOf({ client: "t.client_id", staff: "t.staff_id" })}`,
+    search: `(t.search || ' ' || ${clientSearchSql("c")})`,
     name: "t.title",
     sorts: { title: "t.title" },
     filters: {

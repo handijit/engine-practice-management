@@ -7,6 +7,7 @@ import type {
 } from "@handijitcom/domain-party";
 import { contactRecordService } from "@handijitcom/domain-party/sqlite";
 import {
+  clientSearchSql,
   INSTITUTION_KINDS,
   practiceError,
 } from "@handijitcom/engine-practice-management";
@@ -169,7 +170,7 @@ const animalRecord = (world: PracticeWorld): RecordService => {
       t.species AS species, NULLIF(t.breed, '') AS breed, t.neutered AS neutered,
       NULLIF(t.color, '') AS color, NULLIF(t.microchip, '') AS microchip,
       NULLIF(t.passport_no, '') AS passport_no, ${fileSelect("t")}`,
-    search: "(t.search || ' ' || c.search)",
+    search: clientSearchSql("t"),
     name: "t.display_name_sort",
     sorts: { owner: "c.name_sort", file_no: "t.file_no", species: "t.species" },
     filters: {
@@ -247,7 +248,7 @@ const dossierRecord = ({ data }: PracticeWorld): RecordService => {
       joins: "JOIN party_contact c ON c.id = t.contact_id",
       select: `t.display_name AS name, t.file_no AS file_no, t.kind AS client_kind,
         CASE WHEN t.kind = 'animal' THEN c.name END AS owner_name`,
-      search: "(t.search || ' ' || c.search)",
+      search: clientSearchSql("t"),
       name: "t.display_name_sort",
       sorts: { file_no: "t.file_no" },
       write: refuse,

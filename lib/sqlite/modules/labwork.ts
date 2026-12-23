@@ -1,3 +1,4 @@
+import { clientSearchSql } from "@handijitcom/engine-practice-management";
 import type { RecordService } from "@handijitcom/engine-kit";
 import {
   inClause,
@@ -43,8 +44,7 @@ const orderRecord = ({ clock, data }: PracticeWorld): RecordService => {
           END AS late_days,
         ${isLate()} AS is_late, t.status AS lab_status${namesOf({ client: "t.client_id", laboratory: "t.lab_account_id" })}`,
       booleans: ["is_late"],
-      search:
-        "c.search || ' ' || a.search || ' ' || practice_fold(t.work_type)",
+      search: `${clientSearchSql("c")} || ' ' || a.search || ' ' || practice_fold(t.work_type)`,
       name: "t.created_at",
       sorts: { sent_on: "t.sent_on", expected_on: "t.expected_on" },
       filters: {

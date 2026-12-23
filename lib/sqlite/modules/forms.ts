@@ -1,3 +1,4 @@
+import { clientNameSql } from "@handijitcom/engine-practice-management";
 import { uniqueKey } from "@handijitcom/data";
 import { createStore } from "@handijitcom/data/sqlite";
 import type { DataContext } from "@handijitcom/data/sqlite";
@@ -445,7 +446,7 @@ const formsModule = (world: PracticeWorld): OperationTable => {
             rows: data.db
               .prepare(
                 `SELECT r.id AS id, t.name AS name, c.id AS client,
-                  c.display_name AS client_name ${from}
+                  ${clientNameSql("c")} AS client_name ${from}
                  ORDER BY r.filled_at DESC, r.id DESC LIMIT ?`
               )
               .all(limit),

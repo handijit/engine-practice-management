@@ -1,3 +1,4 @@
+import { clientSearchSql } from "@handijitcom/engine-practice-management";
 import type { Qty4 } from "@handijitcom/decimal";
 import type { ProductId } from "@handijitcom/domain-product";
 import { productRecord } from "@handijitcom/domain-product/sqlite";
@@ -167,7 +168,7 @@ const usageRecord = ({ data }: PracticeWorld): RecordService =>
         (SELECT GROUP_CONCAT(DISTINCT l.lot_no) FROM stock_movement m
           JOIN stock_lot l ON l.id = m.lot_id
           WHERE m.source_type = 'practice.usage' AND m.source_id = t.id) AS lots${namesOf({ client: "t.client_id", product: "t.product_id", staff: "t.staff_id" })}`,
-      search: `p.search || ' ' || c.search || ' ' || COALESCE((SELECT GROUP_CONCAT(practice_fold(l.lot_no), ' ')
+      search: `p.search || ' ' || ${clientSearchSql("c")} || ' ' || COALESCE((SELECT GROUP_CONCAT(practice_fold(l.lot_no), ' ')
         FROM stock_movement m JOIN stock_lot l ON l.id = m.lot_id
         WHERE m.source_type = 'practice.usage' AND m.source_id = t.id), '')`,
       name: "t.created_at",

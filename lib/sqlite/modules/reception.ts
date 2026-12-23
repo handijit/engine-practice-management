@@ -1,3 +1,4 @@
+import { clientSearchSql } from "@handijitcom/engine-practice-management";
 import type { RecordService } from "@handijitcom/engine-kit";
 import {
   inClause,
@@ -44,7 +45,7 @@ const visitRecord = ({ data }: PracticeWorld): RecordService => {
     read: ({ arrived_time: at }) => ({
       arrived_time: instantToZonedTime(new Date(at as string)).time.slice(0, 5),
     }),
-    search: "c.search",
+    search: clientSearchSql("c"),
     name: "t.arrived_at",
     sorts: { queue_no: "t.day || printf('%06d', t.queue_no)" },
     filters: {

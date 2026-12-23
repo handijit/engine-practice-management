@@ -11,6 +11,7 @@ import {
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import {
+  clientSearchSql,
   FOLLOWUP_KINDS,
   FOLLOWUP_RULE,
   FOLLOWUP_STATUSES,
@@ -33,6 +34,9 @@ const { appointment: APPOINTMENT, client: CLIENT } = PRACTICE_RECORD_TYPES;
 const LIVE = FOLLOWUP_LIVE_STATUSES.map((status) => `'${status}'`).join(", ");
 /** What a visit answers: the calls that were for coming at all. */
 const ANSWERED_BY_VISIT = ["control", "no_visit", "absence"];
+/** One call, however many reasons: the rows of whoever is called stand together, the earliest first. */
+const ONE_CALL =
+  "MIN(f.next_on) OVER (PARTITION BY c.contact_id), k.name_sort, c.contact_id";
 const MAX_STEPS = 12;
 const MAX_DAYS = 3650;
 
@@ -235,6 +239,7 @@ const followupsModule = (world: PracticeWorld): OperationTable => {
   const { db } = data;
   const FROM = `FROM reminder_followup f
     JOIN practice_client c ON c.id = f.subject_id AND c.deleted_at IS NULL
+    JOIN party_contact k ON k.id = c.contact_id
     LEFT JOIN employee_staff e ON e.id = f.assignee_staff_id
     WHERE f.subject_type = '${CLIENT}' AND f.deleted_at IS NULL`;
   const SELECT = `SELECT f.id AS id, f.version AS version, f.trigger_code AS kind,
@@ -470,7 +475,7 @@ const followupsModule = (world: PracticeWorld): OperationTable => {
           offset: z.number().int().min(0).default(0),
         }),
         run: ({ kinds: asked, view, staff, client, search, limit, offset }) => {
-          const found = searchClause("c.search", search);
+          const found = searchClause(clientSearchSql("c"), search);
           const where = [
             view === "done"
               ? `f.status NOT IN (${LIVE})`
@@ -496,7 +501,7 @@ const followupsModule = (world: PracticeWorld): OperationTable => {
               db
                 .prepare(
                   `${SELECT} ${FROM} AND ${where}
-                   ORDER BY ${view === "done" ? "f.closed_at DESC" : "f.next_on, c.display_name_sort"}, f.id
+                   ORDER BY ${view === "done" ? "f.closed_at DESC" : `${ONE_CALL}, f.next_on, c.display_name_sort`}, f.id
                    LIMIT ${String(limit)} OFFSET ${String(offset)}`
                 )
                 .all(params as never, ...found.params) as Row[]

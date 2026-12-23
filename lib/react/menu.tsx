@@ -37,6 +37,15 @@ const subjectOf = ({
 }: Pick<PracticeProgramDefinition, "clients">): "animal" | "client" =>
   clients === "animals" ? "animal" : "client";
 
+/** What a file is found by, as the search boxes say it. */
+const searchTextOf = ({
+  clients,
+  term,
+}: Pick<PracticeProgramDefinition, "clients" | "term">): string =>
+  clients === "animals"
+    ? `${term("animal")}, ${term("owner").toLocaleLowerCase("tr")}, telefon ya da mikroçip`
+    : "Ad, telefon ya da dosya no";
+
 /** The program's sidebar, in its own order and words. */
 const menuOf = (
   program: PracticeProgramDefinition,
@@ -160,4 +169,4 @@ const SETTINGS_ITEM = {
   icon: <Gear />,
 };
 
-export { menuOf, SETTINGS_ITEM, subjectOf };
+export { menuOf, SETTINGS_ITEM, searchTextOf, subjectOf };

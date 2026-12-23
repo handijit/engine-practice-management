@@ -1,3 +1,4 @@
+import { clientSearchSql } from "@handijitcom/engine-practice-management";
 import {
   operation,
   operationTable,
@@ -44,7 +45,7 @@ const encounterRecord = ({ data }: PracticeWorld): RecordService => {
         t.staff_id AS staff, t.kind AS encounter_kind, ${DIAGNOSES} AS diagnoses,
         NULLIF(t.shareable_summary, '') AS summary, t.next_control_on AS next_control_on,
         t.status AS encounter_status${namesOf({ client: "t.client_id", staff: "t.staff_id" })}`,
-      search: "c.search",
+      search: clientSearchSql("c"),
       name: "t.started_at",
       sorts: { date: "t.started_at" },
       filters: {
@@ -236,6 +237,7 @@ const encountersModule = (
             version: row.version,
             client: row.client_id,
             clientName: file.display_name,
+            alert: file.alert_note,
             group: row.group_id,
             staff: row.staff_id,
             staffName: nameOfStaff(row.staff_id),
