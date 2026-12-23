@@ -112,6 +112,8 @@ type PracticeProgramSpec = {
    * stands with the forms.
    */
   readonly hasMeasuresTab?: boolean;
+  /** Whether medicines are written on a session, with their paper. Default true. */
+  readonly hasMedicines?: boolean;
   /** The sidebar, in order; default every item of the engine. */
   readonly menu?: readonly MenuItemId[];
   /** The program's modules; default every module of the engine. */
@@ -158,6 +160,7 @@ const definePracticeProgram = ({
   clients = "people",
   hasGroups = false,
   hasMeasuresTab = false,
+  hasMedicines = true,
   menu = MENU_ITEMS,
   modules = MODULE_LIST,
   terms = {},
@@ -192,6 +195,7 @@ const definePracticeProgram = ({
     clients,
     hasGroups,
     hasMeasuresTab,
+    hasMedicines,
     menu,
     modules,
     consentTexts,

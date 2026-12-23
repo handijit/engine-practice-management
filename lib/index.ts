@@ -18,6 +18,7 @@ export { PROCEDURE_TOPICS, RISKS } from "./shared/procedure-consent";
 export type { ProcedureTopic } from "./shared/procedure-consent";
 export { practiceError } from "./shared/errors";
 export { MESSAGE_TEXTS, SETTING_DEFAULTS } from "./shared/messages";
+export { chartDomain } from "./shared/chart-domain";
 export { clientNameSql, clientSearchSql } from "./shared/client-sql";
 export { MODULE_LIST, MODULE_NEEDS } from "./shared/modules";
 export type { PracticeModule } from "./shared/modules";

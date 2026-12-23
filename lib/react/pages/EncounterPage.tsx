@@ -316,7 +316,7 @@ const NotesCard = ({
   );
 };
 
-/** Tanı ve ilaç: from the practice's own list, or as it is typed. */
+/** Tanı ve ilaç (only Tanı where no medicine is written): from the practice's own list, or as it is typed. */
 const ClinicalCard = ({
   notes: { diagnoses, medications },
   set,
@@ -441,72 +441,74 @@ const ClinicalCard = ({
           ]}
         />
       </TableCard>
-      <TableCard
-        title={`İlaçlar${weighed}`}
-        toolbar={
-          isDisabled ? undefined : (
-            <WriteButton
-              type="button"
-              variant={UIVariant.SECONDARY}
-              onClick={() =>
-                set({ medications: [...medications, NEW_MEDICATION] })
-              }
-            >
-              İlaç ekle
-            </WriteButton>
-          )
-        }
-      >
-        <DataTable<Medication & { readonly index: number }>
-          label="İlaçlar"
-          rows={medications.map((each, index) => ({ ...each, index }))}
-          getRowKey={({ index }) => String(index)}
-          emptyMessage="Yazılmış ilaç yok."
-          columns={[
-            ...(
-              [
-                ["name", "İlaç"],
-                ["dose", "Doz"],
-                ["usage", "Kullanım"],
-                ["duration", "Süre"],
-              ] as const
-            ).map(([key, label]) => ({
-              key,
-              label,
-              isAlwaysVisible: true,
-              render: (row: Medication & { readonly index: number }) =>
-                isDisabled ? (
-                  row[key] || "–"
-                ) : (
-                  <Input
-                    aria-label={`${label}, ${String(row.index + 1)}. satır`}
-                    value={row[key]}
-                    onChange={(event) =>
-                      change(row.index, { [key]: event.target.value })
-                    }
-                  />
-                ),
-            })),
-            ...(isDisabled
-              ? []
-              : [
-                  {
-                    key: "actions",
-                    srLabel: "İşlemler",
-                    isAlwaysVisible: true,
-                    render: ({ index }: { readonly index: number }) =>
-                      removeButton(() =>
-                        set({
-                          medications: medications.filter(
-                            (_, at) => at !== index
-                          ),
-                        })
-                      ),
-                  },
-                ]),
-          ]}
-        />
-      </TableCard>
+      {profile.hasMedicines && (
+        <TableCard
+          title={`İlaçlar${weighed}`}
+          toolbar={
+            isDisabled ? undefined : (
+              <WriteButton
+                type="button"
+                variant={UIVariant.SECONDARY}
+                onClick={() =>
+                  set({ medications: [...medications, NEW_MEDICATION] })
+                }
+              >
+                İlaç ekle
+              </WriteButton>
+            )
+          }
+        >
+          <DataTable<Medication & { readonly index: number }>
+            label="İlaçlar"
+            rows={medications.map((each, index) => ({ ...each, index }))}
+            getRowKey={({ index }) => String(index)}
+            emptyMessage="Yazılmış ilaç yok."
+            columns={[
+              ...(
+                [
+                  ["name", "İlaç"],
+                  ["dose", "Doz"],
+                  ["usage", "Kullanım"],
+                  ["duration", "Süre"],
+                ] as const
+              ).map(([key, label]) => ({
+                key,
+                label,
+                isAlwaysVisible: true,
+                render: (row: Medication & { readonly index: number }) =>
+                  isDisabled ? (
+                    row[key] || "–"
+                  ) : (
+                    <Input
+                      aria-label={`${label}, ${String(row.index + 1)}. satır`}
+                      value={row[key]}
+                      onChange={(event) =>
+                        change(row.index, { [key]: event.target.value })
+                      }
+                    />
+                  ),
+              })),
+              ...(isDisabled
+                ? []
+                : [
+                    {
+                      key: "actions",
+                      srLabel: "İşlemler",
+                      isAlwaysVisible: true,
+                      render: ({ index }: { readonly index: number }) =>
+                        removeButton(() =>
+                          set({
+                            medications: medications.filter(
+                              (_, at) => at !== index
+                            ),
+                          })
+                        ),
+                    },
+                  ]),
+            ]}
+          />
+        </TableCard>
+      )}
     </>
   );
 };
@@ -614,7 +616,7 @@ type Dialog =
 
 /** Görüşme: written while the person is there, closed with what was done, then paid. */
 const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
-  const { call, print, term } = useEngine();
+  const { call, print, profile, term } = useEngine();
   const navigation = useNavigation<Route>();
   const open = useOpen();
   const slots = useSlots();
@@ -706,7 +708,9 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
       ? []
       : [
           paper("Bilgi notunu yazdır", "info-note"),
-          paper("Reçete notunu yazdır", "prescription-note"),
+          ...(profile.hasMedicines
+            ? [paper("Reçete notunu yazdır", "prescription-note")]
+            : []),
           paper("Seans föyünü yazdır", "session-sheet"),
           ...(isOpen
             ? [
@@ -860,7 +864,7 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
           },
           {
             id: "clinical",
-            label: "Tanı ve ilaç",
+            label: profile.hasMedicines ? "Tanı ve ilaç" : "Tanı",
             frame: "cards",
             content:
               notes === null ? null : (

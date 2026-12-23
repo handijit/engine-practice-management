@@ -2,6 +2,7 @@ import { todayIso } from "@handijitcom/app-kit";
 import { useLoad } from "@handijitcom/app-kit/program-react";
 import { WriteButton, WriteFormDialog } from "@handijitcom/app-kit/react";
 import {
+  DataTable,
   DateField,
   Field,
   FormGrid,
@@ -109,43 +110,32 @@ type Range = {
   readonly refLow: number | null;
   readonly refHigh: number | null;
 };
-const RangeInputs = ({
-  isShort,
-  unit,
+const ENDS = [
+  ["refLow", "Referans alt sınırı"],
+  ["refHigh", "Referans üst sınırı"],
+] as const;
+
+/** Where it was measured, of a measure that asks it. */
+const PlaceSelect = ({
+  type: { name, qualifiers },
   value,
   onChange,
-  error,
 }: {
-  /** Beside their value, when several stand under each other. */
-  readonly isShort: boolean;
-  readonly unit: string;
-  readonly value: Range;
-  readonly onChange: (range: Range) => void;
-  readonly error: string | undefined;
-}): ReactElement => (
-  <>
-    {(
-      [
-        ["refLow", "Referans alt sınırı"],
-        ["refHigh", "Referans üst sınırı"],
-      ] as const
-    ).map(([key, label]) => (
-      <FormGridItem key={key} span={isShort ? 3 : 6}>
-        <Field label={label} error={key === "refHigh" ? error : undefined}>
-          {(props) => (
-            <QuantityInput
-              {...props}
-              unitDigits={DIGITS}
-              {...(isShort || unit === "" ? {} : { unit })}
-              value={value[key]}
-              onChange={(next) => onChange({ ...value, [key]: next })}
-            />
-          )}
-        </Field>
-      </FormGridItem>
-    ))}
-  </>
-);
+  readonly type: MeasureType;
+  readonly value: string;
+  readonly onChange: (place: string) => void;
+}): ReactElement | null =>
+  qualifiers.length === 0 ? null : (
+    <Select<string>
+      label={`${name}: yer ya da yön`}
+      options={[
+        { value: "", label: "Yer ya da yön yok" },
+        ...qualifiers.map((each) => ({ value: each.name, label: each.name })),
+      ]}
+      value={value}
+      onChange={onChange}
+    />
+  );
 
 /**
  * Ölçüm gir: what was measured on a day, only the ones filled in; the computed ones follow by
@@ -203,7 +193,7 @@ const MeasurementDialog = ({
         : row.type === id
   );
   const drawn = measured.filter(
-    ({ id }, index) => index < DRAWN || added.includes(id)
+    ({ id }, index) => isLab || index < DRAWN || added.includes(id)
   );
   const others = measured.filter((type) => !drawn.includes(type));
   const items = drawn.flatMap(({ id }) => {
@@ -220,7 +210,19 @@ const MeasurementDialog = ({
           },
         ];
   });
-  const save = useSave(["on", "refHigh", ...drawn.map(({ id }) => id)]);
+  const isTable = isLab && row === null;
+  const save = useSave([
+    "on",
+    ...(isTable ? [] : ["refHigh", ...drawn.map(({ id }) => id)]),
+  ]);
+  const setValue = (id: string, value: number | null): void =>
+    setValues((now) => ({ ...now, [id]: value }));
+  const setPlace = (id: string, place: string): void =>
+    setPlaces((now) => ({ ...now, [id]: place }));
+  const rangeOf = ({ id, ref_high, ref_low }: MeasureType): Range =>
+    ranges[id] ?? { refLow: ref_low, refHigh: ref_high };
+  const setRange = (type: MeasureType, more: Partial<Range>): void =>
+    setRanges((now) => ({ ...now, [type.id]: { ...rangeOf(type), ...more } }));
   return (
     <WriteFormDialog
       isOpen
@@ -247,7 +249,7 @@ const MeasurementDialog = ({
         );
         if (isDone) onSaved();
       }}
-      size="standard"
+      size={isTable ? "document" : "standard"}
       testId="measurement-dialog"
     >
       <FormGrid>
@@ -272,9 +274,62 @@ const MeasurementDialog = ({
             </Text>
           </FormGridItem>
         )}
-        {drawn.map((type) => {
-          const { id, name, unit, qualifiers } = type;
-          const usual = row === null && !isLab ? rangeText(type) : null;
+        {isTable && drawn.length > 0 && (
+          <FormGridItem span={12}>
+            <DataTable<MeasureType>
+              label="Sonuçlar"
+              rows={drawn}
+              getRowKey={({ id }) => id}
+              columns={[
+                {
+                  key: "name",
+                  label: "Tahlil",
+                  isAlwaysVisible: true,
+                  render: (type) => (
+                    <>
+                      {type.name}
+                      <PlaceSelect
+                        type={type}
+                        value={places[type.id] ?? ""}
+                        onChange={(place) => setPlace(type.id, place)}
+                      />
+                    </>
+                  ),
+                },
+                {
+                  key: "value",
+                  label: "Sonuç",
+                  isAlwaysVisible: true,
+                  render: ({ id, name, unit }) => (
+                    <QuantityInput
+                      aria-label={`${name}: sonuç`}
+                      unitDigits={DIGITS}
+                      {...(unit === null ? {} : { unit })}
+                      value={values[id] ?? null}
+                      onChange={(value) => setValue(id, value)}
+                    />
+                  ),
+                },
+                ...ENDS.map(([key, label]) => ({
+                  key,
+                  label,
+                  isAlwaysVisible: true,
+                  render: (type: MeasureType) => (
+                    <QuantityInput
+                      aria-label={`${type.name}: ${label}`}
+                      unitDigits={DIGITS}
+                      value={rangeOf(type)[key]}
+                      onChange={(value) => setRange(type, { [key]: value })}
+                    />
+                  ),
+                })),
+              ]}
+            />
+          </FormGridItem>
+        )}
+        {(isTable ? [] : drawn).map((type) => {
+          const { id, name, unit } = type;
+          const usual = row === null ? rangeText(type) : null;
           return (
             <Fragment key={id}>
               <FormGridItem span={6}>
@@ -289,47 +344,32 @@ const MeasurementDialog = ({
                       unitDigits={DIGITS}
                       {...(unit === null ? {} : { unit })}
                       value={values[id] ?? null}
-                      onChange={(value) =>
-                        setValues((now) => ({ ...now, [id]: value }))
-                      }
+                      onChange={(value) => setValue(id, value)}
                     />
                   )}
                 </Field>
-                {qualifiers.length > 0 && (
-                  <Select<string>
-                    label={`${name}: yer ya da yön`}
-                    options={[
-                      { value: "", label: "Yer ya da yön yok" },
-                      ...qualifiers.map((each) => ({
-                        value: each.name,
-                        label: each.name,
-                      })),
-                    ]}
-                    value={places[id] ?? ""}
-                    onChange={(place) =>
-                      setPlaces((now) => ({ ...now, [id]: place }))
-                    }
-                  />
-                )}
-              </FormGridItem>
-              {(isLab || row !== null) && (
-                <RangeInputs
-                  isShort={row === null}
-                  unit={unit ?? ""}
-                  value={
-                    ranges[id] ?? {
-                      refLow: type.ref_low,
-                      refHigh: type.ref_high,
-                    }
-                  }
-                  onChange={(range) =>
-                    setRanges((now) => ({ ...now, [id]: range }))
-                  }
-                  error={
-                    id === drawn[0]?.id ? save.fieldError("refHigh") : undefined
-                  }
+                <PlaceSelect
+                  type={type}
+                  value={places[id] ?? ""}
+                  onChange={(place) => setPlace(id, place)}
                 />
-              )}
+              </FormGridItem>
+              {row !== null &&
+                ENDS.map(([key, label]) => (
+                  <FormGridItem key={key} span={6}>
+                    <Field label={label} error={save.fieldError(key)}>
+                      {(props) => (
+                        <QuantityInput
+                          {...props}
+                          unitDigits={DIGITS}
+                          {...(unit === null ? {} : { unit })}
+                          value={rangeOf(type)[key]}
+                          onChange={(value) => setRange(type, { [key]: value })}
+                        />
+                      )}
+                    </Field>
+                  </FormGridItem>
+                ))}
             </Fragment>
           );
         })}

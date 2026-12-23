@@ -18,6 +18,7 @@ import { LineChart } from "@handijitcom/ui/charts";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { chartDomain } from "@handijitcom/engine-practice-management";
 import {
   MeasurementDialog,
   measureText,
@@ -136,6 +137,7 @@ const Course = ({
           formatValue={(value) =>
             `${formatNumber(value, 2)} ${shown.unit}`.trim()
           }
+          domain={chartDomain(shown.points.map(({ value }) => value / QTY))}
           height={CHART_HEIGHT}
           curve="linear"
           hasPoints
@@ -203,11 +205,15 @@ const MeasureTable = ({
             isAlwaysVisible: true,
             render: (row) => row.name,
           },
-          {
-            key: "range",
-            label: "Referans",
-            render: (row) => row.range ?? "–",
-          },
+          ...(lines.some(({ range }) => range !== null)
+            ? [
+                {
+                  key: "range",
+                  label: "Referans",
+                  render: (row: Series) => row.range ?? "–",
+                },
+              ]
+            : []),
           ...days.map((day) => ({
             key: day,
             label: formatDay(day),

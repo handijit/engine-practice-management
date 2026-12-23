@@ -192,36 +192,40 @@ const encountersModule = (
         row.summary,
       ]),
     },
-    {
-      name: "İlaçlar",
-      columns: [
-        { header: "Tarih", kind: "date" },
-        { header: "İlaç", width: 30 },
-        { header: "Doz" },
-        { header: "Kullanım", width: 30 },
-        { header: "Süre" },
-      ],
-      rows: all<{
-        on: string;
-        name: string;
-        dose: string;
-        usage: string;
-        duration: string;
-      }>(
-        `SELECT t.seen_on AS "on", m.name AS name, m.dose AS dose, m.usage AS usage,
+    ...(program.hasMedicines
+      ? [
+          {
+            name: "İlaçlar",
+            columns: [
+              { header: "Tarih", kind: "date" as const },
+              { header: "İlaç", width: 30 },
+              { header: "Doz" },
+              { header: "Kullanım", width: 30 },
+              { header: "Süre" },
+            ],
+            rows: all<{
+              on: string;
+              name: string;
+              dose: string;
+              usage: string;
+              duration: string;
+            }>(
+              `SELECT t.seen_on AS "on", m.name AS name, m.dose AS dose, m.usage AS usage,
            m.duration AS duration
          FROM practice_medication m JOIN practice_encounter t ON t.id = m.encounter_id
          WHERE t.client_id = ? AND t.status <> 'cancelled' AND m.deleted_at IS NULL
          ORDER BY t.started_at, m.created_at`,
-        clientId
-      ).map((row) => [
-        new Date(`${row.on}T00:00:00Z`),
-        row.name,
-        row.dose,
-        row.usage,
-        row.duration,
-      ]),
-    },
+              clientId
+            ).map((row) => [
+              new Date(`${row.on}T00:00:00Z`),
+              row.name,
+              row.dose,
+              row.usage,
+              row.duration,
+            ]),
+          },
+        ]
+      : []),
   ]);
 
   return {

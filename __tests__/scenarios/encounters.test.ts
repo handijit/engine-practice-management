@@ -1,3 +1,4 @@
+import { definePracticeProgram } from "@handijitcom/engine-practice-management";
 import { describe, expect, it } from "vitest";
 
 import { DAY, openPractice, versionOf } from "../support/practice";
@@ -552,5 +553,24 @@ describe("a group's encounter", () => {
         findings: "x",
       } as never)
     ).toBe("INVALID");
+  });
+});
+
+describe("a practice that writes no medicine", () => {
+  it("has none in a person's whole file", () => {
+    const clinic = openPractice({
+      program: definePracticeProgram({
+        id: "diet",
+        name: "Diet",
+        glyph: "program-frame",
+        hasMedicines: false,
+      }),
+    });
+    const { id } = clinic.client("Ayşe Yılmaz");
+    const names = clinic
+      .engine()
+      .hooks.dossier.flatMap((find) => find(id).map(({ name }) => name));
+    expect(names).toContain("Görüşmeler");
+    expect(names).not.toContain("İlaçlar");
   });
 });
