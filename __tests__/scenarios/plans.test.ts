@@ -542,6 +542,52 @@ describe("the rights of a file", () => {
   });
 });
 
+describe("sessions given within the rights of a file", () => {
+  it("stop each month where its right ends, those already given counted", () => {
+    const { ayse, call, employee, filling, refusal } = clinic();
+    const elif = employee("Elif Demir");
+    call("plans.entitlement.grant", {
+      client: ayse.id,
+      service: filling.id,
+      source: "report",
+      amount: 3,
+      from: "2027-01-01",
+      to: "2027-02-28",
+      monthly: true,
+    });
+    const series = {
+      client: ayse.id,
+      service: filling.id,
+      staff: elif.id,
+      from: "2027-01-04",
+      until: "2027-02-28",
+      time: "10:00",
+      weekdays: [1, 3],
+      withinRights: true,
+    };
+    const daysOf = (question: object) =>
+      call<{ booked: { startsAt: string }[] }>(
+        "calendar.bookSeries",
+        question
+      ).booked.map(({ startsAt }) => startsAt.slice(0, 10));
+    expect(daysOf(series)).toEqual([
+      "2027-01-04",
+      "2027-01-06",
+      "2027-01-11",
+      "2027-02-01",
+      "2027-02-03",
+      "2027-02-08",
+    ]);
+    expect(daysOf({ ...series, time: "14:00" })).toEqual([]);
+    expect(
+      refusal("calendar.bookSeries", { ...series, client: null })
+    ).toMatchObject({ message: "Dosyayı seçin." });
+    expect(
+      daysOf({ ...series, time: "15:00", withinRights: false, count: 1 })
+    ).toEqual(["2027-01-04"]);
+  });
+});
+
 describe("what a plan adds to the file it is of", () => {
   it("stands in its history, its summary and its sheets, and keeps it from destruction", () => {
     const { accept, ayse, call, item, plan } = clinic();

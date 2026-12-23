@@ -38,6 +38,8 @@ type Visit = {
   readonly address: string;
   readonly cancelClass: string | null;
   readonly cancelReason: string;
+  /** Why nobody came (`who`), or in a group why somebody did not, by the file's id. */
+  readonly absences: Readonly<Record<string, string>>;
   readonly overrideReason: string;
   readonly startsAt: string;
   readonly endsAt: string;

@@ -208,6 +208,46 @@ describe("an appointment", () => {
     expect(clinic.open(id).status).toBe("no_show");
   });
 
+  test("keeps why somebody did not come until they turn out to have come", () => {
+    const clinic = openClinic();
+    const bora = clinic.client("Bora Ak");
+    const id = clinic.book({});
+    const group = clinic.add("party.group", {
+      name: "Demir çifti",
+      group_kind: "couple",
+      members: [clinic.ayse.id, bora.id],
+    });
+    const { id: together } = clinic.call<{ id: string }>("calendar.book", {
+      group: group.id,
+      service: clinic.service.id,
+      staff: clinic.doctor.id,
+      startsAt: at("09:00"),
+      override: "Birlikte",
+    });
+    const absences = (of: string) =>
+      clinic.call<{ absences: object }>("calendar.open", { appointment: of })
+        .absences;
+    clinic.later(1);
+    clinic.call("calendar.noShow", { appointment: id, reason: "Hastalık" });
+    expect(absences(id)).toEqual({ who: "Hastalık" });
+    clinic.call("calendar.reopen", { appointment: id });
+    expect(absences(id)).toEqual({});
+    for (const [member, reason] of [
+      [clinic.ayse, "Tatil"],
+      [bora, "Hastalık"],
+    ] as const)
+      clinic.call("calendar.noShow", {
+        appointment: together,
+        client: member.id,
+        reason,
+      });
+    clinic.call("calendar.arrive", {
+      appointment: together,
+      client: clinic.ayse.id,
+    });
+    expect(absences(together)).toEqual({ [bora.id]: "Hastalık" });
+  });
+
   test("is given up in time or late, with hours to make it up and who waits for it", () => {
     const clinic = openClinic();
     const other = clinic.client("Mehmet Ak");

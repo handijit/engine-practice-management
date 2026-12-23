@@ -26,6 +26,26 @@ describe("a person of the staff", () => {
     ).toBe("Uzman");
   });
 
+  it("is found in the list by name, title and phone, however the number is written", () => {
+    const clinic = openPractice();
+    const ece = clinic.employee("Ece Er", {
+      title: "Uzman",
+      phone: "0532 555 12 34",
+    });
+    clinic.employee("Can Ak", { phone: "0533 111 22 33" });
+    for (const search of [
+      "ece",
+      "uzman",
+      "0532 555 12 34",
+      "05325551234",
+      "1234",
+    ])
+      expect(
+        clinic.list("staff.employee", { search }).rows.map(({ id }) => id),
+        search
+      ).toEqual([ece.id]);
+  });
+
   it("hours that end before they start, or meet, are refused", () => {
     const clinic = openPractice();
     for (const hours of [

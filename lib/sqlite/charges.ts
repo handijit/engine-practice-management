@@ -56,6 +56,8 @@ type ChargeInput = {
   readonly staff?: string | null | undefined;
   /** Who pays a part of it; default the policy in force that day. Null: nobody does. */
   readonly institution?: string | null | undefined;
+  /** Whether the institution pays all of it (a session its report gave). Default its rule says. */
+  readonly isInstitutions?: boolean | undefined;
   /** The practice's own rule (`billing.dueDays`) when it is not said. */
   readonly dueOn?: string | null | undefined;
 };
@@ -154,12 +156,14 @@ const createCharges = (
     price,
     discount,
     institution,
+    isInstitutions,
   }: {
     readonly product: string;
     readonly quantity: number;
     readonly price: number;
     readonly discount: number;
     readonly institution: string | null;
+    readonly isInstitutions: boolean;
   }) => {
     if (discount > price * quantity)
       throw practiceError(
@@ -171,7 +175,9 @@ const createCharges = (
     const share =
       institution === null || isService.get(product) === undefined
         ? 0
-        : prices.shareOf({ service: product, institution, total, quantity });
+        : isInstitutions
+          ? total
+          : prices.shareOf({ service: product, institution, total, quantity });
     return {
       quantity: quantity * 10_000,
       unit_price: rescale(price, 2, 4),
@@ -226,6 +232,7 @@ const createCharges = (
     source,
     staff = null,
     institution = institutionOn(client, on),
+    isInstitutions = false,
     dueOn,
   }) => {
     const file = needFile(world, client);
@@ -246,6 +253,7 @@ const createCharges = (
         quantity,
         discount,
         institution,
+        isInstitutions,
         price:
           price ??
           prices.resolve({ service: product, institution, date: on }).price,
@@ -281,6 +289,11 @@ const createCharges = (
               patch.institution === undefined
                 ? row.institution_account_id
                 : patch.institution,
+            // What it paid whole it goes on paying whole, until another one is named.
+            isInstitutions:
+              patch.institution === undefined &&
+              row.institution_share > 0 &&
+              row.client_share === 0,
           })
         )
       )
@@ -298,8 +311,11 @@ const createCharges = (
     change,
     openShare,
     clientShareOf: ({ client, ...line }) =>
-      amountsOf({ ...line, institution: institutionOn(client, clock.today()) })
-        .client_share,
+      amountsOf({
+        ...line,
+        institution: institutionOn(client, clock.today()),
+        isInstitutions: false,
+      }).client_share,
     plan: (id, plan, share = 0) => {
       const row = needLive(id);
       settle(

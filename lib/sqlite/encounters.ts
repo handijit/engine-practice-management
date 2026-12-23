@@ -42,6 +42,8 @@ type KeptService = {
   readonly planItem: string | null;
   /** How many of them a right of the file covered. */
   readonly covered: number;
+  /** How many of the covered an institution gave: they are charged to it. */
+  readonly given: number;
   /** How many of them were charged before, at the desk. */
   readonly charged: number;
 };
@@ -448,16 +450,15 @@ const createEncounters = (
           planItem,
           charged,
           // A plan's item has its own price; a right is not spent on it.
-          covered:
-            planItem === null
-              ? rights.use({
-                  client: row.client_id,
-                  service,
-                  quantity: quantity - charged,
-                  on,
-                  source: sourceOf(id),
-                })
-              : 0,
+          ...(planItem === null
+            ? rights.use({
+                client: row.client_id,
+                service,
+                quantity: quantity - charged,
+                on,
+                source: sourceOf(id),
+              })
+            : { covered: 0, given: 0 }),
         };
       }
     );

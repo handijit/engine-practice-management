@@ -6,6 +6,8 @@ import type {
   SampleScript,
 } from "@handijitcom/engine-kit/sqlite";
 
+import { SETUP_SETTING } from "@handijitcom/engine-practice-management";
+
 import { PRACTICE_MIGRATION_CHAIN } from "../chain";
 import type { PracticeWorld } from "../world";
 
@@ -29,16 +31,21 @@ const PARTS: readonly SamplePart[] = [
   ["practice_service", "product_id"],
 ];
 
+/** A sector's sample, told what the first start chose (`setup.options`). */
+type PracticeSampleScript = SampleScript<{
+  readonly chosen: readonly string[];
+}>;
+
 /** `sample`: the sector's sample through the engine's own operations, removed row by row. */
 const sampleModule = (
-  { clock, data, operations, ops, services, undo }: PracticeWorld,
+  { clock, data, operations, ops, services, settings, undo }: PracticeWorld,
   {
     script,
     startDay,
     modules,
     parts,
   }: {
-    readonly script: SampleScript;
+    readonly script: PracticeSampleScript;
     /** Writes what a new day brings: whom to call. */
     readonly startDay: () => void;
     /** The sector's tables, and which of them are parts of another record. */
@@ -50,7 +57,10 @@ const sampleModule = (
     data,
     // Today's calls are written with it, not by the coming night.
     script: (call, context) => {
-      script(call, context);
+      script(call, {
+        ...context,
+        chosen: settings.read(SETUP_SETTING) as readonly string[],
+      });
       startDay();
     },
     ops,
@@ -79,4 +89,5 @@ const sampleModule = (
     },
   });
 
+export type { PracticeSampleScript };
 export { sampleModule };

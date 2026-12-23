@@ -43,6 +43,8 @@ type PracticeLists = {
   readonly planPhases: readonly string[];
   /** Why an item of a plan is given up. */
   readonly declineReasons: readonly string[];
+  /** Why an appointment was missed; default none: it is marked without a question. */
+  readonly absenceReasons: readonly string[];
   /** What a document of a file may be, beside the papers the services ask for. */
   readonly documentTypes: readonly string[];
   /** The kinds of goods a new file begins with. */
@@ -54,6 +56,7 @@ const NO_LISTS: PracticeLists = {
   labShades: [],
   planPhases: [],
   declineReasons: [],
+  absenceReasons: [],
   documentTypes: [],
   productGroups: PRODUCT_GROUPS,
 };

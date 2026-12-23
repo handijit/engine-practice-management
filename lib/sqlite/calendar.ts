@@ -38,6 +38,8 @@ type Visit = {
   readonly address: string;
   readonly confirmedAt: string | null;
   readonly cancelClass: "late" | "on_time" | null;
+  /** Why nobody came, or in a group why somebody did not, by the file's id (`who` for one person). */
+  readonly absences: Readonly<Record<string, string>>;
   readonly startsAt: string;
   readonly endsAt: string;
   readonly status: AppointmentStatus;
@@ -109,7 +111,11 @@ type PracticeCalendar = {
   readonly leave: (id: string, nights: number) => void;
   /** Takes "geldi", "yapıldı" or "gelmedi" back to a planned appointment. */
   readonly reopen: (id: string) => void;
-  readonly noShow: (id: string, clientId?: string | null) => void;
+  readonly noShow: (
+    id: string,
+    clientId?: string | null,
+    reason?: string
+  ) => void;
   readonly cancel: (
     id: string,
     how: { readonly reason: string; readonly by: "client" | "practice" }
@@ -189,6 +195,7 @@ const createCalendar = ({
       address: row["address"] as string,
       confirmedAt: row["confirmed_at"] as string | null,
       cancelClass: row["cancel_class"] as Visit["cancelClass"],
+      absences: JSON.parse(row["absences_json"] as string) as Visit["absences"],
       startsAt: kept.startsAt,
       endsAt: kept.endsAt,
       status: isOpen
@@ -615,6 +622,20 @@ const createCalendar = ({
     );
   };
 
+  /** Keeps why a file did not come; empty when it came after all. */
+  const sayAbsence = (
+    found: Visit,
+    clientId: string | null,
+    reason: string
+  ): void => {
+    const file = found.isGroup ? (clientId as string) : "who";
+    const { [file]: before = "", ...others } = found.absences;
+    if (before === reason) return;
+    table.update(found.id, found.version, {
+      absences_json: reason === "" ? others : { ...others, [file]: reason },
+    });
+  };
+
   const arrive: PracticeCalendar["arrive"] = (id, clientId = null) => {
     const found = visit(id);
     if (found.isGroup) {
@@ -626,6 +647,7 @@ const createCalendar = ({
         "present",
         "manual"
       );
+      sayAbsence(found, clientId, "");
       hooks.events.emit({
         type: "practice.appointment.no_show_undone",
         appointmentId: id,
@@ -690,6 +712,7 @@ const createCalendar = ({
         "Bu randevu geri alınacak durumda değil."
       );
     setStatus(found, "booked");
+    sayAbsence(found, null, "");
     if (found.status === "no_show")
       hooks.events.emit({
         type: "practice.appointment.no_show_undone",
@@ -700,7 +723,11 @@ const createCalendar = ({
       hooks.events.emit({ type: "practice.stay.reopened", appointmentId: id });
   };
 
-  const noShow: PracticeCalendar["noShow"] = (id, clientId = null) => {
+  const noShow: PracticeCalendar["noShow"] = (
+    id,
+    clientId = null,
+    reason = ""
+  ) => {
     const found = visit(id);
     if (found.startsAt > nowWall())
       throw practiceError(
@@ -718,6 +745,7 @@ const createCalendar = ({
       needOpen(id);
       setStatus(found, "no_show");
     }
+    sayAbsence(found, clientId, reason);
     hooks.events.emit({
       type: "practice.appointment.no_show",
       appointmentId: id,

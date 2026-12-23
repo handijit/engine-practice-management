@@ -10,7 +10,6 @@ import type {
   EngineModule,
   OperationTable,
   SamplePart,
-  SampleScript,
   SetupScript,
 } from "@handijitcom/engine-kit/sqlite";
 
@@ -50,6 +49,7 @@ import { ensureQuoteSeries, quotesModule } from "./modules/quotes";
 import { receptionModule } from "./modules/reception";
 import { retentionModule } from "./modules/retention";
 import { sampleModule } from "./modules/sample";
+import type { PracticeSampleScript } from "./modules/sample";
 import { createPrices, servicesModule } from "./modules/services";
 import { shellModule } from "./modules/shell";
 import { staffModule } from "./modules/staff";
@@ -62,12 +62,14 @@ import { createReception } from "./reception";
 import { createPracticeStock } from "./stock";
 import type { PracticeStock } from "./stock";
 import { createRights } from "./rights";
+import type { PracticeRights } from "./rights";
 import { ENGINE } from "./schema";
 import { createWorld } from "./world";
 import type { PracticeWorld } from "./world";
 
 /** What the sector's own work does with the engine's: a vaccine given leaves the stock and is owed. */
 type SectorEngine = {
+  readonly rights: Pick<PracticeRights, "give" | "takeBack">;
   readonly stock: Pick<PracticeStock, "giveBack" | "use">;
 };
 
@@ -94,7 +96,7 @@ type PracticeDataHostOptions = {
     ) => readonly ReportDefinition[];
     /** Writes the ready lists into a new file, once, before the first start asks anything. */
     readonly setup?: SetupScript;
-    readonly sample?: SampleScript;
+    readonly sample?: PracticeSampleScript;
     /** The sector's tables that are whole only with the record they hang on, by their column. */
     readonly sampleParts?: readonly SamplePart[];
   };
@@ -110,7 +112,7 @@ const TAKEN_WHEN_FULL = [
   "retention.repeat",
 ] as const;
 
-const NO_SAMPLE: SampleScript = () => undefined;
+const NO_SAMPLE: PracticeSampleScript = () => undefined;
 
 /**
  * The data process's host of a program on the engine. The file keeps health records, so it is
@@ -177,8 +179,8 @@ const createPracticeDataHost = ({
         ...formsModule(world),
         ...staffModule(world),
         ...servicesModule(world),
-        ...plansModule(world, plans),
-        ...calendarModule(world, calendar),
+        ...plansModule(world, { plans, rights }),
+        ...calendarModule(world, { calendar, rights }),
         ...encountersModule(world, encounters),
         ...messagingModule(world),
         ...followupsModule(world),
@@ -207,7 +209,7 @@ const createPracticeDataHost = ({
           modules: sector.modules ?? [],
           parts: sector.sampleParts ?? [],
         }),
-        ...sector.operations?.(world, { stock }),
+        ...sector.operations?.(world, { rights, stock }),
       };
       registerOutputs(world, accounts);
       registerCareOutputs(world, { calendar, encounters, plans }, operations);

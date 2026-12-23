@@ -107,7 +107,7 @@ const StaffPage = ({
           }
         : {})}
       routeOf={(next) => ({ view: "staff", tab: next })}
-      placeholder="Ad ya da telefon"
+      placeholder="Ad, görev ya da telefon"
       onOpen={open}
       columns={[
         nameColumn,

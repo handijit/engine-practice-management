@@ -20,6 +20,7 @@ import type { BookingAsk } from "./dialogs/booking";
 import { LeaveDialog } from "./dialogs/leave";
 import { Message, visitAsks } from "./dialogs/message";
 import type { MessageTo, Recipient } from "./dialogs/message";
+import { AbsenceDialog } from "./dialogs/absence";
 import { VisitCancelDialog } from "./dialogs/visit-cancel";
 import { DetailDrawer, Facts } from "./drawer";
 import type { DrawerAct } from "./drawer";
@@ -57,6 +58,7 @@ type VisitPaper = { readonly label: string; readonly output: string };
 
 type Shown =
   | { readonly kind: "book"; readonly ask: BookingAsk }
+  | { readonly kind: "absence"; readonly client: string | null }
   | { readonly kind: "cancel" }
   | { readonly kind: "leave" }
   | { readonly kind: "message"; readonly to: MessageTo };
@@ -92,6 +94,11 @@ const VisitDrawer = ({
       await call(channel, { appointment: id, ...more });
       changed();
     });
+  /** Marks who did not come; a program with a list of reasons asks why. */
+  const missed = (client: string | null): void =>
+    profile.lists.absenceReasons.length > 0
+      ? setShown({ kind: "absence", client })
+      : run("calendar.noShow", client === null ? {} : { client });
   const encounter = (): void =>
     void act(() => openEncounter({ appointment: id }));
   const close = (): void => setShown(null);
@@ -179,7 +186,7 @@ const VisitDrawer = ({
       onClick: () => void print({ output, record: id }),
     })),
     ...(now.group === null && isWaiting(now.status)
-      ? [{ label: "Gelmedi", onClick: () => run("calendar.noShow") }]
+      ? [{ label: "Gelmedi", onClick: () => missed(null) }]
       : []),
     ...(now.group === null &&
     (now.status === "arrived" ||
@@ -265,6 +272,9 @@ const VisitDrawer = ({
                       value: now.cancelReason,
                       isWide: true,
                     },
+                now.absences["who"] === undefined
+                  ? null
+                  : { label: "Gelmeme nedeni", value: now.absences["who"] },
                 now.note === ""
                   ? null
                   : { label: "Not", value: now.note, isWide: true },
@@ -290,7 +300,13 @@ const VisitDrawer = ({
                       return mark === undefined ? (
                         "–"
                       ) : (
-                        <StatusBadge tone={mark.tone}>{mark.label}</StatusBadge>
+                        <>
+                          <StatusBadge tone={mark.tone}>
+                            {mark.label}
+                          </StatusBadge>
+                          {now.absences[row.client] !== undefined &&
+                            ` ${String(now.absences[row.client])}`}
+                        </>
                       );
                     },
                   },
@@ -305,12 +321,9 @@ const VisitDrawer = ({
                           variant={UIVariant.GHOST}
                           size={UISize.XSMALL}
                           onClick={() =>
-                            run(
-                              row.mark === "present"
-                                ? "calendar.noShow"
-                                : "calendar.arrive",
-                              { client: row.client }
-                            )
+                            row.mark === "present"
+                              ? missed(row.client)
+                              : run("calendar.arrive", { client: row.client })
                           }
                         >
                           {row.mark === "present" ? "Gelmedi" : "Geldi"}
@@ -328,6 +341,17 @@ const VisitDrawer = ({
           ask={shown.ask}
           onClose={close}
           onBooked={() => {
+            close();
+            changed();
+          }}
+        />
+      )}
+      {shown?.kind === "absence" && (
+        <AbsenceDialog
+          appointment={id}
+          client={shown.client}
+          onClose={close}
+          onDone={() => {
             close();
             changed();
           }}

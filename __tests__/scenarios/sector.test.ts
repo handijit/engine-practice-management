@@ -20,7 +20,10 @@ import {
   definePracticeProgram,
   phasesOf,
 } from "@handijitcom/engine-practice-management";
-import type { PracticeWorld } from "@handijitcom/engine-practice-management/sqlite";
+import type {
+  PracticeWorld,
+  SectorEngine,
+} from "@handijitcom/engine-practice-management/sqlite";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
@@ -176,6 +179,9 @@ describe("a program's sector", () => {
       }),
       sector: {
         setup,
+        sample: (call, { chosen }) => {
+          for (const name of chosen) call("staff.skill:save", { name });
+        },
         reports: (term, program) => {
           seen.push(`${term("staff")} ${String(program.plans.isPriced)}`);
           return [];
@@ -210,6 +216,11 @@ describe("a program's sector", () => {
     });
     expect(reports()).not.toContain("plan-decisions");
     expect(seen.at(-1)).toBe("Öğretmen false");
+    // The sample is written for the kind that was chosen.
+    practice.call("sample.load");
+    expect(practice.list("staff.skill").rows.map(({ name }) => name)).toContain(
+      "school"
+    );
   });
 
   it("takes its own lists in from a spreadsheet and writes them out", () => {
@@ -324,6 +335,68 @@ describe("a program's sector", () => {
         ({ reports }) => reports.map(({ id }) => id)
       )
     ).toEqual(expect.not.arrayContaining(["plan-decisions"]));
+  });
+
+  it("gives sessions by a report, and ends what is left of them when it is taken back", () => {
+    let rights: SectorEngine["rights"] | undefined;
+    const practice = openPractice({
+      sector: {
+        operations: (_world, engine) => {
+          rights = engine.rights;
+          return {};
+        },
+      },
+    });
+    const { add, call, client, employee } = practice;
+    const [ece, can] = [client("Ece Kaya"), client("Can Demir")];
+    const lesson = add("services.service", {
+      name: "Bireysel seans",
+      sale_price: 1_000_000,
+      vat_rate: 1_000,
+      duration: 40,
+    });
+    const give = (of: Row, id: string, amount: number, from = "2026-01-01") =>
+      rights?.give({
+        client: of.id,
+        service: lesson.id,
+        source: "report",
+        amount,
+        from,
+        to: null,
+        id,
+      });
+    const left = (of: Row): number =>
+      call<{ services: { remaining: number }[] }>("plans.entitlement.balance", {
+        client: of.id,
+      }).services.reduce((sum, { remaining }) => sum + remaining, 0);
+    give(ece, "r1", 8);
+    give(ece, "r2", 2);
+    give(can, "r3", 4);
+    // One session of Can's is used; Ece's are not.
+    const { ids } = call<{ ids: string[] }>("encounters.open", {
+      client: can.id,
+      staff: employee("Dr. Ali").id,
+      kind: "Seans",
+    });
+    call("encounters.close", {
+      encounter: ids[0],
+      services: [{ service: lesson.id }],
+    });
+    expect([left(ece), left(can)]).toEqual([10, 3]);
+    rights?.takeBack(ece.id, "report", "r1", "Rapor kapandı.");
+    rights?.takeBack(can.id, "report", "r3", "Rapor kapandı.");
+    expect([left(ece), left(can)]).toEqual([2, 0]);
+    // A right of a month to come is taken back before it begins.
+    give(ece, "r4", 6, "2999-01-01");
+    rights?.takeBack(ece.id, "report", "r4", "Rapor kapandı.");
+    expect(
+      call<{ rights: { state: string }[] }>("plans.entitlement.balance", {
+        client: ece.id,
+      }).rights.map(({ state }) => state)
+    ).not.toContain("pending");
+    // What is over is not taken back twice.
+    rights?.takeBack(ece.id, "report", "r1", "Rapor kapandı.");
+    expect(left(ece)).toBe(2);
   });
 
   it("begins with the program's own kinds of goods", () => {

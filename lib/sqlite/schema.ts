@@ -256,6 +256,8 @@ const TABLES = {
       // When each file was last told it is coming, by the file's id.
       reminded_json: object,
       cancel_class: optionalChoice(["on_time", "late"]),
+      // Why somebody did not come: `who`, or in a group by the file's id.
+      absences_json: object,
     },
     unique: [["source_type", "source_id"]],
     index: [["client_id"], ["group_id"]],

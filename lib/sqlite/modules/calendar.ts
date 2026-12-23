@@ -51,6 +51,7 @@ import { day, id, nothing, reason } from "../input";
 import { PRACTICE_TABLE } from "../schema";
 import { undoable } from "../undoable";
 import { fileNameOf, namesOf, staffNameOf } from "../names";
+import type { PracticeRights } from "../rights";
 import type { PracticeWorld } from "../world";
 
 const wallTime = z
@@ -306,7 +307,10 @@ const preferenceOf = (row: Readonly<Record<string, unknown>>): Preference => ({
 /** `calendar`: the hours that are given, and to whom. */
 const calendarModule = (
   world: PracticeWorld,
-  calendar: PracticeCalendar
+  {
+    calendar,
+    rights,
+  }: { readonly calendar: PracticeCalendar; readonly rights: PracticeRights }
 ): OperationTable => {
   const {
     bridge,
@@ -404,6 +408,19 @@ const calendarModule = (
       [clientId, clientId, ...params],
       { order, limit }
     );
+  /** How many hours of a service a file was given in a month and has not used yet. */
+  const promisedIn = (
+    clientId: string,
+    service: string,
+    month: string
+  ): number =>
+    ofClient(
+      clientId,
+      "x.status IN ('booked','planned','arrived') AND substr(x.starts_at, 1, 7) = ?",
+      [month],
+      "ASC",
+      100
+    ).filter((line) => line.service === service).length;
   const nameOfStaff = (staffId: string | null): string | null =>
     staffNameOf(world, staffId);
   const labelOf = (status: string): string =>
@@ -872,6 +889,8 @@ const calendarModule = (
             interval: z.number().int().min(1).max(12).default(1),
             count: z.number().int().min(1).max(120).optional(),
             until: day.optional(),
+            /** No more in a month than the file still has a right to, those already given counted. */
+            withinRights: z.boolean().default(false),
             minutes,
             note: z.string().max(1000).optional(),
             ...holds,
@@ -882,6 +901,13 @@ const calendarModule = (
               until !== undefined ||
               planItems !== undefined,
             { message: "Kaç randevu olacağını yazın.", path: ["count"] }
+          )
+          .refine(
+            ({ client, withinRights }) => !withinRights || client != null,
+            {
+              message: "Dosyayı seçin.",
+              path: ["client"],
+            }
           ),
         undo: "Randevular yazıldı",
         run: ({
@@ -892,6 +918,7 @@ const calendarModule = (
           interval,
           count = planItems?.length ?? 120,
           until,
+          withinRights,
           service,
           ...booking
         }) => {
@@ -911,7 +938,7 @@ const calendarModule = (
             from,
             last
           );
-          const results = days.map(({ date }, index) => {
+          const results = days.flatMap(({ date }, index) => {
             const planItem = planItems?.[index];
             const chosen =
               planItem === undefined
@@ -925,15 +952,24 @@ const calendarModule = (
                   )?.id;
             if (typeof chosen !== "string")
               throw practiceError("INVALID", "Hizmet seçin.", "service");
+            const client = booking.client as string;
+            if (
+              withinRights &&
+              rights.left(client, chosen, date) <=
+                promisedIn(client, chosen, date.slice(0, 7))
+            )
+              return [];
             const startsAt = `${date}T${time}`;
-            return attempt(startsAt, () =>
-              calendar.book({
-                ...booking,
-                service: chosen,
-                planItem: planItem ?? null,
-                startsAt,
-              })
-            );
+            return [
+              attempt(startsAt, () =>
+                calendar.book({
+                  ...booking,
+                  service: chosen,
+                  planItem: planItem ?? null,
+                  startsAt,
+                })
+              ),
+            ];
           });
           return {
             booked: results.filter((result) => result.id !== null),
@@ -1041,15 +1077,19 @@ const calendarModule = (
         },
       }),
       "calendar.noShow": operation({
-        input: z.object({ appointment: id, client: optionalId }),
+        input: z.object({
+          appointment: id,
+          client: optionalId,
+          reason: z.string().trim().max(120).default(""),
+        }),
         write: true,
-        run: ({ appointment, client }) =>
+        run: ({ appointment, client, reason }) =>
           undoable(
             operations,
             "Gelmedi",
             settings.read("calendar.noShowFee") !== 0,
             () => {
-              calendar.noShow(appointment, client);
+              calendar.noShow(appointment, client, reason);
               return { id: appointment };
             }
           ),

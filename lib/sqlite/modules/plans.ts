@@ -28,18 +28,14 @@ import { needFile } from "../client";
 import { day, id, reason } from "../input";
 import { itemTotal, stagesOf } from "../plans";
 import type { PlanItemRow, PlanRow, PracticePlans } from "../plans";
-import { kindOf, serviceOf } from "../rights";
+import { ENTITLEMENT_SOURCES, kindOf, serviceOf } from "../rights";
+import type { PracticeRights } from "../rights";
 import { PRACTICE_TABLE } from "../schema";
 import { undoable } from "../undoable";
 import { namesOf } from "../names";
 import type { PracticeWorld } from "../world";
 import { createPrices } from "./services";
 
-const ENTITLEMENT_SOURCES = {
-  package: "practice.package_sale",
-  report: "practice.report",
-  approval: "practice.approval",
-} as const;
 /** What a plan still costs or costs in all: its items in some of their states, in kuruş. */
 const sumOf = (statuses: string): string =>
   `(SELECT COALESCE(SUM(i.quantity * i.unit_price - i.discount), 0) FROM practice_plan_item i
@@ -361,7 +357,10 @@ const labelOf = (
 /** `plans`: what is going to be done for a file, and the sessions it has a right to. */
 const plansModule = (
   world: PracticeWorld,
-  plans: PracticePlans
+  {
+    plans,
+    rights,
+  }: { readonly plans: PracticePlans; readonly rights: PracticeRights }
 ): OperationTable => {
   const { bridge, clock, data, hooks, operations, program, services } = world;
   const { entitlement } = services;
@@ -694,16 +693,14 @@ const plansModule = (
               }))
             : [{ startsOn: from, expiresOn: to, sourceId }];
           for (const part of parts)
-            entitlement.packages.grant({
-              ownerType: PRACTICE_RECORD_TYPES.client,
-              ownerId: client,
-              kind: kindOf(service),
-              unit: "session",
+            rights.give({
+              client,
+              service,
+              source,
               amount,
-              startsOn: part.startsOn,
-              ...(part.expiresOn === null ? {} : { expiresOn: part.expiresOn }),
-              sourceType: ENTITLEMENT_SOURCES[source],
-              sourceId: part.sourceId,
+              from: part.startsOn,
+              to: part.expiresOn,
+              id: part.sourceId,
               note,
             });
           return { id: sourceId, count: parts.length };

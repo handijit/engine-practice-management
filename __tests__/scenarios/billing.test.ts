@@ -94,6 +94,44 @@ const only = (clinic: Clinic): Charge => {
   return clinic.open((rows[0] as Row).id);
 };
 
+describe("a session an institution's report gave", () => {
+  it("is the institution's to pay, whole; the one after them is the client's (S06)", () => {
+    const clinic = openClinic();
+    const { ayse, axa, balance, call, charges, exam, owedBy, see } = clinic;
+    const right = (service: Row, amount: number): void => {
+      call("plans.entitlement.grant", {
+        client: ayse.id,
+        service: service.id,
+        source: "report",
+        amount,
+        from: DAY,
+        to: "2027-01-31",
+        monthly: true,
+      });
+    };
+    const account = axa["account_id"] as string;
+    right(exam, 1);
+    // Nobody to pay it: the right is spent and nothing is written.
+    see([{ service: exam.id }]);
+    expect(charges()).toEqual([]);
+    clinic.add("party.coverage", { client: ayse.id, institution: axa.id });
+    const group = clinic.service("Grup seansı", 400);
+    right(group, 2);
+    const session = see([{ service: group.id, quantity: 3 }]);
+    expect(owedBy(account)).toBe(tl(800));
+    expect(balance()).toBe(tl(400));
+    const given = charges().find(
+      (row) => row["institution_share"] === tl(800)
+    ) as Row;
+    // Its price corrected, it is still the institution's alone.
+    call("billing.charge.change", { charge: given.id, price: tl(500) });
+    expect(owedBy(account)).toBe(tl(1000));
+    call("billing.charge.change", { charge: given.id, price: tl(400) });
+    call("encounters.reopen", { encounter: session, reason: "Yanlış" });
+    expect([owedBy(account), balance()]).toEqual([0, 0]);
+  });
+});
+
 describe("what an encounter charges", () => {
   it("is owed by the file and by its institution, each its part (S03)", () => {
     const clinic = openClinic();

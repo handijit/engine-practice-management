@@ -116,6 +116,12 @@ const billingModule = (
     for (const row of charges.ofSource(source)) charges.cancel(row.id, why);
   };
 
+  /** The sessions of an encounter that an institution gave, beside what the client owes of it. */
+  const givenSource = (encounterId: string) => ({
+    type: encounter,
+    id: `${encounterId}|given`,
+  });
+
   // --- The work writes its charge -------------------------------------------------------------
   hooks.events.on(
     "practice.encounter.closed",
@@ -131,28 +137,39 @@ const billingModule = (
       for (const {
         charged,
         covered,
+        given,
         planItem: item,
         price,
         quantity,
         service,
-      } of done)
-        // A plan's item is charged once it is finished; what a right covers was paid before.
+      } of done) {
+        const work = {
+          client: clientId,
+          product: service,
+          on,
+          price,
+          source: { type: encounter, id: encounterId },
+          staff: staffId,
+        };
+        // A plan's item is charged once it is finished; what a bought right covers was paid before.
         if (item === null && quantity > covered + charged)
+          charges.post({ ...work, quantity: quantity - covered - charged });
+        // What an institution's report gave is its to pay, whole.
+        if (given > 0 && charges.institutionOn(clientId, on) !== null)
           charges.post({
-            client: clientId,
-            product: service,
-            on,
-            quantity: quantity - covered - charged,
-            price,
-            source: { type: encounter, id: encounterId },
-            staff: staffId,
+            ...work,
+            source: givenSource(encounterId),
+            quantity: given,
+            isInstitutions: true,
           });
+      }
     }
   );
   hooks.events.on(
     "practice.encounter.reopened",
     ({ encounterId, reason: why }) => {
       cancelAll({ type: encounter, id: encounterId }, why);
+      cancelAll(givenSource(encounterId), why);
     }
   );
   hooks.events.on(

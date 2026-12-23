@@ -169,8 +169,10 @@ type PracticeEvent =
         /** In kuruş, for one; null for the price list's. */
         readonly price: number | null;
         readonly planItem: string | null;
-        /** How many of them a right of the file covered: they are not charged. */
+        /** How many of them a right of the file covered: the client is not charged. */
         readonly covered: number;
+        /** How many of the covered an institution gave: they are charged to it. */
+        readonly given: number;
         /** How many of them were charged before, at the desk. */
         readonly charged: number;
       }[];
