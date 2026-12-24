@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { attach } from "../support/documents";
 import { DAY, openPractice } from "../support/practice";
-import type { Practice } from "../support/practice";
+import type { Practice, Values } from "../support/practice";
 
 const merge = (clinic: Practice, keep: string, gone: string) =>
   clinic.call("party.duplicates.merge", {
@@ -246,6 +246,106 @@ describe("a merge taken back", () => {
       expect(clinic.refusal("party.duplicates.unmerge", taken)).toBe("BLOCKED");
       expect(clinic.refusal("party.client:get", gone.id)).toBe("NOT_FOUND");
     }
+  });
+
+  it("is refused once what the merge wrote was written over", () => {
+    const clinic = openPractice();
+    const ece = clinic.owner("Ece Kaya");
+    const kept = clinic.animal("Pamuk", ece, { alert_note: "Isırır" });
+    const gone = clinic.animal("Pamuk", ece, { alert_note: "Alerjik" });
+    merge(clinic, kept.id, gone.id);
+    clinic.change("party.animal", clinic.get("party.animal", kept.id), {
+      alert_note: "Sakin",
+    });
+    expect(
+      clinic.refusal("party.duplicates.unmerge", {
+        keep: kept.id,
+        merge: gone.id,
+      })
+    ).toBe("BLOCKED");
+    expect(clinic.get("party.animal", kept.id)["alert_note"]).toBe("Sakin");
+  });
+
+  it("is refused while another file has the number of the one that comes back", () => {
+    const clinic = openPractice();
+    const ece = clinic.owner("Ece Kaya");
+    const kept = clinic.animal("Pamuk", ece, { microchip: "900001" });
+    const gone = clinic.animal("Pamuk", ece, { microchip: "900002" });
+    merge(clinic, kept.id, gone.id);
+    const other = clinic.animal("Duman", ece, { microchip: "900002" });
+    const taken = { keep: kept.id, merge: gone.id };
+    expect(clinic.refusal("party.duplicates.unmerge", taken)).toBe("BLOCKED");
+    clinic.change("party.animal", other, { microchip: "900003" });
+    clinic.call("party.duplicates.unmerge", taken);
+    expect(clinic.get("party.animal", gone.id)["microchip"]).toBe("900002");
+  });
+
+  it("is found however much was written for other files since", () => {
+    const clinic = openPractice();
+    const ece = clinic.owner("Ece Kaya");
+    const [kept, gone] = [
+      clinic.animal("Pamuk", ece),
+      clinic.animal("Pamuk", ece),
+    ];
+    const { journal } = clinic.engine().data;
+    merge(clinic, kept.id, gone.id);
+    const after = journal.lastSeq();
+    while (journal.lastSeq() < after + 1000) clinic.owner("Can Ak");
+    clinic.call("party.duplicates.unmerge", { keep: kept.id, merge: gone.id });
+    expect(clinic.list("party.animal").total).toBe(2);
+  });
+
+  it("leaves a call made since with the file it was for", () => {
+    const clinic = openPractice();
+    const [kept, gone] = [clinic.client("Ali Can"), clinic.client("Ali Can")];
+    const { id } = clinic.call<{ id: string }>("followups.add", {
+      client: gone.id,
+      dueOn: DAY,
+      detail: "Kontrol",
+    });
+    merge(clinic, kept.id, gone.id);
+    const call = () =>
+      clinic.read<{ status: string; subject_id: string; version: number }>(
+        "SELECT status, subject_id, version FROM reminder_followup WHERE id = ?",
+        id
+      )[0];
+    clinic.call("followups.result", {
+      id,
+      version: call()?.version,
+      outcome: "declined",
+    });
+    const { status } = call() ?? {};
+    clinic.call("party.duplicates.unmerge", { keep: kept.id, merge: gone.id });
+    expect(call()).toMatchObject({ status, subject_id: gone.id });
+  });
+
+  it("gives back the calls that came with a file and a night closed", () => {
+    const clinic = openPractice();
+    const [kept, ...gone] = [1, 2, 3].map(() => clinic.client("Ali Can"));
+    const keep = kept?.id as string;
+    for (const { id } of gone)
+      attach(clinic, id, "Rapor", { expiresOn: "2027-01-02" });
+    clinic.call("followups.scan");
+    const calls = () =>
+      clinic.read(
+        `SELECT id, subject_id, status FROM reminder_followup
+         WHERE deleted_at IS NULL ORDER BY id`
+      );
+    const before = calls();
+    expect(before).toHaveLength(2);
+    for (const { id } of gone) merge(clinic, keep, id);
+    // Nobody is called for a paper that ran out three months ago.
+    clinic.later(120);
+    clinic.call("shell.day.start");
+    expect(calls()).toMatchObject([
+      { subject_id: keep, status: "closed" },
+      { subject_id: keep, status: "closed" },
+    ]);
+    for (const { id } of gone.toReversed())
+      clinic.call("party.duplicates.unmerge", { keep, merge: id });
+    expect(calls()).toEqual(
+      before.map((row) => ({ ...(row as Values), status: "closed" }))
+    );
   });
 
   it("is not offered for one an earlier version made", () => {

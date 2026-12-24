@@ -224,7 +224,7 @@ describe("a service", () => {
 
   it("takes a paper by its file, or by its number and last day where the service says so", () => {
     const clinic = openPractice();
-    const titles = ["Rapor", "Sevk", "Poliçe", "Sigorta"];
+    const titles = ["Rapor", "Sevk", "Poliçe", "Sigorta", "Pasaport"];
     const made = service(clinic, "Ameliyat", {
       checklist: [
         { title: "Veli izni" },
@@ -239,6 +239,8 @@ describe("a service", () => {
     note(clinic, client.id, "Sevk", { expiresOn: "2027-06-01" });
     note(clinic, client.id, "Poliçe", { number: "12" });
     note(clinic, client.id, "Sigorta");
+    // Of two written for one paper, the one nearer to being whole counts.
+    note(clinic, client.id, "Sevk");
     attach(clinic, client.id, "Kan", { category: "Tahlil" });
     const items = () =>
       clinic.call<{ items: Row[] }>("services.checklist", {
@@ -268,6 +270,8 @@ describe("a service", () => {
         lacksFile: false,
         lacks: ["Belge no", "Son geçerlilik tarihi"],
       },
+      // Nothing is written of it yet: the paper itself is missing, not a field of one.
+      { title: "Pasaport", ...missing, lacksFile: false, lacks: [] },
       { title: "Tahlil", ...there },
     ]);
     // A list written by 1.0.0 is bare titles: every one of its papers needs its file.

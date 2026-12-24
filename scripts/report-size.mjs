@@ -4,11 +4,13 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 // The ES module of each entry is what a bundler reads; each has a gzip budget. The files ship
 // unminified with their comments (the consumer's bundler minifies), so the budgets sit a little
 // above the measured size: enough to catch another entry bundled in by a relative import or a
-// peer copied into the build.
+// peer copied into the build. Measured for 1.2.0 (measurements written as a table, stays, sales
+// over the counter, a merge taken back): sqlite 154.2 kB, react 137.3 kB; 2 % is left over, since
+// the gzip of the release runner answers a little more than a Mac's.
 const BUDGETS = {
   "build/index.mjs": 47_000,
-  "build/sqlite.mjs": 148_000,
-  "build/react.mjs": 135_000,
+  "build/sqlite.mjs": 158_000,
+  "build/react.mjs": 140_500,
   "build/testing.mjs": 3_000,
   "build/main.mjs": 2_000,
   "build/preload.mjs": 1_000,

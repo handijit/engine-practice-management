@@ -71,7 +71,7 @@ const mergeLeftovers = (
   const after = liveRows(world);
   const differ = (now: ReadonlyMap<string, readonly string[]>): string[] =>
     [...before].flatMap(([table, rows]) => {
-      const next = now.get(table) ?? [];
+      const next = now.get(table) as readonly string[];
       return [
         ...rows
           .filter((row) => !next.includes(row))

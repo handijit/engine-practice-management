@@ -1,4 +1,4 @@
-import type { Kurus, Pct2, Price4, Qty4 } from "@handijitcom/decimal";
+import type { Kurus, Price4, Qty4 } from "@handijitcom/decimal";
 import type { ProductDetail } from "@handijitcom/domain-product";
 import type { CommercialDocument } from "@handijitcom/domain-commercial-document";
 import { documentRecordService } from "@handijitcom/domain-commercial-document/sqlite";
@@ -162,7 +162,7 @@ const quotesModule = (
                 quantity: (item.quantity * 10_000) as Qty4,
                 unitPrice: (item.unit_price * 100) as Price4,
                 discountAmount: item.discount as Kurus,
-                vatRate: card.vat.sale.rate ?? (0 as Pct2),
+                vatRate: card.vat.sale.rate,
                 origin: { type: PRACTICE_RECORD_TYPES.planItem, id: item.id },
               };
             }),

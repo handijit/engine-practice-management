@@ -217,11 +217,10 @@ const createInvoices = (
           "WRONG_STATUS",
           "Bu faturanın iade faturası var; artık iptal edilmez."
         );
-      const today = clock.today();
       return documents.cancel(id, {
         reason: "Fatura iptal edildi",
-        // An invoice dated ahead is taken back on its own day.
-        date: invoice.date > today ? invoice.date : today,
+        // The file's day never goes back, so it is never before the invoice's own.
+        date: clock.today(),
       });
     },
     giveBack: (id, { charges: chosen, reason }) => {

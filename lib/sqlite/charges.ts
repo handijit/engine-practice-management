@@ -248,7 +248,7 @@ const createCharges = (
       product_id: product,
       charged_on: on,
       // As it is today: a rate changed later leaves what was charged.
-      vat_rate: card.vat.sale.rate ?? 0,
+      vat_rate: card.vat.sale.rate,
       source_type: source.type,
       source_id: source.id,
       staff_id: staff,

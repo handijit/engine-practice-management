@@ -311,6 +311,17 @@ describe("an invoice", () => {
     );
   });
 
+  it("is cancelled though it was cut while the computer's clock was ahead", () => {
+    const office = openOffice();
+    office.later(3);
+    const { id } = office.issue(office.account, [office.owe(office.exam)]);
+    office.later(-3);
+    office.call("billing.invoice.cancel", { invoice: id });
+    expect(office.open(id)).toMatchObject({
+      document: { status: "cancelled" },
+    });
+  });
+
   it("is made out to a firm or a relative; the debt, the money and the totals stay", () => {
     const office = openOffice();
     const charges = [office.owe(office.exam), office.owe(office.extra)];
@@ -424,11 +435,21 @@ describe("an invoice", () => {
     expect(read(back.id).payer).toMatchObject({ name: "Ayşe Demir" });
     expect(
       office.refusal("billing.invoice.draft", {
-        account: office.axaAccount,
-        charges,
+        account: office.account,
+        charges: [office.owe(office.extra)],
         recipient: "yok",
       })
-    ).not.toBe("");
+    ).toBe("Alıcı bulunamadı.");
+    // Before anything is searched, every card is there to choose from.
+    expect(
+      office.call<{ rows: Values[] }>("billing.invoice.recipients", {}).rows
+    ).toEqual(
+      expect.arrayContaining(
+        ["Ayşe Demir", "Mehmet Demir", "Yıldız Tekstil"].map((name) =>
+          expect.objectContaining({ name })
+        )
+      )
+    );
   });
 
   it("knows what its file misses, and keeps the e-document's number", () => {

@@ -762,6 +762,15 @@ describe("what is left of the corners", () => {
       // Who pays for nobody is found on the page of whose relative they are.
       page: { view: "client", id: child.id },
     });
+    // Once that file is removed there is no page to open.
+    call(
+      "party.client:remove",
+      versionOf(clinic.get("party.client", child.id))
+    );
+    expect(call("party.account.holder", { account: paidBy })).toMatchObject({
+      name: "Oya Ak",
+      page: null,
+    });
   });
 
   it("keeps a file whose laboratory work or agreed plan is not over", () => {

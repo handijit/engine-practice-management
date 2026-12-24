@@ -217,14 +217,19 @@ describe("what an encounter charges", () => {
       expect(only(clinic).debts).toMatchObject([
         { account, isInstitution: false, amount: tl(1000), open: tl(1000) },
       ]);
-      // One payment closes both parts, no kuruş of it twice.
-      call("billing.collect", {
-        account,
-        amount: tl(700),
-        method: "cash",
-        charges: [{ charge: before.id, amount: tl(700) }],
-      });
-      expect(only(clinic).debts).toMatchObject([{ open: tl(300) }]);
+      // A payment closes the parts one after the other, no kuruş of it twice.
+      for (const [lira, left] of [
+        [200, 800],
+        [500, 300],
+      ] as const) {
+        call("billing.collect", {
+          account,
+          amount: tl(lira),
+          method: "cash",
+          charges: [{ charge: before.id, amount: tl(lira) }],
+        });
+        expect(only(clinic).debts).toMatchObject([{ open: tl(left) }]);
+      }
 
       call("billing.charge.change", { charge: before.id, price: tl(800) });
       expect(parts()).toEqual([tl(800)]);

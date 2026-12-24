@@ -359,9 +359,10 @@ const partyModule = (
             .all(accountId) as { id: string; name: string }[];
           const own = services.clientOf(holder.contactId);
           // A relative who pays nothing is on the page of whose relative they are.
-          const [kin] = party.links
+          const kin = party.links
             .relatedTo(holder.contactId)
-            .flatMap(({ contactId }) => services.clientOf(contactId) ?? []);
+            .map(({ contactId }) => services.clientOf(contactId))
+            .find((keys) => keys !== null);
           const file = own?.clientId ?? paidFor[0]?.id ?? kin?.clientId ?? null;
           return {
             name,

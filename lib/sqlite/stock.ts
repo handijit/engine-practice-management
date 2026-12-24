@@ -419,7 +419,7 @@ const createPracticeStock = ({
         const known = variantOf(product).purchasePrice;
         const price =
           line.unitPrice ?? (known === null ? null : Math.round(known / 100));
-        const vatRate = line.vatRate ?? product.vat.purchase.rate ?? 0;
+        const vatRate = line.vatRate ?? product.vat.purchase.rate;
         return { line, product, price, vatRate };
       });
       const sumsWith = (corrections: readonly VatCorrection[]) =>
