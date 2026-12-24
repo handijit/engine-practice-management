@@ -6,6 +6,8 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-24
+
 ### Added
 
 - Every table edits its hand-written values in the cell, through the record's own save; a column that is worked
@@ -16,7 +18,6 @@ All notable changes to this package are documented here. The format follows
 - A goods receipt keeps its VAT by rate (`practice_goods_vat`), and takes the rate and the kuruş of the supplier's
   paper under its lines. `stock.receive` takes `vatRate` on a line and `vatCorrections`; the sums are domain-commercial-document's.
   Peer domain-party ^1.20.0, domain-commercial-document ^2.26.0.
-
 - `billing.invoice.cancel`, "Faturayı iptal et": an invoice cut by mistake stays in the list as "İptal"; the debt and
   the payments stay, and the work is invoiced again.
 - "Fatura alıcısı": an invoice is made out to a firm or a relative while the debt and the payments stay with who
@@ -37,6 +38,14 @@ All notable changes to this package are documented here. The format follows
   ver" on the plan's page.
 - The event `practice.encounter.cancelled`.
 - `RecordTable`, `closed` (`/react`): a sector's own tables are edited, or closed with their reason, as the engine's.
+- Ayarlar › Belge seçenekleri: the logo, the phone, the signature boxes, the VAT column, the photos and a
+  closing note, by document. A consent, a notice, a cash count, a destruction record and a session sheet keep
+  their signature boxes.
+- Ayarlar › Görünüm (the text size) and Yedekleme › Tüm verileri sil come from app-kit 8.16.
+- `outputs.keep`: a final document (a decision's consent, a destruction report) is kept as it was given when it is
+  printed or saved as a PDF. Looking at it (`outputs.render`, `outputs.merge`) keeps nothing. app-kit 8.18 calls it.
+- A printed paper keeps its look (doc-template 1.8): a later theme changes none that is out. The papers of 1.0.0,
+  whose look the file does not hold, get that version's (`first-look-1.0.0.ts`).
 
 ### Changed
 
@@ -49,34 +58,14 @@ All notable changes to this package are documented here. The format follows
 - domain-attachment 2: a document may be written down before its file is there. A consent on paper asks for the file;
   `services.checklist` says `lacksFile`, and asks for
   the file unless the service says the number and the date are enough; the papers of older services ask for it.
-
-### Fixed
-
-- A share of what was invoiced counted a cancelled invoice, and a period that was agreed was not corrected for it.
-
-## [1.1.0] - 2026-12-24
-
-### Added
-
-- Ayarlar › Belge seçenekleri: the logo, the phone, the signature boxes, the VAT column, the photos and a
-  closing note, by document. A consent, a notice, a cash count, a destruction record and a session sheet keep
-  their signature boxes.
-- Ayarlar › Görünüm (the text size) and Yedekleme › Tüm verileri sil come from app-kit 8.16.
-- `outputs.keep`: a final document (a decision's consent, a destruction report) is kept as it was given when it is
-  printed or saved as a PDF. Looking at it (`outputs.render`, `outputs.merge`) keeps nothing. app-kit 8.18 calls it.
-- A printed paper keeps its look (doc-template 1.8): a later theme changes none that is out. The papers of 1.0.0,
-  whose look the file does not hold, get that version's (`first-look-1.0.0.ts`).
-
-### Changed
-
 - The general tour stops at every item of the sidebar, Ayarlar and Yardım included. A sector's own page gives its
   sentence with `SectorPage.about` (required).
 - A printed quote leaves out the "Kod" and "İskonto" columns and the tax and address boxes that are empty.
-
 - `createTestWorld` fails a test whose operation writes outside one transaction (engine-kit 2.25).
 
 ### Fixed
 
+- A share of what was invoiced counted a cancelled invoice, and a period that was agreed was not corrected for it.
 - A receipt on an 80 mm roll prints as long as its content (app-kit 8.18.1); it took 297 mm.
 - An account's statement prints its name, "Hesap dökümü", beside the letterhead (domain-party 1.16).
 
