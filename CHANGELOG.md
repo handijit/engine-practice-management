@@ -6,6 +6,19 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-24
+
+### Added
+
+- Ayarlar › Belge seçenekleri: the logo, the phone, the signature boxes, the VAT column, the photos and a
+  closing note, by document. A consent, a notice, a cash count, a destruction record and a session sheet keep
+  their signature boxes.
+- Ayarlar › Görünüm (the text size) and Yedekleme › Tüm verileri sil come from app-kit 8.16.
+
+### Changed
+
+- A printed quote leaves out the "Kod" and "İskonto" columns and the tax and address boxes that are empty.
+
 ## [1.0.0] - 2026-12-24
 
 ### Added

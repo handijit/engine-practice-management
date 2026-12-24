@@ -95,7 +95,9 @@ const DAILY_TASKS = [
       await dialog(page).getByRole("button", { name: "Kaydet" }).click();
       await dialog(page).waitFor({ state: "hidden" });
       await click(page, "Bitir");
-      await dialog(page).getByLabel("Sonraki kontrol").fill(addMonths(today(), 3));
+      await dialog(page)
+        .getByLabel("Sonraki kontrol")
+        .fill(addMonths(today(), 3));
       await dialog(page).getByRole("button", { name: "Bitir" }).click();
     },
     "Kapandı"
