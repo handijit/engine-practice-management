@@ -19,17 +19,6 @@ const open = (kind: HostKind = "people") => {
   });
   return { practice, program };
 };
-/**
- * Columns of the stock and commission packages' own tables, worked out by the package and not yet
- * said to be so there.
- */
-const OF_A_PACKAGE: ReadonlySet<string> = new Set([
-  "Depoya göre › Elde",
-  "Hareketler › Miktar",
-  "Hakediş dönemleri › Hakediş",
-  "Hakediş › Hesaplanan tutar",
-  "Hakediş › Hakediş",
-]);
 const tabs = (): HTMLElement[] => screen.queryAllByRole("tab");
 const heading = (): string | null | undefined =>
   screen.queryAllByRole("heading")[0]?.textContent;
@@ -78,7 +67,7 @@ test.each(["people", "animals", "plans"] as const)(
     }
     // The sample fills the lists: the walk is not over empty pages.
     expect(tables.size).toBeGreaterThan(20);
-    expect([...found].filter((one) => !OF_A_PACKAGE.has(one))).toEqual([]);
+    expect([...found]).toEqual([]);
   },
   180_000
 );
