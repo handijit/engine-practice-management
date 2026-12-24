@@ -54,7 +54,10 @@ const partyModule = (
   const { bridge, clock, data, hooks, operations, services } = world;
   const { party } = services;
   const files = createStore(data, PRACTICE_TABLE.client);
-  const unmerge = createFileUnmerge(world, services);
+  const unmerge = createFileUnmerge(world, {
+    party,
+    lookAgain: services.lookAgain,
+  });
   const records = {
     ...bridge(CLIENT, clientRecord(world)),
     ...bridge(OWNER, ownerRecord(world)),

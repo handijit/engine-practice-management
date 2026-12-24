@@ -169,7 +169,7 @@ const createPracticeDataHost = ({
       });
       const stock = createPracticeStock(world);
       const startDay = (): void => {
-        if (program.isModuleOn("followups")) world.services.followups.lookAll();
+        world.services.lookAgain();
       };
       const operations = {
         ...coreModule(world),

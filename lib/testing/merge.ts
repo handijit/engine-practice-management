@@ -60,9 +60,13 @@ const mergeLeftovers = (
   const { version } = call<{ client: { version: number } }>("party.open", {
     client: merge,
   }).client;
+  // A night passes meanwhile: the calls it opens and closes for the one file are nobody's.
+  call("shell.day.start");
+  call("followups.scan");
   const before = liveRows(world);
   call("party.duplicates.merge", { keep, merge, version });
   const one = liveRows(world);
+  call("followups.scan");
   call("party.duplicates.unmerge", { keep, merge });
   const after = liveRows(world);
   const differ = (now: ReadonlyMap<string, readonly string[]>): string[] =>

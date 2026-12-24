@@ -169,21 +169,63 @@ describe("a merge taken back", () => {
     expect(clinic.list("party.animal").total).toBe(3);
   });
 
-  it("does not mind the calls a night opens, which go to their own files", () => {
-    const clinic = openPractice();
-    const [kept, gone] = [clinic.client("Ali Can"), clinic.client("Ali Can")];
-    attach(clinic, gone.id, "Rapor", { expiresOn: "2027-01-25" });
-    merge(clinic, kept.id, gone.id);
-    clinic.later(20);
-    clinic.call("shell.day.start");
-    const open = () =>
-      clinic.read(
-        `SELECT subject_id FROM reminder_followup
-         WHERE deleted_at IS NULL AND closed_at IS NULL`
-      );
-    expect(open()).toEqual([{ subject_id: kept.id }]);
-    clinic.call("party.duplicates.unmerge", { keep: kept.id, merge: gone.id });
-    expect(open()).toEqual([{ subject_id: gone.id }]);
+  describe.each(["person", "animal"] as const)("of a %s", (kind) => {
+    /** Two files, a paper of the second about to run out, and a night after they became one. */
+    const nightAfter = () => {
+      const clinic = openPractice();
+      const ece = clinic.owner("Ece Kaya");
+      const file = () =>
+        kind === "person"
+          ? clinic.client("Ali Can")
+          : clinic.animal("Pamuk", ece);
+      const [kept, gone] = [file(), file()];
+      attach(clinic, gone.id, "Rapor", { expiresOn: "2027-01-25" });
+      merge(clinic, kept.id, gone.id);
+      const night = (): void => {
+        clinic.later(20);
+        clinic.call("shell.day.start");
+      };
+      const open = () =>
+        clinic.read<{ id: string; subject_id: string; version: number }>(
+          `SELECT id, subject_id, version FROM reminder_followup
+           WHERE deleted_at IS NULL AND closed_at IS NULL`
+        );
+      night();
+      expect(open()).toMatchObject([{ subject_id: kept.id }]);
+      return { clinic, file, gone, kept, night, open };
+    };
+
+    it("does not mind the calls a night opens, which go to their own file", () => {
+      const { clinic, file, gone, kept, night, open } = nightAfter();
+      const third = file();
+      merge(clinic, kept.id, third.id);
+      night();
+      for (const { id } of [third, gone])
+        clinic.call("party.duplicates.unmerge", { keep: kept.id, merge: id });
+      expect(open()).toMatchObject([{ subject_id: gone.id }]);
+      expect(
+        clinic.read(
+          "SELECT id FROM reminder_followup WHERE deleted_at IS NULL AND subject_id = ?",
+          kept.id
+        )
+      ).toEqual([]);
+    });
+
+    it("is refused once somebody made one of those calls", () => {
+      const { clinic, gone, kept, open } = nightAfter();
+      const [call] = open();
+      clinic.call("followups.result", {
+        id: call?.id,
+        version: call?.version,
+        outcome: "unreachable",
+      });
+      expect(
+        clinic.refusal("party.duplicates.unmerge", {
+          keep: kept.id,
+          merge: gone.id,
+        })
+      ).toBe("BLOCKED");
+    });
   });
 
   it("is refused once anything was written for the one file", () => {

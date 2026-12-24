@@ -7,7 +7,6 @@ import { practiceError } from "@handijitcom/engine-practice-management";
 import type { EngineContext } from "@handijitcom/engine-kit/sqlite";
 
 import { dayOf } from "./files";
-import type { PracticeFollowups } from "./followups";
 import { PRACTICE_TABLE } from "./schema";
 
 /** The events domain-party writes for two cards, and the engine for two files of one animal. */
@@ -21,6 +20,9 @@ const FILE = {
   merged: "practice.client.merged",
   unmerged: "practice.client.unmerged",
 } as const;
+/** What `contacts.derived` closes a look with. */
+const DERIVED = "party.contact.derived";
+const CALLS = "reminder_followup";
 const UNMERGED: readonly unknown[] = [CARD.unmerged, FILE.unmerged];
 
 const PAGE = 1000;
@@ -37,6 +39,11 @@ const spanOf = (event: JournalEntry): Span => ({
   last: event.seq,
 });
 
+const isIn =
+  (spans: readonly Span[]) =>
+  ({ seq }: JournalEntry): boolean =>
+    spans.some(({ first, last }) => seq >= first && seq <= last);
+
 /** The file that went into another, and what its merge wrote. */
 type MergedFile = {
   readonly id: string;
@@ -51,7 +58,7 @@ type FileUnmerge = {
   readonly note: (fromId: string, toId: string, merge: () => void) => void;
   /** The last file merged into this one; null when none is, or an earlier version did it. */
   readonly last: (keepId: string) => MergedFile | null;
-  /** Every row the merge moved goes back; refused once anything was written for the one file. */
+  /** Every row the merge moved goes back; refused once the user wrote anything for the one file. */
   readonly take: (keepId: string, merged: MergedFile) => void;
 };
 
@@ -62,9 +69,13 @@ type FileUnmerge = {
 const createFileUnmerge = (
   { data }: Pick<EngineContext, "data">,
   {
-    followups,
+    lookAgain,
     party,
-  }: { readonly followups: PracticeFollowups; readonly party: PartyStore }
+  }: {
+    /** The night's look: a card that comes back asks for it by itself, an animal's file here. */
+    readonly lookAgain: () => void;
+    readonly party: PartyStore;
+  }
 ): FileUnmerge => {
   const { db, journal } = data;
 
@@ -116,43 +127,72 @@ const createFileUnmerge = (
         };
   };
 
-  /** A call the night's look opened and nobody made: nobody's work, and found again for its own file. */
-  const isUntouchedCall = ({ changes, op, rowId, table }: JournalEntry) =>
-    table === "reminder_followup" &&
-    op === "insert" &&
-    "rule_id" in changes &&
-    db
-      .prepare(
-        `SELECT 1 FROM reminder_followup WHERE id = ? AND last_result_at IS NULL
-           AND COALESCE(close_reason, '') <> 'manual'`
+  /** The calls among them that are of one of the files now, a removed one too. */
+  const callsOf = (
+    entries: readonly JournalEntry[],
+    files: ReadonlySet<unknown>
+  ): ReadonlySet<string> => {
+    const subject = db.prepare(
+      "SELECT subject_id AS id FROM reminder_followup WHERE id = ?"
+    );
+    return new Set(
+      [...new Set(entries.map(({ rowId }) => rowId))].filter((id) =>
+        files.has((subject.get(id) as { id: string } | undefined)?.id)
       )
-      .get(rowId) !== undefined;
+    );
+  };
 
-  /** Refuses once anything was written for the one file: whose it is nobody can tell. */
-  const refuseLater = (span: Span, names: ReadonlySet<unknown>): void => {
+  /**
+   * Refuses once the user wrote anything for the one file: whose it is nobody can tell. Answers
+   * what the night's look wrote on the calls of the two files since: nobody's work.
+   */
+  const lookedSince = (
+    span: Span,
+    files: ReadonlySet<unknown>
+  ): readonly JournalEntry[] => {
     // Another merge into the same file that was taken back since left nothing behind.
     const undone: Span[] = [];
+    const looks: Span[] = [];
+    const takenBack = new Set<number>();
     const named: JournalEntry[] = [];
+    const written: JournalEntry[] = [];
     for (const entry of read(span.last)) {
-      if (entry.op === "event") {
-        if (UNMERGED.includes(entry.changes["event"]))
-          undone.push(spanOf(entry), entry.changes["merge"] as unknown as Span);
-      } else if (
+      const { changes, op, table } = entry;
+      if (op === "event") {
+        if (changes["event"] === DERIVED) looks.push(spanOf(entry));
+        if (!UNMERGED.includes(changes["event"])) continue;
+        undone.push(spanOf(entry), changes["merge"] as unknown as Span);
+        for (const seq of (changes["derived"] ?? []) as number[])
+          takenBack.add(seq);
+      } else if (table === CALLS) written.push(entry);
+      else if (
         Object.values(changesOf(entry)).some(
-          (pair) => Array.isArray(pair) && pair.some((each) => names.has(each))
-        ) &&
-        !isUntouchedCall(entry)
+          (pair) => Array.isArray(pair) && pair.some((each) => files.has(each))
+        )
       )
         named.push(entry);
     }
-    const later = named.find(
-      ({ seq }) => !undone.some((each) => seq >= each.first && seq <= each.last)
+    const isLook = isIn(looks);
+    const isUndone = isIn(undone);
+    const ours = callsOf(written, files);
+    const calls = written.filter(({ rowId }) => ours.has(rowId));
+    const looked = calls.filter(isLook);
+    const opened = new Set(
+      looked.filter(({ op }) => op === "insert").map(({ rowId }) => rowId)
     );
+    const byUser = calls.filter((entry) => !isLook(entry) && !isUndone(entry));
+    const later =
+      named.find((entry) => !isUndone(entry)) ??
+      byUser.find(({ op, rowId }) => op === "insert" || opened.has(rowId));
     if (later !== undefined)
       throw practiceError(
         "BLOCKED",
         `Birleştirmeden sonra yeni kayıt yazıldı (${formatDay(dayOf(later.at) as string)}); hangi dosyaya ait olduğu bilinemez, birleştirme geri alınamaz.`
       );
+    const touched = new Set(byUser.map(({ rowId }) => rowId));
+    return looked.filter(
+      ({ rowId, seq }) => !touched.has(rowId) && !takenBack.has(seq)
+    );
   };
 
   /** Writes back what an entry found, if what it left still stands. */
@@ -248,11 +288,22 @@ const createFileUnmerge = (
     last,
     take: (keepId, merged) => {
       const { contactId, id, span } = merged;
-      refuseLater(span, new Set([keepId, id]));
-      if (contactId === null) takeAnimal(keepId, merged);
-      else party.contacts.unmerge({ mergeId: contactId as ContactId });
-      // The calls opened for the one file meanwhile close, and open for whose they are.
-      followups.lookAll();
+      const looked = lookedSince(span, new Set([keepId, id]));
+      const isAnimal = contactId === null;
+      // domain-party takes back what was written on the rows of its own merge.
+      const moved = new Set(
+        isAnimal
+          ? []
+          : [...read(span.first - 1, span.last)].map(({ rowId }) => rowId)
+      );
+      party.contacts.derived(() => {
+        for (const entry of looked.toReversed())
+          if (!moved.has(entry.rowId)) putBack(entry);
+      });
+      if (isAnimal) {
+        takeAnimal(keepId, merged);
+        lookAgain();
+      } else party.contacts.unmerge({ mergeId: contactId as ContactId });
     },
   };
 };

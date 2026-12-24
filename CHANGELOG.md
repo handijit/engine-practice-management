@@ -23,8 +23,10 @@ All notable changes to this package are documented here. The format follows
   pays. `billing.invoice.draft` takes `recipient`, `billing.invoice.recipients` lists who may be chosen,
   `billing.invoice.open` gives the `payer`; kept in `practice_invoice_payer`.
 - "Birleştirmeyi geri al" on the file that stayed: `party.duplicates.merged` gives the last file merged into it,
-  `party.duplicates.unmerge` gives every row back, a person's and an animal's. Refused once anything was written for
+  `party.duplicates.unmerge` gives every row back, a person's and an animal's. Refused once the user wrote anything for
   the one file; not offered for a merge an earlier version made. `mergeLeftovers` (`/testing`) checks a sector's tables.
+- The night's look at whom to call runs as domain-party's `contacts.derived`: it does not hold a merge that is taken
+  back, and its calls go to their own files. A call somebody made does hold it.
 - "Numara ve tarih yeter" (`without_file`) on a paper a service asks for.
 - `party.enroll`: a new file with its owner or relative, who pays and the notice, written whole or not at all.
 - `calendar.book` takes `accepts`: what the client agreed to of a plan, written with the hour. "Kabul etti, randevu

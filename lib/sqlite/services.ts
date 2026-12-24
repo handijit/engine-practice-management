@@ -75,6 +75,8 @@ type PracticeServices = {
   /** The sales invoices and their e-documents (ORTAK section 13). */
   readonly invoices: SalesInvoices;
   readonly followups: PracticeFollowups;
+  /** The night's look at whom to call, in a program that calls. */
+  readonly lookAgain: () => void;
   readonly attachments: ReturnType<typeof createAttachmentStore>;
   readonly customFields: ReturnType<typeof createCustomFieldStore>;
   readonly forms: ReturnType<typeof createDynamicFormService>;
@@ -106,8 +108,9 @@ const createServices = (
   sectorTables: readonly TableDefinition[],
   {
     followups: followupKinds,
+    isModuleOn,
     text,
-  }: Pick<PracticeProgramDefinition, "followups" | "text">,
+  }: Pick<PracticeProgramDefinition, "followups" | "isModuleOn" | "text">,
   /** The company's VAT rate as it is now, for a card and a group without one. */
   companyRate: () => Pct2 | null
 ): PracticeServices => {
@@ -315,6 +318,7 @@ const createServices = (
         : null,
     onContactMerge: mergeContacts,
     onAccountMerge: mergeAccounts,
+    onContactUnmerge: () => lookAgain(),
   });
   const billingSchedule = createBillingScheduleService(data, {
     ledger: party.ledger,
@@ -339,7 +343,19 @@ const createServices = (
     contacts: party.contacts,
     onEvent,
   });
-  const followups = createFollowups(data, followupKinds, text);
+  const calls = createFollowups(data, followupKinds, text);
+  // What the rules find is nobody's work: it does not hold a merge that is taken back.
+  const followups: PracticeFollowups = {
+    ...calls,
+    look: (clientId) =>
+      party.contacts.derived(() => {
+        calls.look(clientId);
+      }),
+    lookAll: () => party.contacts.derived(calls.lookAll),
+  };
+  const lookAgain = (): void => {
+    if (isModuleOn("followups")) followups.lookAll();
+  };
   const attachments = createAttachmentStore(data);
   const customFields = createCustomFieldStore(data);
   // The whole file is held in memory: long forms take a third of the room this way.
@@ -397,6 +413,7 @@ const createServices = (
       customer: { name: "Ödeyen", of: "ödeyenin" },
     }),
     followups,
+    lookAgain,
     attachments,
     customFields,
     forms,
