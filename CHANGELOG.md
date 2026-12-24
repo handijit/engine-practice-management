@@ -14,7 +14,7 @@ All notable changes to this package are documented here. The format follows
 - Ayarlar › Firma › "KDV oranı": `definePracticeProgram({ vatRate })` gives the program's own (20 % otherwise). A
   card, then its group, then the company gives a line its rate.
 - A goods receipt keeps its VAT by rate (`practice_goods_vat`), and takes the rate and the kuruş of the supplier's
-  paper under its lines. `stock.receive` takes `vatRate` on a line and `vatCorrections`; The sums are domain-commercial-document's.
+  paper under its lines. `stock.receive` takes `vatRate` on a line and `vatCorrections`; the sums are domain-commercial-document's.
   Peer domain-party ^1.20.0, domain-commercial-document ^2.26.0.
 
 - `billing.invoice.cancel`, "Faturayı iptal et": an invoice cut by mistake stays in the list as "İptal"; the debt and
