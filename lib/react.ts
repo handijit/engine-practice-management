@@ -9,6 +9,8 @@ export type {
   PracticeSlots,
   SectorPage,
 } from "./react/slots";
+/** A table of the sector's, edited in its cells as the engine's are; what no one types is `closed`. */
+export { closed, RecordTable } from "./react/cells";
 /** What a sector's own dialogs choose a record with, as the engine's do. */
 export type { Named } from "./react/kit";
 export { AlertNote } from "./react/alert-note";

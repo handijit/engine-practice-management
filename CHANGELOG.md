@@ -16,6 +16,8 @@ All notable changes to this package are documented here. The format follows
 - A goods receipt keeps its VAT by rate (`practice_goods_vat`), and takes the rate and the kuruş of the supplier's
   paper under its lines. `stock.receive` takes `vatRate` on a line and `vatCorrections`; `goodsPaper`, `goodsSums`.
 
+- `RecordTable`, `closed` (`/react`): a sector's own tables are edited, or closed with their reason, as the engine's.
+
 ### Changed
 
 - "KDV oranı" is under "Diğer bilgiler" on a card, and may be left empty. A card whose rate was the company's

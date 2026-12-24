@@ -5,7 +5,6 @@ import { join } from "node:path";
 
 import {
   assertQaPassed,
-  DEFAULT_ALLOW,
   defineQa,
   electronHooks,
   runQa,
@@ -447,8 +446,6 @@ const gate = async (
     defineQa({
       app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
       routes: routes as never,
-      // The way to pay, with the currency the day's end counts it in.
-      allow: [...DEFAULT_ALLOW, "Kart (TL)"],
       // A till's money that went out is signed; it is no account's debt.
       rules: {
         balanceExempt: routes.flatMap(({ name }) =>
