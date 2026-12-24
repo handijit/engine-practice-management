@@ -175,13 +175,14 @@ const helpOf = (
       summary: "Ücretten Fatura hazırla; e-Fatura dosyasını siz yüklersiniz.",
       body: (
         <p>
-          Ücrete tıklayıp Fatura hazırla&apos;ya basın. Hangi belgeyi
-          kestiğinizi Tahsilat ve kasa &gt; Kurallar&apos;da seçersiniz. Program
-          belgeyi GİB&apos;e göndermez: e-Fatura dosyasını kaydedip portala ya
-          da entegratörünüze yüklersiniz. Yanlış kesilen faturayı kendi
-          sayfasından iptal edin: listede “İptal” diye kalır, ücret ve ödeme
-          değişmez, yeniden kesersiniz. İade faturası, hizmet geri alındığında
-          kesilir.
+          Ücrete tıklayıp Fatura hazırla&apos;ya basın. Fatura alıcısı ödeyenle
+          dolu gelir; şirkete ya da yakına kesilecekse değiştirin, borç ödeyende
+          kalır. Hangi belgeyi kestiğinizi Tahsilat ve kasa &gt;
+          Kurallar&apos;da seçersiniz. Program belgeyi GİB&apos;e göndermez:
+          e-Fatura dosyasını kaydedip portala ya da entegratörünüze yüklersiniz.
+          Yanlış kesilen faturayı kendi sayfasından iptal edin: listede “İptal”
+          diye kalır, ücret ve ödeme değişmez, doğru alıcıya yeniden kesersiniz.
+          İade faturası, hizmet geri alındığında kesilir.
         </p>
       ),
       keywords: ["fatura", "makbuz", "e-fatura", "gib", "iptal", "yanlış"],

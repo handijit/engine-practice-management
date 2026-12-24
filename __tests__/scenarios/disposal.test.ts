@@ -220,6 +220,52 @@ describe("a person destroyed", () => {
     ).toMatchObject({ debitTotal: tl(400), creditTotal: tl(400) });
   });
 
+  it("a relative an invoice was made out to stays with the invoice", async () => {
+    const clinic = openPractice();
+    const client = clinic.client("Zeynep Karadağ");
+    const service = clinic.add("services.service", {
+      name: "Muayene",
+      sale_price: 10_000_000,
+      duration: 30,
+    });
+    clinic.add("party.relation", {
+      client: client.id,
+      name: "Mehmet Karadağ",
+      relation_kind: "spouse",
+    });
+    const { rows } = clinic.call<{ rows: { id: string }[] }>(
+      "billing.invoice.recipients",
+      { search: "Mehmet" }
+    );
+    const { accountId } = clinic.file(client.id);
+    const { id: charge } = clinic.call<{ id: string }>("billing.charge.add", {
+      client: client.id,
+      product: service.id,
+    });
+    const draft = clinic.call<Row>("billing.invoice.draft", {
+      account: accountId,
+      charges: [charge],
+      recipient: rows[0]?.id,
+    });
+    clinic.call("billing.invoice.issue", {
+      invoice: draft.id,
+      version: draft.version,
+    });
+    clinic.call("billing.collect", {
+      account: accountId,
+      amount: clinic
+        .engine()
+        .services.party.ledger.accountSummary(accountId as never).balance,
+      method: "cash",
+    });
+    expect(await execute(clinic, client, "anonymize")).toMatchObject({
+      outcome: "done",
+    });
+    expect(
+      clinic.read("SELECT 1 FROM party_contact WHERE id = ?", rows[0]?.id ?? "")
+    ).toHaveLength(1);
+  });
+
   it("takes the card that was merged into theirs along", async () => {
     const clinic = openPractice();
     const [kept, going] = [

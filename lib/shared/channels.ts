@@ -140,6 +140,7 @@ const PRACTICE_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "billing.plan.open": "read",
     "billing.plan.cancel": "write",
     "billing.invoice.draft": "write",
+    "billing.invoice.recipients": "read",
     "billing.invoice.issue": "write",
     "billing.invoice.cancel": "write",
     "billing.invoice.return": "write",

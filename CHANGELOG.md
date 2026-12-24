@@ -18,6 +18,10 @@ All notable changes to this package are documented here. The format follows
 
 - `billing.invoice.cancel`, "Faturayı iptal et": an invoice cut by mistake stays in the list as "İptal"; the debt and
   the payments stay, and the work is invoiced again.
+- "Fatura alıcısı": an invoice is made out to a firm or a relative while the debt and the payments stay with who
+  pays. `billing.invoice.draft` takes `recipient`, `billing.invoice.recipients` lists who may be chosen,
+  `billing.invoice.open` gives the `payer`; kept in `practice_invoice_payer`.
+- "Numara ve tarih yeter" (`without_file`) on a paper a service asks for.
 - `party.enroll`: a new file with its owner or relative, who pays and the notice, written whole or not at all.
 - `calendar.book` takes `accepts`: what the client agreed to of a plan, written with the hour. "Kabul etti, randevu
   ver" on the plan's page.
@@ -33,7 +37,8 @@ All notable changes to this package are documented here. The format follows
   "Diğer bilgiler". A child's page asks for the relative as well.
 - A visit's first button opens the encounter, which writes that they came; "Geldi, bekliyor" is for the waiting list.
 - domain-attachment 2: a document may be written down before its file is there. A consent on paper asks for the file;
-  `services.checklist` says `lacksFile`, and takes a paper without one by its number or its last day.
+  `services.checklist` says `lacksFile`, and asks for
+  the file unless the service says the number and the date are enough; the papers of older services ask for it.
 
 ### Fixed
 

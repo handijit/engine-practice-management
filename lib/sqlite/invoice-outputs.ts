@@ -80,7 +80,9 @@ const registerInvoiceOutputs = (
       return {
         ...commercialDocumentPrintData(document, { company }),
         account:
-          document.type === SALES_INVOICE
+          // Another's paper says nothing of what the one who pays owes.
+          document.type === SALES_INVOICE &&
+          invoices.payerOf(document) === document.accountId
             ? accountLineOf(
                 accounts.state(document.accountId as string).balance,
                 document.totals.payable,

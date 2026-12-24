@@ -529,6 +529,15 @@ const LATER_TABLES = {
     },
     unique: [["goods_receipt_id", "rate"]],
   },
+  // billing: whose debt an invoice is of, when it is made out to somebody else
+  invoice_payer: {
+    columns: {
+      document_id: ref("commercialdocument_document"),
+      account_id: ref("party_account"),
+    },
+    unique: [["document_id"]],
+    index: [["account_id"]],
+  },
 } satisfies Readonly<Record<string, SchemaTable>>;
 const LATER = defineSchema(ENGINE.prefix, LATER_TABLES);
 /** A schema opens with the settings table, which the first step has made. */

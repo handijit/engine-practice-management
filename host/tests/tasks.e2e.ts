@@ -104,7 +104,7 @@ test("a clinic's first day, a destruction, a backup and another computer", async
     await click(page, "Yeni danışan");
     await field(page, /^Ad/).fill("Zeynep Karadağ");
     await field(page, "Telefon").fill("0532 100 00 01");
-    await click(page, /Diğer bilgiler/);
+    await page.getByText("Diğer bilgiler").click();
     await field(page, "Uyarı notu").fill("Penisilin alerjisi");
     await click(page, "Dosyayı aç");
     await told(page, "Penisilin alerjisi");

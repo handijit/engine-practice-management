@@ -37,7 +37,10 @@ import { SELDOM_ASKED, SERVICE_CARD } from "./ServicesPage";
 
 type ServiceRow = Row &
   Named & {
-    readonly checklist: readonly { readonly title: string }[];
+    readonly checklist: readonly {
+      readonly title: string;
+      readonly without_file: boolean;
+    }[];
     readonly stages: readonly { readonly title: string }[];
     readonly supplies: readonly {
       readonly product: string;
@@ -203,8 +206,13 @@ const ServicePage = ({ id }: { readonly id: string }): ReactElement => {
                     {shown(term("branch"), load.data?.branch ?? null)}
                     {shown(
                       "Gereken belgeler",
-                      row.checklist.map(({ title }) => title).join(", ") ||
-                        null,
+                      row.checklist
+                        .map(({ title, without_file: isWithoutFile }) =>
+                          isWithoutFile
+                            ? `${title} (numara ve tarih yeter)`
+                            : title
+                        )
+                        .join(", ") || null,
                       12
                     )}
                     {has("plans") &&

@@ -31,22 +31,35 @@ import type { PracticeWorld } from "../world";
 /** One of a line: the quantity prices are resolved for. */
 const ONE = 10_000;
 
-/** The papers that are the signature itself: their number or their day says nothing of it. */
-const SIGNED_PAPER = /onam|rıza|muvafakat|aydınlatma|imza/u;
-/**
- * Whether a document meets what a service asks for: by its file, or, for a paper that is followed
- * by them (a report, a policy), by its number or its last day.
- */
-const isHeld = (title: string, document: AttachmentDocument): boolean =>
-  hasFile(document) ||
-  (!SIGNED_PAPER.test(title.toLocaleLowerCase("tr")) &&
-    (document.number !== "" || document.expiresOn !== null));
+/** A paper a service asks for; its file is asked for too unless the service says otherwise. */
+type Paper = { readonly title: string; readonly without_file: boolean };
 
-/** The names a list of titles is kept as (`checklist_json`, `stage_chain_json`). */
-const titlesOf = (
-  row: Readonly<Record<string, unknown>>,
-  column: "checklist_json" | "stage_chain_json" = "checklist_json"
-): string[] => JSON.parse(row[column] as string) as string[];
+/** Whether a document meets a paper: by its file or, where that is enough, its number or last day. */
+const isHeld = (
+  { without_file: isWithoutFile }: Paper,
+  document: AttachmentDocument
+): boolean =>
+  hasFile(document) ||
+  (isWithoutFile && (document.number !== "" || document.expiresOn !== null));
+
+/** A service's papers. One kept as its bare title (before 1.2.0) needs its file. */
+const papersOf = (row: Readonly<Record<string, unknown>>): Paper[] =>
+  (JSON.parse(row["checklist_json"] as string) as (Paper | string)[]).map(
+    (paper) =>
+      typeof paper === "string" ? { title: paper, without_file: false } : paper
+  );
+/** The papers of a `rows` field as they are kept. */
+const papersIn = (value: unknown): Paper[] =>
+  (
+    (value ?? []) as readonly { title: string; without_file?: boolean | null }[]
+  ).map(({ title, without_file: isWithoutFile }) => ({
+    title,
+    without_file: isWithoutFile === true,
+  }));
+
+/** The stages of a service, kept as their titles. */
+const stagesOf = (row: Readonly<Record<string, unknown>>): string[] =>
+  JSON.parse(row["stage_chain_json"] as string) as string[];
 /** A `rows` field of titles as it is kept. */
 const titlesIn = (value: unknown): string[] =>
   ((value ?? []) as readonly { title: string }[]).map(({ title }) => title);
@@ -161,8 +174,8 @@ const serviceRecord = (world: PracticeWorld): RecordService =>
       discipline: row["discipline"] === "" ? null : row["discipline"],
       followup_rule: row["followup_rule_id"],
       supplies: JSON.parse(row["consumables_json"] as string) as unknown,
-      checklist: titlesOf(row).map((title) => ({ title })),
-      stages: titlesOf(row, "stage_chain_json").map((title) => ({ title })),
+      checklist: papersOf(row),
+      stages: stagesOf(row).map((title) => ({ title })),
       ...Object.fromEntries(
         PROCEDURE_TOPICS.map(({ field }) => [
           field,
@@ -183,7 +196,7 @@ const serviceRecord = (world: PracticeWorld): RecordService =>
         value("followup_rule") as string | null
       ),
       consumables_json: value("supplies") ?? [],
-      checklist_json: titlesIn(value("checklist")),
+      checklist_json: papersIn(value("checklist")),
       stage_chain_json: titlesIn(value("stages")),
       consent_json: Object.fromEntries(
         PROCEDURE_TOPICS.flatMap(({ field }) => {
@@ -524,11 +537,12 @@ const servicesModule = (world: PracticeWorld): OperationTable => {
             entity: { type: "practice.client", id: needFile(world, client).id },
           });
           return {
-            items: titlesOf(row).map((title) => {
+            items: papersOf(row).map((paper) => {
+              const { title } = paper;
               const written = documents.filter(
                 ({ category }) => uniqueKey(category) === uniqueKey(title)
               );
-              const own = written.filter((document) => isHeld(title, document));
+              const own = written.filter((document) => isHeld(paper, document));
               return {
                 title,
                 isThere: own.length > 0,

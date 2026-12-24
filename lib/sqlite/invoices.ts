@@ -1,3 +1,4 @@
+import { createStore } from "@handijitcom/data/sqlite";
 import type { Kurus, Price4, Qty4 } from "@handijitcom/decimal";
 import { rescale } from "@handijitcom/decimal";
 import type { ProductDetail } from "@handijitcom/domain-product";
@@ -6,12 +7,14 @@ import type {
   CommercialDocument,
   LineInput,
 } from "@handijitcom/domain-commercial-document";
+import type { ContactId } from "@handijitcom/domain-party";
 import {
   practiceError,
   PRACTICE_RECORD_TYPES,
 } from "@handijitcom/engine-practice-management";
 
 import type { ChargeRow, PracticeCharges } from "./charges";
+import { PRACTICE_TABLE } from "./schema";
 import type { PracticeWorld } from "./world";
 
 const [SALES_INVOICE] = SALES_INVOICE_TYPES;
@@ -20,16 +23,27 @@ const ONE = 10_000 as Qty4;
 /** GİB's code of "adet". */
 const PIECE = "C62";
 
+/** An invoice as its payer is asked of it. */
+type Paper = { readonly id: string; readonly accountId: string | null };
+
 type PracticeInvoices = {
+  /** Whose debt an invoice is of: whom it is made out to, unless somebody else was chosen. */
+  readonly payerOf: (invoice: Paper) => string;
+  /** Whether an account's part of a charge has an invoice, whoever it is made out to. */
+  readonly isInvoiced: (charge: string, account?: string) => boolean;
   readonly need: (id: string) => CommercialDocument;
   /** The charges an invoice or a return was written from. */
   readonly chargesOf: (document: CommercialDocument) => readonly ChargeRow[];
-  /** What is still open of an invoice's charges for the one it is written to. */
+  /** What is still open of an invoice's charges for the one who pays them. */
   readonly openOf: (document: CommercialDocument) => number;
-  /** A draft of what the account owes of the charges: its own part of each. */
+  /**
+   * A draft of what the account owes of the charges: its own part of each. Made out to another
+   * card when one is named; the debt and what is paid stay with the account.
+   */
   readonly draft: (
     account: string,
-    charges: readonly string[]
+    charges: readonly string[],
+    recipient?: string | null
   ) => CommercialDocument;
   /**
    * Takes back an invoice that was written wrong: it stays with its number, and the charges, their
@@ -79,11 +93,25 @@ const createInvoices = (
   const partOf: PracticeInvoices["partOf"] = (row, account) =>
     (account === row.payer_account_id ? row.client_share : 0) +
     (account === row.institution_account_id ? row.institution_share : 0);
-  const isInvoiced = (charge: string, accountId?: string): boolean =>
-    invoices.liveInvoices({
-      origin: { type: CHARGE_TYPE, id: charge },
-      ...(accountId === undefined ? {} : { accountId }),
-    }).length > 0;
+  const payers = createStore(data, PRACTICE_TABLE.invoice_payer);
+  const payerRow = data.db.prepare(
+    `SELECT account_id AS account FROM ${PRACTICE_TABLE.invoice_payer.name}
+     WHERE document_id = ? AND deleted_at IS NULL`
+  );
+  const payerOf: PracticeInvoices["payerOf"] = ({ id, accountId }) =>
+    (payerRow.get(id) as { account: string } | undefined)?.account ??
+    (accountId as string);
+  const isInvoiced: PracticeInvoices["isInvoiced"] = (charge, account) =>
+    invoices
+      .liveInvoices({ origin: { type: CHARGE_TYPE, id: charge } })
+      .some((invoice) => account === undefined || payerOf(invoice) === account);
+  /** The account of the card an invoice is made out to; one is opened for a relative or a firm. */
+  const accountOf = (contact: string): string => {
+    const card = party.contacts.get(contact as ContactId);
+    if (card === null)
+      throw practiceError("NOT_FOUND", "Alıcı bulunamadı.", "recipient");
+    return party.accounts.ensure(card.id).id;
+  };
 
   const lineOf = (row: ChargeRow, account: string): LineInput => {
     const card = products.products.get(
@@ -118,10 +146,12 @@ const createInvoices = (
 
   return {
     need,
+    payerOf,
+    isInvoiced,
     partOf,
     chargesOf,
     openOf: (document) => {
-      const account = document.accountId as string;
+      const account = payerOf(document);
       const rows = chargesOf(document);
       const planned = new Map<string, number>();
       let open = 0;
@@ -147,7 +177,7 @@ const createInvoices = (
         );
       return Math.min(open, document.totals.payable);
     },
-    draft: (account, chosen) => {
+    draft: (account, chosen, recipient = null) => {
       const rows = chosen.map((id) => charges.get(id));
       for (const row of rows) {
         if (row.status !== "live" || partOf(row, account) === 0)
@@ -161,13 +191,17 @@ const createInvoices = (
             "Seçilen ücretlerden birinin faturası zaten var."
           );
       }
-      return documents.createDraft({
+      const madeOutTo = recipient === null ? account : accountOf(recipient);
+      const document = documents.createDraft({
         type: SALES_INVOICE,
         date: clock.today(),
-        accountId: account,
+        accountId: madeOutTo,
         pricesIncludeVat: true,
         lines: rows.map((row) => lineOf(row, account)),
       });
+      if (madeOutTo !== account)
+        payers.insert({ document_id: document.id, account_id: account });
+      return document;
     },
     cancel: (id) => {
       const invoice = need(id);
@@ -223,6 +257,9 @@ const createInvoices = (
           quantity: remaining as Qty4,
         })),
       });
+      const payer = payerOf(invoice);
+      if (payer !== invoice.accountId)
+        payers.insert({ document_id: draft.id, account_id: payer });
       const document = invoices.issue(draft.id, draft.version);
       let cancelled = 0;
       for (const { lineId } of taken) {

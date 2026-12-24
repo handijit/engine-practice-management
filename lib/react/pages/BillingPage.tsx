@@ -7,6 +7,7 @@ import {
 } from "@handijitcom/app-kit/program-react";
 import { RulesPanel, useNavigation } from "@handijitcom/app-kit/react";
 import type { RecordAction } from "@handijitcom/app-kit/react";
+import { COMMERCIAL_DOCUMENT_TEXTS } from "@handijitcom/domain-commercial-document";
 import { invoiceColumns } from "@handijitcom/domain-commercial-document/react";
 import type { SalesInvoiceRow } from "@handijitcom/domain-commercial-document/react";
 import type { ExpenseDialogProps } from "@handijitcom/domain-treasury/react";
@@ -359,7 +360,16 @@ const BillingPage = ({
             placeholder: "Fatura no ya da ad",
             columns: closed(
               "final",
-              invoiceColumns<SalesInvoiceRow>({ onOpenParty: openAccount })
+              invoiceColumns<SalesInvoiceRow>({
+                onOpenParty: openAccount,
+                texts: {
+                  ...COMMERCIAL_DOCUMENT_TEXTS,
+                  fields: {
+                    ...COMMERCIAL_DOCUMENT_TEXTS.fields,
+                    party_name: "Alıcı",
+                  },
+                },
+              })
             ),
             onOpen: ({ id }) => navigation.navigate({ view: "invoice", id }),
           }),

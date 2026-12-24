@@ -255,13 +255,18 @@ const createPrivacy = (
     return alone.filter((id) => !hasMoney([id], []));
   };
 
-  /** Whether money was ever written for these cards or files. */
+  /** Whether money was ever written for these cards or files, or an invoice made out to them. */
   const hasMoney = (
     contacts: readonly string[],
     files: readonly string[]
   ): boolean =>
     idsOf(
       `SELECT m.id AS id FROM party_movement m JOIN party_account a ON a.id = m.account_id
+        WHERE a.contact_id ${IN} LIMIT 1`,
+      contacts
+    ).length > 0 ||
+    idsOf(
+      `SELECT d.id AS id FROM commercialdocument_document d JOIN party_account a ON a.id = d.account_id
         WHERE a.contact_id ${IN} LIMIT 1`,
       contacts
     ).length > 0 ||

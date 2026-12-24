@@ -159,7 +159,7 @@ test("what is typed in a record's dialog is there when it is opened again", asyn
       .getByRole("textbox", { name: /^Ad\b/ })
       .first()
       .fill("Mert Demir");
-    await click(page, /Diğer bilgiler/);
+    await page.getByText("Diğer bilgiler").click();
     await page.getByLabel(/Önceki borcu/).fill("300");
     await click(page, "Dosyayı aç");
     await expect(page.getByText("300,00 TL borçlu").first()).toBeVisible();

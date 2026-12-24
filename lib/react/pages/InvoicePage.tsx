@@ -18,15 +18,24 @@ import { InvoiceReturnDialog } from "../dialogs/invoice";
 import { act, useEngine } from "../kit";
 import type { Route } from "../routes";
 
-/** Who an invoice is written to may be a person, an owner or an institution. */
-const TEXTS = { fields: { account: "Ödeyen", party_name: "Ödeyen" } };
+/** Who an invoice is made out to may be a person, an owner, a relative or an institution. */
+const TEXTS = {
+  fields: { account: "Alıcı", party_name: "Alıcı" },
+  invoicePage: { openSource: "Ödeyeni aç" },
+};
 
-type Invoice = SalesInvoiceRow & { readonly version: number };
+type Payer = { readonly account: string; readonly name: string };
+type Invoice = SalesInvoiceRow & {
+  readonly version: number;
+  /** Who pays it, when it is made out to somebody else. */
+  readonly payer: Payer | null;
+};
 /** What the page reads beside the record (`billing.invoice.open`). */
 type Opened = {
   readonly open: NonNullable<SalesInvoiceRow["open_amount"]>;
   readonly returned: NonNullable<SalesInvoiceRow["return_state"]>;
   readonly related: NonNullable<SalesInvoiceRow["related"]>;
+  readonly payer: Payer | null;
 };
 
 /** Fatura: the paper of charges already owed, its collection, its return and its e-document. */
@@ -66,6 +75,7 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
                 : opened.open,
               return_state: opened.returned,
               related: opened.related,
+              payer: opened.payer,
             };
           },
           print: (record) => print({ output: "invoice", record }),
@@ -92,14 +102,23 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
               uuid: uuid ?? "",
             }),
         }}
+        origin={({ payer }) =>
+          payer === null
+            ? null
+            : {
+                label: "Ödeyen",
+                value: payer.name,
+                onOpen: () => openParty(payer.account),
+              }
+        }
         onOpenParty={openParty}
         onOpenInvoice={(invoice) =>
           navigation.navigate({ view: "invoice", id: invoice })
         }
         renderCollect={({ invoice, onClose, onDone }) => (
           <CollectFor
-            account={invoice.account as string}
-            name={invoice.party_name ?? ""}
+            account={invoice.payer?.account ?? (invoice.account as string)}
+            name={invoice.payer?.name ?? invoice.party_name ?? ""}
             suggested={invoice.open_amount ?? 0}
             onClose={onClose}
             onCollected={onDone}
@@ -163,7 +182,7 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
         <ConfirmDialog
           isOpen
           title="Fatura iptal edilsin mi?"
-          description={`${cancelling.number ?? ""} listede “İptal” yazısıyla kalır. Ücret ve alınan ödeme değişmez; fatura yeniden kesilebilir.${
+          description={`${cancelling.number ?? ""} listede “İptal” yazısıyla kalır. Ücret ve alınan ödeme değişmez; fatura doğru alıcıya yeniden kesilebilir.${
             (cancelling.e_document_number ?? "") === ""
               ? ""
               : ` ${cancelling.e_document_number ?? ""} numaralı e-belge burada iptal edilmez, kesildiği yerde ayrıca iptal edin.`

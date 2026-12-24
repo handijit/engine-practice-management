@@ -580,7 +580,9 @@ const ChargeDrawer = ({
         <InvoiceDraftDialog
           accounts={charge.debts.map(({ account, isInstitution }) => ({
             id: account,
-            name: isInstitution ? "Kuruma" : charge.clientName,
+            name: isInstitution
+              ? (charge.institutionName ?? "Kurum")
+              : charge.clientName,
           }))}
           charges={[id]}
           onClose={close}

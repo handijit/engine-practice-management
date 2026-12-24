@@ -15,6 +15,7 @@ const INVOICE = defineRecord({
   terms: { one: "invoice", many: "invoice.plural" },
   fields: {
     ...omit(documentFields(), "account"),
+    party_name: { ...documentFields()["party_name"], label: "Alıcı" },
     lacks_e_document: {
       kind: "boolean",
       label: "e-Belgesi girilmemiş",

@@ -311,6 +311,126 @@ describe("an invoice", () => {
     );
   });
 
+  it("is made out to a firm or a relative; the debt, the money and the totals stay", () => {
+    const office = openOffice();
+    const charges = [office.owe(office.exam), office.owe(office.extra)];
+    const firm = office.institution("Yıldız Tekstil", { kind: "company" });
+    office.add("party.relation", {
+      client: office.ayse.id,
+      name: "Mehmet Demir",
+      relation_kind: "spouse",
+    });
+    const cardOf = (search: string): string =>
+      office.call<{ rows: { id: string }[] }>("billing.invoice.recipients", {
+        search,
+      }).rows[0]?.id as string;
+    const issue = (recipient: string | null, account = office.account) => {
+      const { id, version } = office.call<Draft>("billing.invoice.draft", {
+        account,
+        charges: account === office.account ? charges : [charges[0]],
+        recipient,
+      });
+      return office.call<Issued>("billing.invoice.issue", {
+        invoice: id,
+        version,
+      });
+    };
+    const paper = (id: string) =>
+      office.call<{ html: string }>("outputs.render", {
+        output: "invoice",
+        record: id,
+      }).html;
+    const read = (id: string) =>
+      office.call<{
+        document: { party: { name: string }; totals: { payable: number } };
+        payer: { account: string; name: string } | null;
+        open: number;
+      }>("billing.invoice.open", { invoice: id });
+    const waiting = (account: string) =>
+      office.call<Row[]>("billing.invoice.waiting", { account }).length;
+    const balances = () =>
+      [office.account, office.axaAccount, firm["account_id"] as string].map(
+        office.balance
+      );
+    const before = balances();
+
+    const own = issue(null);
+    const first = paper(own.id);
+    expect(read(own.id)).toMatchObject({ payer: null, open: tl(600) });
+    office.call("billing.invoice.cancel", { invoice: own.id });
+    const toFirm = issue(cardOf("Yıldız"));
+    expect(read(toFirm.id)).toMatchObject({
+      document: {
+        party: { name: "Yıldız Tekstil" },
+        totals: { payable: tl(600) },
+      },
+      payer: { account: office.account, name: "Ayşe Demir" },
+      open: tl(600),
+    });
+    expect(balances()).toEqual(before);
+    // The one that was cancelled is printed as it was.
+    expect(paper(own.id)).toContain("Ayşe Demir");
+    expect(first).toContain("Ayşe Demir");
+    expect(paper(toFirm.id)).toContain("Yıldız Tekstil");
+    expect(paper(toFirm.id)).not.toContain("Ayşe Demir");
+    // The part is invoiced, whoever the paper names; the institution's is still to be.
+    expect([waiting(office.account), waiting(office.axaAccount)]).toEqual([
+      0, 1,
+    ]);
+    expect(
+      office.refusal("billing.invoice.draft", {
+        account: office.account,
+        charges,
+      })
+    ).toContain("faturası zaten var");
+    office.call("billing.collect", {
+      account: office.account,
+      amount: tl(200),
+      method: "cash",
+    });
+    expect(read(toFirm.id).open).toBe(tl(400));
+
+    office.call("billing.invoice.cancel", { invoice: toFirm.id });
+    const toSpouse = issue(cardOf("Mehmet"));
+    expect(read(toSpouse.id)).toMatchObject({
+      document: { party: { name: "Mehmet Demir" } },
+      payer: { name: "Ayşe Demir" },
+    });
+    // The card of a relative opens the file of whose relative they are.
+    const { account: relative } = office
+      .list("billing.invoice", {
+        filters: {},
+      })
+      .rows.find(({ id }) => id === toSpouse.id) as Row;
+    expect(
+      office.call("party.account.holder", { account: relative })
+    ).toMatchObject({ page: { view: "client", id: office.ayse.id } });
+    const institution = issue(cardOf("Yıldız"), office.axaAccount);
+    expect(read(institution.id).payer).toMatchObject({
+      account: office.axaAccount,
+    });
+    expect(
+      office.call<{ rows: Values[] }>("billing.institution.statement", {
+        account: office.axaAccount,
+        from: DAY,
+        to: DAY,
+      }).rows
+    ).toMatchObject([{ isInvoiced: true }]);
+
+    const back = office.call<Issued>("billing.invoice.return", {
+      invoice: toSpouse.id,
+      reason: "Yapılmadı",
+    });
+    expect(read(back.id).payer).toMatchObject({ name: "Ayşe Demir" });
+    expect(
+      office.refusal("billing.invoice.draft", {
+        account: office.axaAccount,
+        charges,
+        recipient: "yok",
+      })
+    ).not.toBe("");
+  });
+
   it("knows what its file misses, and keeps the e-document's number", () => {
     const office = openOffice();
     const exam = office.owe(office.exam);

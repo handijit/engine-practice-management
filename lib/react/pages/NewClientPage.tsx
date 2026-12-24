@@ -235,9 +235,7 @@ const NewPerson = (): ReactElement => {
   const relation = (
     <Part
       title={term("relation")}
-      {...(needsRelative
-        ? { hint: "18 yaşından küçükler için rızayı veli ya da vasi verir." }
-        : {})}
+      hint={`${needsRelative ? "18 yaşından küçükler için rızayı veli ya da vasi verir. " : ""}Boş bırakabilir, sonra dosyadan ekleyebilirsiniz.`}
     >
       {relative.draw(RELATIVE)}
     </Part>

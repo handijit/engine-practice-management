@@ -15,7 +15,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { unfilled, useEngine, useSave } from "../kit";
+import { RecordChoice, unfilled, useEngine, useSave } from "../kit";
 import type { Named } from "../kit";
 import type { Route } from "../routes";
 
@@ -48,7 +48,14 @@ const InvoiceDraftDialog = ({
   const navigation = useNavigation<Route>();
   const [account, setAccount] = useState(accounts[0]?.id ?? "");
   const [chosen, setChosen] = useState(given);
-  const save = useSave(["account", "charges"]);
+  // The one who pays, until somebody else is chosen.
+  const [recipient, setRecipient] = useState<Named | null>(null);
+  const holder = useLoad(
+    () => call<{ readonly name: string }>("party.account.holder", { account }),
+    [account]
+  );
+  const payer = holder.data?.name ?? "";
+  const save = useSave(["account", "charges", "recipient"]);
   const waiting = useLoad(
     () => call<readonly Waiting[]>("billing.invoice.waiting", { account }),
     [account]
@@ -67,13 +74,14 @@ const InvoiceDraftDialog = ({
       }
       submitLabel="Taslağı hazırla"
       isSubmitting={save.isSaving}
-      isDirty={chosen !== given}
+      isDirty={chosen !== given || recipient !== null}
       error={save.error}
       onSubmit={async () => {
         await save.run(async () => {
           const { id } = await call<{ id: string }>("billing.invoice.draft", {
             account,
             charges: picked.map(({ charge }) => charge),
+            recipient: recipient?.id ?? null,
           });
           navigation.navigate({ view: "invoice", id });
         }, [
@@ -88,22 +96,40 @@ const InvoiceDraftDialog = ({
       <FormGrid>
         {accounts.length > 1 && (
           <FormGridItem span={6}>
-            <Field label="Kime" error={save.fieldError("account")}>
+            <Field label="Kimin payı" error={save.fieldError("account")}>
               {(props) => (
                 <Select<string>
                   {...props}
-                  label="Kime"
+                  label="Kimin payı"
                   options={accounts.map(({ id, name }) => ({
                     value: id,
                     label: name,
                   }))}
                   value={account}
-                  onChange={setAccount}
+                  onChange={(next) => {
+                    setAccount(next);
+                    setRecipient(null);
+                  }}
                 />
               )}
             </Field>
           </FormGridItem>
         )}
+        <FormGridItem span={accounts.length > 1 ? 6 : 12}>
+          <RecordChoice
+            source="billing.invoice.recipients"
+            label="Fatura alıcısı"
+            value={recipient ?? { id: "payer", name: payer }}
+            onChange={setRecipient}
+            error={save.fieldError("recipient")}
+            placeholder="Ad, telefon ya da vergi no"
+            hint={
+              recipient === null
+                ? undefined
+                : `Borç ve ödeme ${payer} hesabında kalır.`
+            }
+          />
+        </FormGridItem>
         <FormGridItem span={12}>
           {waiting.data !== null && rows.length === 0 ? (
             <Text>Faturası kesilmemiş ücret yok.</Text>

@@ -351,6 +351,25 @@ describe("a share of what was invoiced", () => {
     ]);
   });
 
+  it("is the same whoever the invoice is made out to", () => {
+    const clinic = openPayroll({ basis: "invoiced" });
+    clinic.institution("Yıldız Tekstil", { kind: "company" });
+    const [firm] = clinic.call<{ rows: { id: string }[] }>(
+      "billing.invoice.recipients",
+      { search: "Yıldız" }
+    ).rows;
+    const draft = clinic.call<Row>("billing.invoice.draft", {
+      account: clinic.account,
+      charges: [clinic.owe(1000)],
+      recipient: firm?.id,
+    });
+    clinic.call("billing.invoice.issue", {
+      invoice: draft.id,
+      version: draft.version,
+    });
+    expect(clinic.pay(DECEMBER)).toBe(300);
+  });
+
   it("is not earned with a cancelled one, and comes back when its month is agreed", () => {
     const clinic = openPayroll({ basis: "invoiced" });
     const invoice = (charge: string): string => {

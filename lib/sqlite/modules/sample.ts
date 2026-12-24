@@ -23,6 +23,7 @@ const PARTS: readonly SamplePart[] = [
   ["practice_encounter_addendum", "encounter_id"],
   ["practice_form_profile", "template_id"],
   ["practice_goal", "plan_id"],
+  ["practice_invoice_payer", "document_id"],
   ["practice_measurement", "encounter_id"],
   ["practice_medication", "encounter_id"],
   ["practice_package", "product_id"],

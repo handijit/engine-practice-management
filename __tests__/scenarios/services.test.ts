@@ -66,7 +66,7 @@ describe("a service", () => {
     expect(list({ discipline: [branch.id] })).toEqual(["Diş çekimi"]);
     expect(
       clinic.change("services.service", made, { duration: 60 })["checklist"]
-    ).toEqual([{ title: "Röntgen" }]);
+    ).toEqual([{ title: "Röntgen", without_file: false }]);
   });
 
   it("sold in a package, priced in a list or named by a rule is not removed", () => {
@@ -204,24 +204,54 @@ describe("a service", () => {
     ).toBe("NOT_FOUND");
   });
 
-  it("takes a paper by its number or its last day, a signed one only by its file", () => {
+  it("takes a paper by its file, or by its number or last day where the service says so", () => {
     const clinic = openPractice();
     const made = service(clinic, "Ameliyat", {
-      checklist: [{ title: "Onam" }, { title: "Rapor" }, { title: "Tahlil" }],
-    });
-    const client = clinic.client("Zeynep");
-    note(clinic, client.id, "Onam", { number: "12" });
-    note(clinic, client.id, "Rapor", { expiresOn: "2027-06-01" });
-    note(clinic, client.id, "Tahlil");
-    expect(
-      clinic.call("services.checklist", { service: made.id, client: client.id })
-    ).toEqual({
-      items: [
-        { title: "Onam", isThere: false, lacksFile: true, isExpired: false },
-        { title: "Rapor", isThere: true, lacksFile: false, isExpired: false },
-        { title: "Tahlil", isThere: false, lacksFile: true, isExpired: false },
+      checklist: [
+        { title: "Veli izni" },
+        { title: "Rapor", without_file: true },
+        { title: "Sevk", without_file: true },
       ],
     });
+    const client = clinic.client("Zeynep");
+    note(clinic, client.id, "Veli izni", {
+      number: "12",
+      expiresOn: "2027-06-01",
+    });
+    note(clinic, client.id, "Rapor", { expiresOn: "2027-06-01" });
+    note(clinic, client.id, "Sevk");
+    const items = () =>
+      clinic.call("services.checklist", {
+        service: made.id,
+        client: client.id,
+      });
+    expect(items()).toEqual({
+      items: [
+        {
+          title: "Veli izni",
+          isThere: false,
+          lacksFile: true,
+          isExpired: false,
+        },
+        { title: "Rapor", isThere: true, lacksFile: false, isExpired: false },
+        { title: "Sevk", isThere: false, lacksFile: true, isExpired: false },
+      ],
+    });
+    // A list written by 1.0.0 is bare titles: every one of its papers needs its file.
+    clinic
+      .engine()
+      .data.db.prepare(
+        "UPDATE practice_service SET checklist_json = ? WHERE id = ?"
+      )
+      .run(JSON.stringify(["Rapor"]), made.id);
+    expect(items()).toEqual({
+      items: [
+        { title: "Rapor", isThere: false, lacksFile: true, isExpired: false },
+      ],
+    });
+    expect(clinic.get("services.service", made.id)["checklist"]).toEqual([
+      { title: "Rapor", without_file: false },
+    ]);
   });
 });
 

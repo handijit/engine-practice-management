@@ -32,7 +32,8 @@ type StatementRow = {
 
 /** What an institution owes of a period, row by row (Kurum dönem dökümü). */
 const institutionRows = (
-  { data, services }: PracticeWorld,
+  { data }: PracticeWorld,
+  { isInvoiced }: PracticeInvoices,
   { account, from, to }: { account: string; from: string; to: string }
 ): readonly StatementRow[] =>
   (
@@ -58,11 +59,7 @@ const institutionRows = (
       .all(account, from, to) as unknown as Omit<StatementRow, "isInvoiced">[]
   ).map((row) => ({
     ...row,
-    isInvoiced:
-      services.invoices.liveInvoices({
-        origin: { type: "practice.charge", id: row.charge },
-        accountId: account,
-      }).length > 0,
+    isInvoiced: isInvoiced(row.charge, account),
   }));
 
 type WaitingRow = {
@@ -75,7 +72,8 @@ type WaitingRow = {
 
 /** What an account's invoice may still be written of: no paper of any kind names it yet. */
 const waitingRows = (
-  { data, services }: PracticeWorld,
+  { data }: PracticeWorld,
+  { isInvoiced }: PracticeInvoices,
   account: string
 ): readonly WaitingRow[] =>
   (
@@ -90,14 +88,7 @@ const waitingRows = (
          ORDER BY t.charged_on DESC, t.id`
       )
       .all(account) as unknown as WaitingRow[]
-  ).filter(
-    ({ amount, charge }) =>
-      amount > 0 &&
-      services.invoices.liveInvoices({
-        origin: { type: "practice.charge", id: charge },
-        accountId: account,
-      }).length === 0
-  );
+  ).filter(({ amount, charge }) => amount > 0 && !isInvoiced(charge, account));
 
 const statementChoices = z.object({
   from: day,
@@ -114,15 +105,21 @@ const readChoices = (given: unknown): StatementChoices => {
   return choices;
 };
 
+/** The name on an account's card. */
+const holderOf = ({ services }: PracticeWorld, account: string): string => {
+  const holder = services.party.accounts.get(account as never);
+  if (holder === null) throw practiceError("NOT_FOUND", "Kurum bulunamadı.");
+  return (services.party.contacts.get(holder.contactId) as { name: string })
+    .name;
+};
+
 /** The institution's paper of a period, on A4 and as a sheet. */
-const registerStatement = (world: PracticeWorld): void => {
-  const { outputs, program, services } = world;
-  const nameOf = (account: string): string => {
-    const holder = services.party.accounts.get(account as never);
-    if (holder === null) throw practiceError("NOT_FOUND", "Kurum bulunamadı.");
-    return (services.party.contacts.get(holder.contactId) as { name: string })
-      .name;
-  };
+const registerStatement = (
+  world: PracticeWorld,
+  invoices: PracticeInvoices
+): void => {
+  const { outputs, program } = world;
+  const nameOf = (account: string): string => holderOf(world, account);
   const title = OUTPUT_NAMES["institution-statement"] as string;
   outputs.register({
     code: "institution-statement",
@@ -130,7 +127,7 @@ const registerStatement = (world: PracticeWorld): void => {
     title: (account) => `${title} · ${nameOf(account)}`,
     data: (account, company, params) => {
       const { from, to, anonymous } = readChoices(params);
-      const rows = institutionRows(world, { account, from, to });
+      const rows = institutionRows(world, invoices, { account, from, to });
       return {
         company,
         document: { title, subtitle: "" },
@@ -165,15 +162,17 @@ const registerStatement = (world: PracticeWorld): void => {
               { header: "Kurum payı", kind: "money" },
               { header: "Kalan", kind: "money" },
             ],
-            rows: institutionRows(world, { account, from, to }).map((row) => [
-              new Date(`${row.on}T00:00:00Z`),
-              row.fileNo,
-              ...(anonymous ? [] : [row.name, row.policyNo]),
-              row.what,
-              lira(row.total),
-              lira(row.share),
-              lira(row.open),
-            ]),
+            rows: institutionRows(world, invoices, { account, from, to }).map(
+              (row) => [
+                new Date(`${row.on}T00:00:00Z`),
+                row.fileNo,
+                ...(anonymous ? [] : [row.name, row.policyNo]),
+                row.what,
+                lira(row.total),
+                lira(row.share),
+                lira(row.open),
+              ]
+            ),
           },
         ],
       };
@@ -188,7 +187,7 @@ const invoicesModule = (
 ): OperationTable => {
   const { bridge, operations, outputs, services } = world;
   const { documents, invoices: papers } = services;
-  registerStatement(world);
+  registerStatement(world, invoices);
 
   // Without a restore: a removed draft is prepared again from its charges, which may have
   // another invoice by then.
@@ -221,17 +220,46 @@ const invoicesModule = (
             .array(id)
             .min(1, "Faturaya girecek ücreti seçin.")
             .max(500),
+          /** The card it is made out to; the one who pays when none is named. */
+          recipient: id.nullable().default(null),
         }),
         undo: "Fatura taslağı hazırlandı",
-        run: ({ account, charges }) => {
-          const { id: draft, version } = invoices.draft(account, charges);
+        run: ({ account, charges, recipient }) => {
+          const { id: draft, version } = invoices.draft(
+            account,
+            charges,
+            recipient
+          );
           return { id: draft, version };
+        },
+      }),
+      /** The cards an invoice may be made out to: people, their relatives, owners, institutions. */
+      "billing.invoice.recipients": operation({
+        input: z.object({
+          search: z.string().default(""),
+          limit: z.number().int().min(1).max(100).default(20),
+        }),
+        run: ({ search, limit }) => {
+          const { rows, total } = services.party.contacts.list({
+            ...(search === "" ? {} : { query: search }),
+            limit,
+          });
+          return {
+            total,
+            rows: rows.map(({ id: card, name, phone, roles }) => ({
+              id: card,
+              name,
+              detail: roles.includes("institution")
+                ? world.program.term("institution")
+                : phone,
+            })),
+          };
         },
       }),
       /** The charges an account's invoice may still be written of, the newest first. */
       "billing.invoice.waiting": operation({
         input: z.object({ account: id }),
-        run: ({ account }) => waitingRows(world, account),
+        run: ({ account }) => waitingRows(world, invoices, account),
       }),
       "billing.invoice.issue": operation({
         input: z.object({ ...invoice, version: z.number().int().min(1) }),
@@ -272,8 +300,14 @@ const invoicesModule = (
         input: z.object(invoice),
         run: ({ invoice: chosen }) => {
           const document = invoices.need(chosen);
+          const payer = invoices.payerOf(document);
           return {
             document,
+            /** Who pays it, when it is made out to somebody else. */
+            payer:
+              payer === document.accountId
+                ? null
+                : { account: payer, name: holderOf(world, payer) },
             open:
               document.status === "cancelled" ? 0 : invoices.openOf(document),
             returned: papers.returnState(chosen),
@@ -339,7 +373,7 @@ const invoicesModule = (
               "Bitiş başlangıçtan önce olamaz.",
               "to"
             );
-          const rows = institutionRows(world, period);
+          const rows = institutionRows(world, invoices, period);
           const sum = (of: (row: StatementRow) => number): number =>
             rows.reduce((total, row) => total + of(row), 0);
           return {

@@ -121,7 +121,8 @@ const unfilled = (
 
 /** A record picked by searching its name: a file, an institution, a service. */
 const RecordChoice = ({
-  channel,
+  channel = "",
+  source = `${channel}:list`,
   label,
   value,
   onChange,
@@ -133,12 +134,14 @@ const RecordChoice = ({
   isRequired = false,
 }: {
   /** The record's channels (`party.dossier`). */
-  readonly channel: string;
+  readonly channel?: string;
+  /** The operation that finds them, instead of a record's own list. */
+  readonly source?: string;
   readonly label: string;
   readonly value: Named | null;
   readonly onChange: (row: Named | null) => void;
   readonly error?: string | undefined;
-  readonly hint?: string;
+  readonly hint?: string | undefined;
   readonly filters?: Readonly<Record<string, unknown>>;
   /** One that is not offered (the file already kept). */
   readonly exclude?: string;
@@ -149,17 +152,17 @@ const RecordChoice = ({
   const [search, setSearch] = useState("");
   const page = useLoad(
     () =>
-      call<Page<Row & Named>>(`${channel}:list`, {
+      call<Page<Row & Named>>(source, {
         ...(search === "" ? {} : { search }),
         ...(filters === undefined ? {} : { filters }),
         limit: 20,
       }),
-    [channel, search]
+    [source, search]
   );
   const rows = (page.data?.rows ?? []).filter((row) => row.id !== exclude);
   const options = rows.map((row) => ({
     value: row.id,
-    label: [row.name, row["file_no"], row["owner_name"]]
+    label: [row.name, row["file_no"], row["owner_name"], row["detail"]]
       .filter((part) => typeof part === "string" && part !== "")
       .join(" · "),
   }));
