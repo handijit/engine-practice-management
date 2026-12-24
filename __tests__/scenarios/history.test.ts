@@ -109,9 +109,10 @@ describe("an account", () => {
       record: accountId,
       params: { from: "2026-12-01", to: "2026-12-31" },
     };
-    expect(
-      clinic.call<{ html: string }>("outputs.render", asked).html
-    ).toContain("Zeynep Karadağ");
+    const { html } = clinic.call<{ html: string }>("outputs.render", asked);
+    expect(html).toContain("Zeynep Karadağ");
+    // The document says what it is beside the letterhead (domain-party 1.16).
+    expect(html.slice(html.indexOf("<body"))).toContain("Hesap dökümü");
     expect(
       clinic.call<{ html: string }>("outputs.render", {
         ...asked,

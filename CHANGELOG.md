@@ -16,12 +16,21 @@ All notable changes to this package are documented here. The format follows
 - Ayarlar › Görünüm (the text size) and Yedekleme › Tüm verileri sil come from app-kit 8.16.
 - `outputs.keep`: a final document (a decision's consent, a destruction report) is kept as it was given when it is
   printed or saved as a PDF. Looking at it (`outputs.render`, `outputs.merge`) keeps nothing. app-kit 8.18 calls it.
+- A printed paper keeps its look (doc-template 1.8): a later theme changes none that is out. The papers of 1.0.0,
+  whose look the file does not hold, get that version's (`first-look-1.0.0.ts`).
 
 ### Changed
 
 - The general tour stops at every item of the sidebar, Ayarlar and Yardım included. A sector's own page gives its
   sentence with `SectorPage.about` (required).
 - A printed quote leaves out the "Kod" and "İskonto" columns and the tax and address boxes that are empty.
+
+- `createTestWorld` fails a test whose operation writes outside one transaction (engine-kit 2.25).
+
+### Fixed
+
+- A receipt on an 80 mm roll prints as long as its content (app-kit 8.18.1); it took 297 mm.
+- An account's statement prints its name, "Hesap dökümü", beside the letterhead (domain-party 1.16).
 
 ## [1.0.0] - 2026-12-24
 

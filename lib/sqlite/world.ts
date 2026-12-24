@@ -1,6 +1,7 @@
 import { searchText } from "@handijitcom/data";
 import type { TableDefinition } from "@handijitcom/data";
 import type { DataContext } from "@handijitcom/data/sqlite";
+import type { DocumentLook } from "@handijitcom/doc-template";
 import type { Outputs } from "@handijitcom/doc-template/sqlite";
 import {
   createDocTemplateStore,
@@ -31,6 +32,7 @@ import type {
   SettingStore,
 } from "@handijitcom/engine-kit/sqlite";
 
+import { FIRST_PAGE_RULES, FIRST_STYLESHEET } from "./first-look-1.0.0";
 import { createHooks } from "./hooks";
 import type { PracticeHooks } from "./hooks";
 import { SETTING_TABLE } from "./schema";
@@ -139,6 +141,18 @@ const programOfFile = (
 };
 
 /**
+ * What the programs of engine 1.0.0 printed had one look, whose name the file does not hold: that
+ * version's stylesheet and pages, over the font files, which are the same.
+ */
+const firstLook = ({ stylesheet, pageRules }: DocumentLook): DocumentLook => ({
+  stylesheet: [
+    ...(stylesheet.match(/@font-face\s*\{[^}]*\}/g) ?? []),
+    FIRST_STYLESHEET,
+  ].join("\n"),
+  pageRules: { ...pageRules, ...FIRST_PAGE_RULES },
+});
+
+/**
  * One open file's services, made once and handed to every module: engine-kit's world, the
  * company's clock, the settings and the outputs. A module adds the domain services it owns.
  */
@@ -175,6 +189,7 @@ const createWorld = (
     store: createDocTemplateStore(data),
     company: () => companyLetterhead(data),
     stylesheet,
+    firstLook,
   });
   return {
     ...engine,

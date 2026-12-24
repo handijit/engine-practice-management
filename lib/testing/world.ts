@@ -8,6 +8,8 @@ import { createDataKey } from "@handijitcom/data/node";
 import type { CreatedDataKey, DataHost } from "@handijitcom/data/node";
 import { COMPANY_CHANNELS } from "@handijitcom/engine-kit";
 import type { Refusal } from "@handijitcom/engine-kit";
+import { watchTransactions } from "@handijitcom/engine-kit/testing";
+import type { TransactionWatch } from "@handijitcom/engine-kit/testing";
 import { definePracticeProgram } from "@handijitcom/engine-practice-management";
 import type { PracticeProgramDefinition } from "@handijitcom/engine-practice-management";
 import { createPracticeDataHost } from "@handijitcom/engine-practice-management/sqlite";
@@ -104,6 +106,8 @@ const createTestWorld = ({
     if (kept === undefined) rmSync(directory, { recursive: true, force: true });
   };
   let id = 0;
+  /** No operation writes outside one transaction: a fault halfway leaves nothing of it. */
+  let watch: TransactionWatch | undefined;
   const open = (): DataHost => {
     const host = createPracticeDataHost({
       program,
@@ -115,6 +119,7 @@ const createTestWorld = ({
           opened = world;
           const operations = sector?.operations?.(world, engine) ?? {};
           if (program !== TEST_PROGRAM) checkChannels(program, operations);
+          watch = watchTransactions(world.db.raw);
           return operations;
         },
       },
@@ -141,7 +146,10 @@ const createTestWorld = ({
   const answer = <T = Record<string, unknown>>(
     channel: string,
     input?: unknown
-  ): T => ask({ type: "op", channel, input, actorId: null }) as T;
+  ): T =>
+    (watch as TransactionWatch).measure(channel, () =>
+      ask({ type: "op", channel, input, actorId: null })
+    ) as T;
   const call = <T = Record<string, unknown>>(
     channel: string,
     input?: unknown
