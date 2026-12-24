@@ -146,7 +146,10 @@ const programOfFile = (
  */
 const firstLook = ({ stylesheet, pageRules }: DocumentLook): DocumentLook => ({
   stylesheet: [
-    ...(stylesheet.match(/@font-face\s*\{[^}]*\}/g) ?? []),
+    ...Array.from(
+      stylesheet.matchAll(/@font-face\s*\{[^}]*\}/g),
+      ([face]) => face
+    ),
     FIRST_STYLESHEET,
   ].join("\n"),
   pageRules: { ...pageRules, ...FIRST_PAGE_RULES },
