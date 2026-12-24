@@ -1,4 +1,5 @@
-import type { Kurus, Price4, Qty4 } from "@handijitcom/decimal";
+import type { Kurus, Pct2, Price4, Qty4 } from "@handijitcom/decimal";
+import type { ProductDetail } from "@handijitcom/domain-product";
 import type { CommercialDocument } from "@handijitcom/domain-commercial-document";
 import { documentRecordService } from "@handijitcom/domain-commercial-document/sqlite";
 import type { RecordService } from "@handijitcom/engine-kit";
@@ -151,10 +152,9 @@ const quotesModule = (
             origin: { type: PLAN_TYPE, id: planId },
             note: noteOf(note),
             lines: items.map((item) => {
-              const card = products.products.get(item.service_id as never) as {
-                name: string;
-                vatRate: number;
-              };
+              const card = products.products.get(
+                item.service_id as never
+              ) as ProductDetail;
               return {
                 item: { type: "product.product", id: item.service_id },
                 description: nameOnPaper(card.name, item.attributes_json),
@@ -162,7 +162,7 @@ const quotesModule = (
                 quantity: (item.quantity * 10_000) as Qty4,
                 unitPrice: (item.unit_price * 100) as Price4,
                 discountAmount: item.discount as Kurus,
-                vatRate: card.vatRate as never,
+                vatRate: card.vat.sale.rate ?? (0 as Pct2),
                 origin: { type: PRACTICE_RECORD_TYPES.planItem, id: item.id },
               };
             }),

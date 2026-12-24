@@ -508,7 +508,8 @@ const TABLES = {
 } as const satisfies Readonly<Record<string, SchemaTable>>;
 
 /** A table of the engine by its name without the prefix. */
-type PracticeTableName = "setting" | keyof typeof TABLES;
+type PracticeTableName =
+  "setting" | keyof typeof LATER_TABLES | keyof typeof TABLES;
 
 /**
  * The engine's tables (engine document section 3.1) as one migration step. Until the engine is
@@ -517,12 +518,35 @@ type PracticeTableName = "setting" | keyof typeof TABLES;
 const SCHEMA = defineSchema(ENGINE.prefix, TABLES);
 const PRACTICE_SCHEMA_V1_SQL = SCHEMA.sql;
 
+/** The tables of the second step: a program has shipped with the first. */
+const LATER_TABLES = {
+  // stock: the VAT in a delivery's prices, a row for each rate, as the supplier's paper has it
+  goods_vat: {
+    columns: {
+      goods_receipt_id: ref("practice_goods_receipt"),
+      rate: scaled("pct2"),
+      amount: scaled("kurus"),
+    },
+    unique: [["goods_receipt_id", "rate"]],
+  },
+} satisfies Readonly<Record<string, SchemaTable>>;
+const LATER = defineSchema(ENGINE.prefix, LATER_TABLES);
+/** A schema opens with the settings table, which the first step has made. */
+const PRACTICE_SCHEMA_V2_SQL = LATER.sql.slice(
+  defineSchema(ENGINE.prefix, {}).sql.length
+);
+
 /** The declarations of the tables by their short name, for the store. */
-const PRACTICE_TABLE: Readonly<Record<PracticeTableName, TableDefinition>> =
-  SCHEMA.table;
+const PRACTICE_TABLE: Readonly<Record<PracticeTableName, TableDefinition>> = {
+  ...LATER.table,
+  ...SCHEMA.table,
+};
 
 /** The declarations of the tables, for the undo stack, the sample and the backup. */
-const PRACTICE_TABLES = SCHEMA.tables;
+const PRACTICE_TABLES: readonly TableDefinition[] = Object.freeze([
+  ...SCHEMA.tables,
+  ...LATER.tables.filter(({ name }) => name !== SCHEMA.table.setting.name),
+]);
 
 const SETTING_TABLE = PRACTICE_TABLE.setting;
 
@@ -530,6 +554,7 @@ export type { PracticeTableName };
 export {
   ENGINE,
   PRACTICE_SCHEMA_V1_SQL,
+  PRACTICE_SCHEMA_V2_SQL,
   PRACTICE_TABLE,
   PRACTICE_TABLES,
   SETTING_TABLE,

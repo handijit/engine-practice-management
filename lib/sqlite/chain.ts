@@ -7,7 +7,10 @@ import { TAX_MODULE } from "@handijitcom/domain-tax/sqlite";
 import { CUSTOM_FIELD_MODULE } from "@handijitcom/domain-custom-field/sqlite";
 import { ATTACHMENT_MODULE } from "@handijitcom/domain-attachment/sqlite";
 import { REMINDER_MODULE } from "@handijitcom/domain-reminder/sqlite";
-import { PRODUCT_MODULE } from "@handijitcom/domain-product/sqlite";
+import {
+  dropInheritedVatRates,
+  PRODUCT_MODULE,
+} from "@handijitcom/domain-product/sqlite";
 import { STOCK_MODULE } from "@handijitcom/domain-stock/sqlite";
 import { COMMERCIAL_DOCUMENT_MODULE } from "@handijitcom/domain-commercial-document/sqlite";
 import { TREASURY_MODULE } from "@handijitcom/domain-treasury/sqlite";
@@ -18,13 +21,20 @@ import { ENTITLEMENT_MODULE } from "@handijitcom/domain-entitlement/sqlite";
 import { DYNAMIC_FORM_MODULE } from "@handijitcom/domain-dynamic-form/sqlite";
 import { COMMISSION_MODULE } from "@handijitcom/domain-commission/sqlite";
 import { PRIVACY_MODULE } from "@handijitcom/domain-privacy/sqlite";
+import { DEFAULT_VAT_RATE } from "@handijitcom/engine-practice-management";
+import type { Pct2 } from "@handijitcom/decimal";
 import { defineEngineModule } from "@handijitcom/engine-kit/sqlite";
 import type {
   EngineModule,
   EngineModuleSpec,
 } from "@handijitcom/engine-kit/sqlite";
 
-import { ENGINE, PRACTICE_SCHEMA_V1_SQL, PRACTICE_TABLES } from "./schema";
+import {
+  ENGINE,
+  PRACTICE_SCHEMA_V1_SQL,
+  PRACTICE_SCHEMA_V2_SQL,
+  PRACTICE_TABLES,
+} from "./schema";
 
 /** The packages' tables, in the engine document's order (section 3.3). */
 const PACKAGE_MODULES: readonly EngineModuleSpec[] = [
@@ -55,7 +65,16 @@ const PRACTICE_MODULE: EngineModule = defineEngineModule({
   name: ENGINE.name,
   layer: "engine",
   tables: PRACTICE_TABLES,
-  steps: [PRACTICE_SCHEMA_V1_SQL],
+  steps: [
+    PRACTICE_SCHEMA_V1_SQL,
+    PRACTICE_SCHEMA_V2_SQL,
+    // Every card had to have a rate until now; one that is the company's is the company's to change.
+    (db) => {
+      dropInheritedVatRates(db, {
+        companyRate: () => DEFAULT_VAT_RATE as Pct2,
+      });
+    },
+  ],
 });
 
 /** The migration chain (engine document section 3.3): it only ever grows. */

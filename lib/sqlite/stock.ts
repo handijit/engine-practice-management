@@ -2,12 +2,15 @@ import { newId } from "@handijitcom/data";
 import { createStore } from "@handijitcom/data/sqlite";
 import { mulDiv } from "@handijitcom/decimal";
 import type { Price4, Qty4 } from "@handijitcom/decimal";
+import type { VatCorrection } from "@handijitcom/domain-commercial-document";
 import type { ProductDetail, ProductId } from "@handijitcom/domain-product";
 import type { WarehouseId } from "@handijitcom/domain-stock";
 import { stockItem } from "@handijitcom/domain-stock/sqlite";
 import type { StockItem } from "@handijitcom/domain-stock/sqlite";
 import { searchClause } from "@handijitcom/engine-kit/sqlite";
 import {
+  goodsPaper,
+  goodsSums,
   practiceError,
   PRACTICE_RECORD_TYPES,
 } from "@handijitcom/engine-practice-management";
@@ -54,6 +57,8 @@ type GoodsLine = {
   readonly unitPrice?: number | null | undefined;
   readonly lot?: string | undefined;
   readonly expiresOn?: string | null | undefined;
+  /** The rate on the supplier's paper; null: what the card's purchase takes. */
+  readonly vatRate?: number | null | undefined;
 };
 type Supply = {
   readonly product: string;
@@ -110,6 +115,8 @@ type PracticeStock = {
     readonly documentNo: string;
     readonly note: string;
     readonly lines: readonly GoodsLine[];
+    /** Where the supplier's VAT is not the one worked out. */
+    readonly vatCorrections?: readonly VatCorrection[] | undefined;
   }) => string;
   readonly goods: (id: string) => GoodsRow;
   readonly takeBackGoods: (id: string, reason: string) => void;
@@ -154,6 +161,7 @@ const createPracticeStock = ({
   const { db } = data;
   const usages = createStore(data, PRACTICE_TABLE.usage);
   const deliveries = createStore(data, PRACTICE_TABLE.goods_receipt);
+  const goodsVat = createStore(data, PRACTICE_TABLE.goods_vat);
 
   operations.transaction(() => {
     if (stock.warehouses.list().length === 0)
@@ -397,7 +405,14 @@ const createPracticeStock = ({
           ),
         };
       }),
-    receive: ({ supplier, on, documentNo, note, lines }) => {
+    receive: ({
+      supplier,
+      on,
+      documentNo,
+      note,
+      lines,
+      vatCorrections = [],
+    }) => {
       if (on > clock.today())
         throw practiceError("INVALID", "Gelecek bir gün yazılmaz.", "on");
       const ready = lines.map((line) => {
@@ -405,13 +420,25 @@ const createPracticeStock = ({
         const known = variantOf(product).purchasePrice;
         const price =
           line.unitPrice ?? (known === null ? null : Math.round(known / 100));
-        return { line, product, price };
+        const vatRate = line.vatRate ?? product.vat.purchase.rate ?? 0;
+        return { line, product, price, vatRate };
       });
-      const total = ready.reduce(
-        (sum, { line, price }) =>
-          sum + Math.round(((price ?? 0) * line.quantity) / WHOLE),
-        0
-      );
+      const sumsWith = (corrections: readonly VatCorrection[]) =>
+        goodsSums(
+          goodsPaper(
+            on,
+            ready.map(({ line, price, vatRate }) => ({
+              product: line.product,
+              quantity: line.quantity,
+              unitPrice: (price ?? 0) * 100,
+              vatRate,
+            })),
+            corrections
+          )
+        );
+      const plain = sumsWith([]);
+      const sums = sumsWith(vatCorrections);
+      const { total } = sums;
       const id = newId();
       deliveries.insert({
         id,
@@ -421,19 +448,29 @@ const createPracticeStock = ({
         total,
         note,
       });
+      for (const { rate, amount: vat } of sums.vatRates)
+        if (vat !== 0)
+          goodsVat.insert({ goods_receipt_id: id, rate, amount: vat });
+      /** What one of a line costs without its VAT: the supplier's kuruş are in it. */
+      const costOf = (at: number): Price4 | null => {
+        const { line, price, vatRate } = ready[at] as (typeof ready)[number];
+        const { base, vat } = sums.lines[at] as (typeof sums.lines)[number];
+        return price === null
+          ? null
+          : vat === plain.lines[at]?.vat
+            ? (mulDiv(price * 100, WHOLE, WHOLE + vatRate) as Price4)
+            : (mulDiv(base * 100, WHOLE, line.quantity) as Price4);
+      };
       stock.goods.receive({
         source: { type: GOODS, id },
         date: on,
-        lines: ready.map(({ line, price, product }) => ({
+        lines: ready.map(({ line, product }, at) => ({
           variantId: variantOf(product).id,
           warehouseId: warehouse(),
           quantity: line.quantity as Qty4,
           lot: line.lot,
           expiresOn: line.expiresOn ?? null,
-          unitCost:
-            price === null
-              ? null
-              : (mulDiv(price * 100, WHOLE, WHOLE + product.vatRate) as Price4),
+          unitCost: costOf(at),
         })),
       });
       if (supplier !== null && total > 0) {

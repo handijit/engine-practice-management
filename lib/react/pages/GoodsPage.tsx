@@ -19,16 +19,23 @@ import {
   FormGrid,
   FormGridItem,
   formatMoney,
+  formatPercent,
   Input,
   MoneyInput,
   QuantityInput,
   toast,
+  TotalsList,
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
+import type { VatCorrection } from "@handijitcom/domain-commercial-document";
+import { liveVatCorrections } from "@handijitcom/domain-commercial-document";
+import { VatSection } from "@handijitcom/domain-commercial-document/react";
+import { goodsPaper, goodsSums } from "@handijitcom/engine-practice-management";
 import type { ReactElement } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import { closed } from "../cells";
 import { RecordChoice, useEngine, useOpen, useSave } from "../kit";
 import type { Named, Row } from "../kit";
 import type { Route } from "../routes";
@@ -51,6 +58,10 @@ type Goods = {
   /** Kuruş with VAT: what is owed to the supplier. */
   readonly total: number;
   readonly isReversed: boolean;
+  readonly vatRates: readonly {
+    readonly rate: number;
+    readonly amount: number;
+  }[];
   readonly lines: readonly GoodsLine[];
 };
 
@@ -121,7 +132,26 @@ const GoodsPage = ({ id }: { readonly id: string }): ReactElement => {
             content: (
               <TableCard
                 title="Gelen ürünler"
-                footer={`Toplam (KDV dahil): ${formatMoney(goods?.total ?? 0)}`}
+                totals={
+                  <TotalsList
+                    items={[
+                      ...(goods?.vatRates ?? []).map(
+                        ({ rate, amount }, _at, rates) => ({
+                          term:
+                            rates.length === 1
+                              ? "İçindeki KDV"
+                              : `İçindeki KDV ${formatPercent(rate / 100)}`,
+                          description: formatMoney(amount),
+                        })
+                      ),
+                      {
+                        term: "Toplam (KDV dahil)",
+                        description: formatMoney(goods?.total ?? 0),
+                        isTotal: true,
+                      },
+                    ]}
+                  />
+                }
               >
                 <DataTable<GoodsLine & { readonly id: string }>
                   label="Gelen ürünler"
@@ -130,7 +160,7 @@ const GoodsPage = ({ id }: { readonly id: string }): ReactElement => {
                     id: String(index),
                   }))}
                   getRowKey={(line) => line.id}
-                  columns={[
+                  columns={closed("final", [
                     {
                       key: "name",
                       label: term("product"),
@@ -167,7 +197,7 @@ const GoodsPage = ({ id }: { readonly id: string }): ReactElement => {
                       isMoney: true,
                       render: (line) => priceText(line.unitCost),
                     },
-                  ]}
+                  ])}
                 />
               </TableCard>
             ),
@@ -200,9 +230,31 @@ type NewLine = {
   readonly quantity: number | null;
   /** Kuruş with VAT, as the supplier's paper says it. */
   readonly price: number | null;
+  /** The card's until the supplier's paper says another at the end. */
+  readonly vatRate: number;
   readonly lot: string;
   readonly expiresOn: string;
 };
+
+/** The delivery as its VAT is worked out: a line half written counts as nothing yet. */
+const paperOf = (
+  on: string,
+  lines: readonly NewLine[],
+  corrections: readonly VatCorrection[]
+) =>
+  goodsPaper(
+    on === "" ? todayIso() : on,
+    lines.map(({ product, name, quantity, price, vatRate }) => ({
+      product,
+      name,
+      quantity: quantity ?? 0,
+      unitPrice: (price ?? 0) * 100,
+      vatRate,
+    })),
+    corrections
+  );
+/** Every line of a delivery is a product's. */
+const EVERY_LINE = (): boolean => true;
 
 /** What is wrong with the lines, in the user's words; null when they can be written. */
 const problemOf = (lines: readonly NewLine[]): string | null => {
@@ -225,9 +277,20 @@ const ReceiveGoodsPage = (): ReactElement => {
   const [on, setOn] = useState(todayIso());
   const [documentNo, setDocumentNo] = useState("");
   const [note, setNote] = useState("");
-  const [lines, setLines] = useState<readonly NewLine[]>([]);
+  const [lines, setLinesOnly] = useState<readonly NewLine[]>([]);
+  const [corrections, setCorrections] = useState<readonly VatCorrection[]>([]);
+  /** The VAT put as the supplier has it goes once the lines of its rate come to another amount. */
+  const setLines = (next: readonly NewLine[]): void => {
+    setLinesOnly(next);
+    setCorrections(liveVatCorrections(paperOf(on, next, corrections)));
+  };
   const [problem, setProblem] = useState<string | null>(null);
   const [nextKey, setNextKey] = useState(1);
+  /** The lines as they stand when a card has been read: another may have come meanwhile. */
+  const linesNow = useRef(lines);
+  useEffect(() => {
+    linesNow.current = lines;
+  }, [lines]);
   /** Written: its page opens once this draft is let go, so that nothing is asked. */
   const [written, setWritten] = useState<string | null>(null);
   const save = useSave(["on", "supplier", "documentNo", "note"]);
@@ -244,8 +307,8 @@ const ReceiveGoodsPage = (): ReactElement => {
     const row = await call<Row & Named>("catalog.product:get", chosen.id);
     const cost = row["purchase_price"];
     setProblem(null);
-    setLines((now) => [
-      ...now,
+    setLines([
+      ...linesNow.current,
       {
         key: nextKey,
         product: row.id,
@@ -253,17 +316,17 @@ const ReceiveGoodsPage = (): ReactElement => {
         hasLots: row["track_lots"] === true,
         quantity: QTY,
         price: typeof cost === "number" ? Math.round(cost / 100) : null,
+        vatRate:
+          (row["vat"] as { purchase: { rate: number | null } }).purchase.rate ??
+          0,
         lot: "",
         expiresOn: "",
       },
     ]);
     setNextKey(nextKey + 1);
   };
-  const total = lines.reduce(
-    (sum, { quantity, price }) =>
-      sum + Math.round(((quantity ?? 0) * (price ?? 0)) / QTY),
-    0
-  );
+  const paper = paperOf(on, lines, corrections);
+  const { total } = goodsSums(paper);
   const hasLots = lines.some((line) => line.hasLots);
   const submit = async (): Promise<void> => {
     const found = problemOf(lines);
@@ -285,8 +348,10 @@ const ReceiveGoodsPage = (): ReactElement => {
           product: line.product,
           quantity: line.quantity,
           unitPrice: line.price,
+          vatRate: line.vatRate,
           ...(line.hasLots ? { lot: line.lot, expiresOn: line.expiresOn } : {}),
         })),
+        vatCorrections: corrections,
       });
       toast.success("Mal kabul yazıldı; ürünler stoğa girdi.");
       setWritten(id);
@@ -489,8 +554,35 @@ const ReceiveGoodsPage = (): ReactElement => {
             },
           ]}
         />
-        <p>Toplam (KDV dahil): {formatMoney(total)}</p>
       </ContentCard>
+      {total > 0 && (
+        <ContentCard title="KDV ve toplam">
+          <VatSection
+            isSupplier
+            hasReasons={false}
+            isCarded={EVERY_LINE}
+            value={paper}
+            onChange={(next) => {
+              setLinesOnly(
+                lines.map((line, at) => ({
+                  ...line,
+                  vatRate: next.lines[at]?.vatRate ?? line.vatRate,
+                }))
+              );
+              setCorrections(next.vatCorrections ?? []);
+            }}
+          />
+          <TotalsList
+            items={[
+              {
+                term: "Toplam (KDV dahil)",
+                description: formatMoney(total),
+                isTotal: true,
+              },
+            ]}
+          />
+        </ContentCard>
+      )}
     </Screen>
   );
 };

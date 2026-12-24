@@ -18,12 +18,15 @@ export { PROCEDURE_TOPICS, RISKS } from "./shared/procedure-consent";
 export type { ProcedureTopic } from "./shared/procedure-consent";
 export { practiceError } from "./shared/errors";
 export {
+  DEFAULT_VAT_RATE,
   MESSAGE_TEXTS,
   messageTextsOf,
   SETTING_DEFAULTS,
   settingDefaultsOf,
   SETUP_SETTING,
 } from "./shared/messages";
+export type { GoodsLineInput } from "./shared/goods";
+export { goodsPaper, goodsSums } from "./shared/goods";
 export { chartDomain } from "./shared/chart-domain";
 export { clientNameSql, clientSearchSql } from "./shared/client-sql";
 export { MODULE_LIST, MODULE_NEEDS } from "./shared/modules";

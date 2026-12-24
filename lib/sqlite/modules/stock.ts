@@ -1,5 +1,6 @@
 import { clientSearchSql } from "@handijitcom/engine-practice-management";
 import type { Qty4 } from "@handijitcom/decimal";
+import type { VatCorrection } from "@handijitcom/domain-commercial-document";
 import type { ProductId } from "@handijitcom/domain-product";
 import { productRecord } from "@handijitcom/domain-product/sqlite";
 import { PRODUCT_TABLES } from "@handijitcom/domain-product/sqlite";
@@ -34,6 +35,7 @@ import { readOnly } from "./payments";
 
 /** Ten thousandths of a unit. */
 const quantity = z.number().int().min(1, "Miktarı yazın.").max(10_000_000_000);
+const pct2 = z.number().int().min(0).max(10_000);
 const price = z.number().int().min(0).max(100_000_000_000);
 
 /** What is on hand of a product's lots, the first to expire first. */
@@ -321,14 +323,29 @@ const stockModule = (
                 unitPrice: price.nullable().default(null),
                 lot: z.string().trim().max(60).default(""),
                 expiresOn: day.nullable().default(null),
+                /** The rate on the supplier's paper; null: the card's. */
+                vatRate: pct2.nullable().default(null),
               })
             )
             .min(1, "En az bir ürün ekleyin.")
             .max(500),
+          vatCorrections: z
+            .array(
+              z.object({
+                rate: pct2,
+                difference: z.number().int(),
+                base: z.number().int(),
+              })
+            )
+            .default([]),
         }),
         write: true,
-        run: ({ on = clock.today(), ...input }) => ({
-          id: stock.receive({ ...input, on }),
+        run: ({ on = clock.today(), vatCorrections, ...input }) => ({
+          id: stock.receive({
+            ...input,
+            on,
+            vatCorrections: vatCorrections as unknown as VatCorrection[],
+          }),
         }),
       }),
       "stock.receive.open": operation({
@@ -343,6 +360,13 @@ const stockModule = (
             note: row.note,
             total: row.total,
             isReversed: row.status === "reversed",
+            /** The VAT in its prices by rate; none for one written before it was kept. */
+            vatRates: data.db
+              .prepare(
+                `SELECT rate, amount FROM practice_goods_vat
+                 WHERE goods_receipt_id = ? AND deleted_at IS NULL ORDER BY rate`
+              )
+              .all(receipt),
             lines: data.db
               .prepare(
                 `SELECT p.id AS product, p.name AS name, m.quantity AS quantity,

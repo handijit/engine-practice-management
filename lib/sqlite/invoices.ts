@@ -1,5 +1,6 @@
 import type { Kurus, Price4, Qty4 } from "@handijitcom/decimal";
 import { rescale } from "@handijitcom/decimal";
+import type { ProductDetail } from "@handijitcom/domain-product";
 import { SALES_INVOICE_TYPES } from "@handijitcom/domain-commercial-document";
 import type {
   CommercialDocument,
@@ -74,10 +75,9 @@ const createInvoices = (
     }).length > 0;
 
   const lineOf = (row: ChargeRow, account: string): LineInput => {
-    const card = products.products.get(row.product_id as never) as {
-      name: string;
-      exemptionCode: string | null;
-    };
+    const card = products.products.get(
+      row.product_id as never
+    ) as ProductDetail;
     const part = partOf(row, account);
     const isWhole = part === row.total;
     // An institution's invoice says whose work each line is.
@@ -90,7 +90,7 @@ const createInvoices = (
           : card.name,
       unitCode: PIECE,
       vatRate: row.vat_rate as never,
-      exemptionCode: row.vat_rate === 0 ? card.exemptionCode : null,
+      exemptionCode: row.vat_rate === 0 ? card.vat.sale.exemptionCode : null,
       origin: { type: CHARGE_TYPE, id: row.id },
       ...(isWhole
         ? {

@@ -6,6 +6,22 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Every table edits its hand-written values in the cell, through the record's own save; a column that is worked
+  out, final or a log's says so (`readOnly`), and a record's name opens its page.
+- `staff.absence.save`: an absence is written again in its row.
+- Ayarlar › Firma › "KDV oranı": `definePracticeProgram({ vatRate })` gives the program's own (20 % otherwise). A
+  card, then its group, then the company gives a line its rate.
+- A goods receipt keeps its VAT by rate (`practice_goods_vat`), and takes the rate and the kuruş of the supplier's
+  paper under its lines. `stock.receive` takes `vatRate` on a line and `vatCorrections`; `goodsPaper`, `goodsSums`.
+
+### Changed
+
+- "KDV oranı" is under "Diğer bilgiler" on a card, and may be left empty. A card whose rate was the company's
+  follows the company from now on; one with another rate keeps it.
+- A choice of a person, a product, a service or a branch offers the ones in use.
+
 ## [1.1.0] - 2026-12-24
 
 ### Added

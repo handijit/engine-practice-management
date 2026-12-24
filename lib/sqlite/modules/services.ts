@@ -468,7 +468,7 @@ const createPrices = ({
       });
       return {
         price,
-        vatRate: card.vatRate,
+        vatRate: card.vat.sale.rate ?? 0,
         source: found.source === "price_list" ? "price_list" : "card",
         institutionShare: share,
         // The kuruş left over is the client's (engine document section 3.4/4).

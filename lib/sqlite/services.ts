@@ -1,3 +1,4 @@
+import type { Pct2 } from "@handijitcom/decimal";
 import {
   createStore,
   mergeRecords,
@@ -106,7 +107,9 @@ const createServices = (
   {
     followups: followupKinds,
     text,
-  }: Pick<PracticeProgramDefinition, "followups" | "text">
+  }: Pick<PracticeProgramDefinition, "followups" | "text">,
+  /** The company's VAT rate as it is now, for a card and a group without one. */
+  companyRate: () => Pct2 | null
 ): PracticeServices => {
   const clientReferences = referencesTo(PRACTICE_TABLE.client.name, [
     ...PRACTICE_TABLES,
@@ -344,7 +347,10 @@ const createServices = (
     onEvent,
     answersTogether: true,
   });
-  const products = createProductService(data, { onEvent });
+  const products = createProductService(data, {
+    onEvent,
+    companyRate,
+  });
   const stock = createStockService(data, {
     onEvent,
     // Work never waits for the stock; a lot still never goes below zero.

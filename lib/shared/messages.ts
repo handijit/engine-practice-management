@@ -1,6 +1,8 @@
+import { VAT_RATE_SETTING } from "@handijitcom/app-kit";
 import type { JsonValue } from "@handijitcom/data";
 import type { TextRef } from "@handijitcom/engine-kit";
 
+import type { PracticeProgramDefinition } from "./program";
 import { ENGINE_TERMS } from "./terms";
 
 /** A ready text of Ayarlar › Mesaj metinleri, in app-kit's `MessageTextDefinition` shape. */
@@ -66,10 +68,17 @@ const messageTextsOf = (
 /** The setting that keeps what the first start was answered. */
 const SETUP_SETTING = "shell.setup";
 
+/** %20, the general rate; a practice whose work is taxed otherwise writes its own. */
+const DEFAULT_VAT_RATE = 2_000;
+
 /** Every setting's value until the user changes it, in the program's words. */
-const settingDefaultsOf = (
-  term: (key: string) => string
-): Readonly<Record<string, JsonValue>> => ({
+const settingDefaultsOf = ({
+  term,
+  vatRate,
+}: Pick<PracticeProgramDefinition, "term" | "vatRate">): Readonly<
+  Record<string, JsonValue>
+> => ({
+  [VAT_RATE_SETTING]: vatRate,
   // A practice whose people are not under a duty of secrecy (KVKK art. 6/3-e) needs the
   // person's consent to keep health data at all.
   "consent.healthProfession": true,
@@ -99,10 +108,16 @@ const settingDefaultsOf = (
     "Merhaba {müşteri}, {belge} belgenizin süresi {tarih} günü bitiyor. Yenilediğinizde bize iletin. {firma} {telefon}",
 });
 
-const SETTING_DEFAULTS = Object.freeze(settingDefaultsOf(ENGINE_TERMS.of({})));
+const SETTING_DEFAULTS = Object.freeze(
+  settingDefaultsOf({
+    term: ENGINE_TERMS.of({}),
+    vatRate: DEFAULT_VAT_RATE,
+  })
+);
 
 export type { MessageText };
 export {
+  DEFAULT_VAT_RATE,
   MESSAGE_TEXTS,
   messageTextsOf,
   SETTING_DEFAULTS,

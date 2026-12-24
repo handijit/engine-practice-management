@@ -1,3 +1,5 @@
+import { companyVatRate } from "@handijitcom/app-kit";
+import type { Pct2 } from "@handijitcom/decimal";
 import { searchText } from "@handijitcom/data";
 import type { TableDefinition } from "@handijitcom/data";
 import type { DataContext } from "@handijitcom/data/sqlite";
@@ -173,14 +175,20 @@ const createWorld = (
   );
   const settings = createSettingStore(data, {
     table: SETTING_TABLE,
-    defaults: settingDefaultsOf(base.term),
+    defaults: settingDefaultsOf(base),
   });
   const program = programOfFile(
     base,
     () => settings.read(SETUP_SETTING) as readonly string[]
   );
   const hooks = createHooks(context.events);
-  const services = createServices(context, hooks, sectorTables, program);
+  const services = createServices(
+    context,
+    hooks,
+    sectorTables,
+    program,
+    () => companyVatRate(settings) as Pct2 | null
+  );
   const records = new Map<string, RecordService>();
   const operations: OperationWorld = {
     isModuleOn: program.isModuleOn,

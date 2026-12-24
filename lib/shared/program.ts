@@ -6,6 +6,7 @@ import type { ConsentDraft } from "./consent-texts";
 import { followupKindsOf } from "./followups";
 import type { SectorFollowupKind } from "./followups";
 import { MODULE_LIST, MODULE_NEEDS } from "./modules";
+import { DEFAULT_VAT_RATE } from "./messages";
 import type { PLAN_KINDS } from "./records/plans";
 import { PRODUCT_GROUPS } from "./records/stock";
 import { ENGINE_TERMS } from "./terms";
@@ -152,6 +153,11 @@ type PracticeProgramSpec = {
   readonly followups?: readonly SectorFollowupKind[];
   /** What its plans are made of; default priced services of any kind. */
   readonly plans?: Partial<PracticePlansOf>;
+  /**
+   * The VAT rate of what is sold until the practice says its own (Ayarlar > Firma > "KDV oranı"),
+   * in hundredths of a percent; default 2000, %20. A card with a rate of its own keeps it.
+   */
+  readonly vatRate?: number;
   /** The question of the first start; default none. */
   readonly setup?: PracticeSetup;
 };
@@ -186,6 +192,7 @@ const definePracticeProgram = (
     hasGroups = false,
     hasMeasuresTab = false,
     hasMedicines = true,
+    vatRate = DEFAULT_VAT_RATE,
     menu = MENU_ITEMS,
     modules = MODULE_LIST,
     terms = {},
@@ -223,6 +230,7 @@ const definePracticeProgram = (
     hasGroups,
     hasMeasuresTab,
     hasMedicines,
+    vatRate,
     menu,
     modules,
     consentTexts,
