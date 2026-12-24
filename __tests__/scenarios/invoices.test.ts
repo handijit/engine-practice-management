@@ -145,7 +145,7 @@ describe("an invoice", () => {
         charge: charges[1],
         reason: "Vazgeçti",
       })
-    ).toBe("Bu ücretin faturası kesildi; önce faturayı iade edin.");
+    ).toBe("Bu ücretin faturası kesildi; önce faturayı iptal edin.");
   });
 
   it("prints what was owed before it, and what is owed with it", () => {
@@ -270,6 +270,45 @@ describe("an invoice", () => {
         reason: "İadenin iadesi",
       })
     ).toBe("Yalnız kesilmiş fatura iade edilir.");
+  });
+
+  it("cut by mistake is cancelled: it stays in the list, the debt and the money stay", () => {
+    const office = openOffice();
+    const charges = [office.owe(office.exam), office.owe(office.extra)];
+    office.call("billing.collect", {
+      account: office.account,
+      amount: tl(200),
+      method: "cash",
+    });
+    const wrong = office.issue(office.account, charges);
+    const cancel = (invoice: string) => ({ invoice, reason: "Yanlış satır" });
+    const balance = office.balance(office.account);
+    office.call("billing.invoice.cancel", cancel(wrong.id));
+    expect(office.balance(office.account)).toBe(balance);
+    expect(office.open(wrong.id)).toMatchObject({ open: 0 });
+    const invoices = (filters: Values = {}) =>
+      office.list("billing.invoice", { filters }).rows.map(({ id }) => id);
+    expect(invoices()).toContain(wrong.id);
+    expect(invoices({ "no-e-document": true })).not.toContain(wrong.id);
+    expect(office.refusal("billing.invoice.cancel", cancel(wrong.id))).toBe(
+      "Bu fatura zaten iptal edilmiş."
+    );
+    expect(office.refusal("billing.invoice.return", cancel(wrong.id))).not.toBe(
+      ""
+    );
+    // The same work is invoiced again, with a number of its own.
+    const right = office.issue(office.account, [charges[0] as string]);
+    expect(right.number).not.toBe(wrong.number);
+    const { id: back } = office.call<Issued>("billing.invoice.return", {
+      invoice: right.id,
+      reason: "Yapılmadı",
+    });
+    expect(office.refusal("billing.invoice.cancel", cancel(right.id))).toBe(
+      "Bu faturanın iade faturası var; artık iptal edilmez."
+    );
+    expect(office.refusal("billing.invoice.cancel", cancel(back))).toBe(
+      "Yalnız kesilmiş satış faturası iptal edilir."
+    );
   });
 
   it("knows what its file misses, and keeps the e-document's number", () => {

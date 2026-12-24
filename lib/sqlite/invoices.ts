@@ -32,6 +32,11 @@ type PracticeInvoices = {
     charges: readonly string[]
   ) => CommercialDocument;
   /**
+   * Takes back an invoice that was written wrong: it stays with its number, and the charges, their
+   * debts and what was paid of them stay as they are, to be invoiced again.
+   */
+  readonly cancel: (invoice: string) => CommercialDocument;
+  /**
    * Gives an issued invoice back, whole or for some of its charges. The invoice never wrote the
    * debt, so the return does not take it off: the charge does, once no invoice of it is left.
    */
@@ -65,6 +70,12 @@ const createInvoices = (
       throw practiceError("NOT_FOUND", "Fatura bulunamadı.");
     return document;
   };
+  /** An issued invoice nobody took back; a return is not one. */
+  const isStanding = (document: CommercialDocument): boolean =>
+    document.type === SALES_INVOICE &&
+    document.finalizedAt !== null &&
+    document.status !== "cancelled" &&
+    document.status !== "rejected";
   const partOf: PracticeInvoices["partOf"] = (row, account) =>
     (account === row.payer_account_id ? row.client_share : 0) +
     (account === row.institution_account_id ? row.institution_share : 0);
@@ -158,9 +169,30 @@ const createInvoices = (
         lines: rows.map((row) => lineOf(row, account)),
       });
     },
+    cancel: (id) => {
+      const invoice = need(id);
+      if (!isStanding(invoice))
+        throw practiceError(
+          "WRONG_STATUS",
+          invoice.status === "cancelled"
+            ? "Bu fatura zaten iptal edilmiş."
+            : "Yalnız kesilmiş satış faturası iptal edilir."
+        );
+      if (invoices.returnState(id) !== "none")
+        throw practiceError(
+          "WRONG_STATUS",
+          "Bu faturanın iade faturası var; artık iptal edilmez."
+        );
+      const today = clock.today();
+      return documents.cancel(id, {
+        reason: "Fatura iptal edildi",
+        // An invoice dated ahead is taken back on its own day.
+        date: invoice.date > today ? invoice.date : today,
+      });
+    },
     giveBack: (id, { charges: chosen, reason }) => {
       const invoice = need(id);
-      if (invoice.type !== SALES_INVOICE || invoice.finalizedAt === null)
+      if (!isStanding(invoice))
         throw practiceError(
           "WRONG_STATUS",
           "Yalnız kesilmiş fatura iade edilir."

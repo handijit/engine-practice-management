@@ -95,14 +95,14 @@ const toursOf = (
     ...tour("clients", {
       id: "new-client",
       title: `Yeni ${one} kaydedin ve randevu verin`,
-      summary: "Kimlik, iletişim, aydınlatma; sonra ilk randevu.",
+      summary: "Ad, telefon, aydınlatma; sonra ilk randevu.",
       steps: [
         {
           id: "add",
           target: action(`Yeni ${one}`),
           title: `Yeni ${one}`,
           content:
-            "Adımları doldurun. Dosya numarası boş kalırsa program verir; son adımda aydınlatma metninin verildiğini işaretlersiniz.",
+            "Adı ve telefonu yazın, aydınlatma metnini verdiğinizi işaretleyin. Gerisi “Diğer bilgiler”dedir; dosya numarası boş kalırsa program verir.",
           route: { view: "clients", tab: "all" },
         },
         {
@@ -124,7 +124,7 @@ const toursOf = (
           id: "arrive",
           target: menu(term("page.calendar")),
           title: "Randevuya tıklayın",
-          content: `“Geldi”ye basın, sonra “${term("encounter")} aç”ı seçin. Form ve ölçümler ${work} sayfasındadır.`,
+          content: `“${term("encounter")} aç”a basın; geldiği kendiliğinden yazılır. Form ve ölçümler ${work} sayfasındadır.`,
           route: { view: "calendar" },
         },
         {
@@ -245,7 +245,7 @@ const toursOf = (
           target: tab("Faturalar"),
           title: "e-Fatura dosyası",
           content:
-            "Kesilen faturanın sayfasından e-Fatura XML dosyasını kaydedip GİB portalına ya da entegratörünüze yüklersiniz.",
+            "Kesilen faturanın sayfasından e-Fatura XML dosyasını kaydedip GİB portalına ya da entegratörünüze yüklersiniz. Yanlış kesilen fatura aynı sayfadan iptal edilir.",
           route: { view: "billing", tab: "invoices" },
         },
       ],

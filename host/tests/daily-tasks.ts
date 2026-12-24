@@ -59,14 +59,11 @@ const DAILY_TASKS = [
   task(
     "G1 Yeni danışan ve ilk randevu",
     "Danışanlar",
-    10,
+    7,
     async (page) => {
       await click(page, "Yeni danışan");
       await field(page, /^Ad/).fill("Zeynep Karadağ");
-      await next(page);
       await field(page, "Telefon").fill("0532 100 00 01");
-      await next(page);
-      await next(page);
       await page
         .getByRole("checkbox", { name: "Aydınlatma metni verildi" })
         .click();
@@ -80,14 +77,13 @@ const DAILY_TASKS = [
   task(
     "G2 Geleni gör, ölç, kapat, kontrolünü yaz",
     "Takvim",
-    8,
+    7,
     async (page) => {
       await page
         .getByRole("main")
         .getByRole("button", { name: /Deniz Arslan/u })
         .first()
         .click();
-      await click(page, "Geldi");
       await click(page, "Görüşme aç");
       await tab(page, /^Formlar ve ölçümler/);
       await click(page, "Ölçüm gir");

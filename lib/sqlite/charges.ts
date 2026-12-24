@@ -141,7 +141,7 @@ const createCharges = (
         "WRONG_STATUS",
         paper.finalizedAt === null
           ? "Bu ücretin fatura taslağı var; önce taslağı silin."
-          : "Bu ücretin faturası kesildi; önce faturayı iade edin."
+          : "Bu ücretin faturası kesildi; önce faturayı iptal edin."
       );
     return row;
   };

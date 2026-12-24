@@ -197,7 +197,9 @@ const invoicesModule = (
       types: [...SALES_INVOICE_TYPES],
       row: (document) => ({
         lacks_e_document:
-          document.finalizedAt !== null && document.eDocumentNumber === null,
+          document.finalizedAt !== null &&
+          document.status !== "cancelled" &&
+          document.eDocumentNumber === null,
       }),
       filters: {
         "no-e-document": (row, value) =>
@@ -241,6 +243,14 @@ const invoicesModule = (
           return { id: issued.id, number: issued.number };
         },
       }),
+      "billing.invoice.cancel": operation({
+        input: z.object(invoice),
+        write: true,
+        run: ({ invoice: issued }) => {
+          const { id: cancelled, number } = invoices.cancel(issued);
+          return { id: cancelled, number };
+        },
+      }),
       "billing.invoice.return": operation({
         input: z.object({
           ...invoice,
@@ -264,12 +274,14 @@ const invoicesModule = (
           const document = invoices.need(chosen);
           return {
             document,
-            open: invoices.openOf(document),
+            open:
+              document.status === "cancelled" ? 0 : invoices.openOf(document),
             returned: papers.returnState(chosen),
             related: papers.related(chosen),
             /** The lines that can still be given back, by the charge each was written from. */
             returnable:
               document.finalizedAt === null ||
+              document.status === "cancelled" ||
               document.type !== SALES_INVOICE_TYPES[0]
                 ? []
                 : documents

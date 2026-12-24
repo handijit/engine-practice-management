@@ -105,7 +105,12 @@ const GOAL_FIELDS = [
 ] as const;
 
 type Dialog =
-  | { readonly kind: "book"; readonly item: Item | undefined }
+  | {
+      readonly kind: "book";
+      readonly item: Item | undefined;
+      /** The client said yes to these just now. */
+      readonly accepts?: readonly Item[];
+    }
   | { readonly kind: "goal"; readonly row: Row | null }
   | { readonly kind: "item"; readonly row: Item | null }
   | {
@@ -201,6 +206,12 @@ const PlanPage = ({
   /** Shown without a paper; a quote presents the plan itself. */
   const present = (): void =>
     run("plans.present", { plan: id }, `${term("plan")} sunuldu.`);
+  /** Agreed to at the desk: no quote and no list of answers in between. */
+  const agree = {
+    label: "Kabul etti, randevu ver",
+    onClick: () =>
+      setDialog({ kind: "book", item: waiting[0], accepts: waiting }),
+  };
   const nextOfContent = isDraft
     ? {
         label: "Planı ver",
@@ -225,10 +236,7 @@ const PlanPage = ({
           }
         : { label: "Sun", onClick: present }
     : waiting.length > 0 && !isOld
-      ? {
-          label: "Kararı yaz",
-          onClick: () => setDialog({ kind: "decide" }),
-        }
+      ? agree
       : agreed.length > 0 && !isOld
         ? {
             label: "Randevu ver",
@@ -236,6 +244,7 @@ const PlanPage = ({
           }
         : undefined;
   const next = isPriced ? nextOfItems : nextOfContent;
+  const canAgree = isPriced && !isOld && waiting.length > 0;
   const opens = (
     kind:
       | "decide"
@@ -393,6 +402,25 @@ const PlanPage = ({
         {...(next === undefined
           ? {}
           : { nextStep: { ...next, isWrite: true } })}
+        {...(canAgree
+          ? {
+              secondaryActions: [
+                isDraft
+                  ? {
+                      id: "agree",
+                      label: agree.label,
+                      isWrite: true,
+                      onSelect: agree.onClick,
+                    }
+                  : {
+                      id: "decide",
+                      label: "Kararı yaz",
+                      isWrite: true,
+                      onSelect: () => setDialog({ kind: "decide" }),
+                    },
+              ],
+            }
+          : {})}
         actions={
           plan === null
             ? []
@@ -793,6 +821,18 @@ const PlanPage = ({
           ask={{
             client,
             ...(plan.staff === null ? {} : { staff: plan.staff }),
+            ...(dialog.accepts === undefined
+              ? {}
+              : {
+                  accepts: {
+                    plan: id,
+                    items: dialog.accepts.map((item) => item.id),
+                    total: dialog.accepts.reduce(
+                      (sum, { total }) => sum + total,
+                      0
+                    ),
+                  },
+                }),
             ...(dialog.item === undefined
               ? {}
               : {

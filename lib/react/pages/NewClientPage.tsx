@@ -1,10 +1,12 @@
+import { todayIso } from "@handijitcom/app-kit";
 import { useLoad } from "@handijitcom/app-kit/program-react";
 import {
   DuplicateNotice,
+  NewRecordPage,
   useNavigation,
   useOnScreen,
-  Wizard,
 } from "@handijitcom/app-kit/react";
+import { addMonths } from "@handijitcom/date";
 import {
   CONSENT_CHANNELS,
   NOTICE_CODE,
@@ -17,34 +19,33 @@ import {
   formatPhone,
   FormGrid,
   FormGridItem,
+  Text,
   toast,
 } from "@handijitcom/ui";
-import type { ReactElement } from "react";
-import { useRef, useState } from "react";
+import type { ReactElement, ReactNode } from "react";
+import { useState } from "react";
 
 import { useFields } from "../fields";
+import type { Fields } from "../fields";
 import { RecordChoice, useEngine } from "../kit";
 import type { Named, Page, Row } from "../kit";
 import type { Route } from "../routes";
 
-const PERSON = [
-  "name",
-  "tax_number",
-  "birth_date",
-  "sex",
-  "file_no",
-  "client_status",
-  "opening_balance",
+/** What a file cannot do without, and what is asked when it is known. */
+const PERSON = ["name", "phone", "birth_date"] as const;
+const PERSON_MORE = [
   "alert_note",
-] as const;
-const CONTACT = [
-  "phone",
+  "tax_number",
+  "sex",
   "email",
   "address",
   "district",
   "city",
   "source_channel",
   "primary_staff",
+  "file_no",
+  "client_status",
+  "opening_balance",
 ] as const;
 const RELATIVE = [
   "name",
@@ -55,30 +56,29 @@ const RELATIVE = [
   "is_payer",
 ] as const;
 const POLICY = ["policy_no", "valid_from", "valid_to"] as const;
-const ANIMAL = [
-  "name",
-  "species",
+const ANIMAL = ["name", "species", "birth_date"] as const;
+const ANIMAL_MORE = [
+  "alert_note",
   "breed",
-  "birth_date",
   "sex",
   "neutered",
   "color",
   "microchip",
   "passport_no",
+  "primary_staff",
   "file_no",
   "client_status",
-  "primary_staff",
-  "alert_note",
 ] as const;
-const OWNER = [
-  "name",
-  "phone",
+const OWNER = ["name", "phone"] as const;
+const OWNER_MORE = [
   "email",
   "address",
   "district",
   "city",
   "opening_balance",
 ] as const;
+/** Until this age a relative answers for the person. */
+const ADULT_AGE = 18;
 
 type Candidate = {
   readonly id: string;
@@ -114,16 +114,9 @@ const useTold = () => {
   const notice = load.data;
   return {
     isDirty: isTold,
-    /** Writes the record; `givenBy` is the relative who listened for a child. */
-    save: async (client: string, givenBy: string | null): Promise<void> => {
-      if (!isTold || notice === null) return;
-      await call("consent.record:save", {
-        client,
-        notice: notice.id,
-        given_channel: channel,
-        given_by: givenBy,
-      });
-    },
+    /** What the file is opened with; null while nobody was told. */
+    toSave: () =>
+      isTold && notice !== null ? { notice: notice.id, channel } : null,
     content: (
       <FormGrid>
         <FormGridItem span={12}>
@@ -167,10 +160,39 @@ const useTold = () => {
   };
 };
 
-/** What a finish cut short already wrote: the next try goes on from there. */
-type Written = { client?: string; owner?: string; relation?: string | null };
+/** Fields of another record in the page, under its name. */
+const Part = ({
+  title,
+  hint,
+  children,
+}: {
+  readonly title: string;
+  readonly hint?: string;
+  readonly children: ReactNode;
+}): ReactElement => (
+  <>
+    <FormGrid>
+      <FormGridItem span={12}>
+        <strong>{title}</strong>
+        {hint !== undefined && <Text>{hint}</Text>}
+      </FormGridItem>
+    </FormGrid>
+    {children}
+  </>
+);
 
-/** Yeni danışan: who they are, how to reach them and whom, who pays, what they were told. */
+const hasProblemIn = (
+  { problems }: Fields,
+  drawn: readonly string[]
+): boolean => problems.some((field) => drawn.includes(field));
+
+/** Whether somebody born on a day is still a child today. */
+const isChild = (birthDate: unknown): boolean =>
+  typeof birthDate === "string" &&
+  birthDate !== "" &&
+  addMonths(birthDate, ADULT_AGE * 12) > todayIso();
+
+/** Yeni danışan: a name, a phone, the notice; whom else to reach and who pays stand closed. */
 const NewPerson = (): ReactElement => {
   const { call, lower, term } = useEngine();
   const navigation = useNavigation<Route>();
@@ -181,7 +203,6 @@ const NewPerson = (): ReactElement => {
   const [institution, setInstitution] = useState<Named | null>(null);
   const [missing, setMissing] = useState(false);
   const told = useTold();
-  const written = useRef<Written & { policy?: boolean }>({});
   const name = String(person.values["name"] ?? "");
   const phone = String(person.values["phone"] ?? "");
   const taxNumber = String(person.values["tax_number"] ?? "");
@@ -210,122 +231,94 @@ const NewPerson = (): ReactElement => {
       onOpen={(id) => navigation.navigate({ view: "client", id })}
     />
   );
-  const hasRelative = relative.isDirty;
-  const leave = (): void => navigation.navigate({ view: "clients" });
+  const needsRelative = isChild(person.values["birth_date"]);
+  const relation = (
+    <Part
+      title={term("relation")}
+      {...(needsRelative
+        ? { hint: "18 yaşından küçükler için rızayı veli ya da vasi verir." }
+        : {})}
+    >
+      {relative.draw(RELATIVE)}
+    </Part>
+  );
   return (
-    <Wizard
+    <NewRecordPage
       title={`Yeni ${lower("client")}`}
       isDirty={
         person.isDirty ||
         relative.isDirty ||
+        policy.isDirty ||
         institution !== null ||
         told.isDirty
       }
-      onCancel={leave}
-      finishLabel="Dosyayı aç"
+      onCancel={() => navigation.navigate({ view: "clients" })}
+      saveLabel="Dosyayı aç"
       testId="new-client"
-      steps={[
-        {
-          id: "person",
-          label: "Kimlik",
-          render: () => (
-            <>
-              {notice}
-              {person.draw(PERSON)}
-            </>
-          ),
-          validate: () => person.check(PERSON),
-        },
-        {
-          id: "contact",
-          label: "İletişim ve yakın",
-          description: `${term("relation")} boş kalabilir; çocuk ya da kısıtlı için rıza verebilen bir yakın gerekir.`,
-          render: () => (
-            <>
-              {notice}
-              {person.draw(CONTACT)}
-              <FormGrid>
-                <FormGridItem span={12}>
-                  <strong>{term("relation")}</strong>
-                </FormGridItem>
-              </FormGrid>
-              {relative.draw(RELATIVE)}
-            </>
-          ),
-          validate: () =>
-            person.check(CONTACT) ??
-            (hasRelative ? relative.check(RELATIVE) : null),
-        },
-        {
-          id: "institution",
-          label: term("institution"),
-          description: "Ücretin bir payını sigorta ya da kurum ödüyorsa.",
-          isOptional: true,
-          render: () => (
-            <>
-              <RecordChoice
-                channel="party.institution"
-                label={term("institution")}
-                value={institution}
-                onChange={(picked) => {
-                  setInstitution(picked);
-                  setMissing(false);
-                }}
-                placeholder="Kurum adı"
-                error={missing ? "Ödeyecek kurumu seçin." : undefined}
-                hint="Listede yoksa önce Kurumlar sayfasından ekleyin."
-              />
-              {policy.draw(POLICY)}
-            </>
-          ),
-          validate: () => {
-            if (institution !== null || !policy.isDirty)
-              return policy.check(POLICY);
-            setMissing(true);
-            return "Ödeyecek kurumu seçin.";
-          },
-        },
-        {
-          id: "notice",
-          label: "Aydınlatma",
-          render: () => told.content,
-        },
-      ]}
-      onFinish={async () => {
-        const done = written.current;
-        done.client ??= (
-          await call<Row>("party.client:save", person.toSave())
-        ).id;
-        const { client } = done;
-        if (done.relation === undefined)
-          done.relation = hasRelative
-            ? (
-                await call<Row>("party.relation:save", {
-                  ...relative.toSave(),
-                  client,
-                })
-              ).id
-            : null;
-        if (institution !== null && done.policy !== true) {
-          await call("party.coverage:save", {
-            ...policy.toSave(),
-            client,
-            institution: institution.id,
-          });
-          done.policy = true;
-        }
-        await told.save(
-          client,
-          relative.values["can_consent"] === true ? done.relation : null
-        );
-        toast.success(`${name} kaydedildi.`);
-        if (isOnScreen()) navigation.replace({ view: "client", id: client });
+      hasMoreProblem={
+        missing ||
+        hasProblemIn(person, PERSON_MORE) ||
+        hasProblemIn(policy, POLICY) ||
+        (!needsRelative && hasProblemIn(relative, RELATIVE))
+      }
+      validate={() => {
+        const isUnpaid = institution === null && policy.isDirty;
+        setMissing(isUnpaid);
+        const found = [
+          person.check([...PERSON, ...PERSON_MORE]),
+          relative.check(relative.isDirty ? RELATIVE : []),
+          isUnpaid ? "Ödeyecek kurumu seçin." : null,
+          policy.check(POLICY),
+        ];
+        return found.find((problem) => problem !== null) ?? null;
       }}
-    />
+      more={
+        <>
+          {person.draw(PERSON_MORE)}
+          {!needsRelative && relation}
+          <Part
+            title={term("institution")}
+            hint="Ücretin bir payını sigorta ya da kurum ödüyorsa."
+          >
+            <RecordChoice
+              channel="party.institution"
+              label={term("institution")}
+              value={institution}
+              onChange={(picked) => {
+                setInstitution(picked);
+                setMissing(false);
+              }}
+              placeholder="Kurum adı"
+              error={missing ? "Ödeyecek kurumu seçin." : undefined}
+              hint="Listede yoksa önce Kurumlar sayfasından ekleyin."
+            />
+            {policy.draw(POLICY)}
+          </Part>
+        </>
+      }
+      onSave={async () => {
+        const { id } = await call<{ id: string }>("party.enroll", {
+          client: person.toSave(),
+          relation: relative.isDirty ? relative.toSave() : null,
+          coverage:
+            institution === null
+              ? null
+              : { ...policy.toSave(), institution: institution.id },
+          told: told.toSave(),
+        });
+        toast.success(`${name} kaydedildi.`);
+        if (isOnScreen()) navigation.replace({ view: "client", id });
+      }}
+    >
+      {notice}
+      {person.draw(PERSON)}
+      {needsRelative && relation}
+      {told.content}
+    </NewRecordPage>
   );
 };
 
-/** Yeni hayvan: its owner, found or new, the animal, and what the owner was told. */
+/** Yeni hayvan: its owner, found or new, the animal and the notice; the rest stands closed. */
 const NewAnimal = (): ReactElement => {
   const { call, lower, term } = useEngine();
   const navigation = useNavigation<Route>();
@@ -334,67 +327,63 @@ const NewAnimal = (): ReactElement => {
   const owner = useFields("owner");
   const animal = useFields("animal");
   const told = useTold();
-  const written = useRef<Written>({});
   return (
-    <Wizard
+    <NewRecordPage
       title={`Yeni ${lower("animal")}`}
       isDirty={
         known !== null || owner.isDirty || animal.isDirty || told.isDirty
       }
       onCancel={() => navigation.navigate({ view: "clients" })}
-      finishLabel="Dosyayı aç"
+      saveLabel="Dosyayı aç"
       testId="new-client"
-      steps={[
-        {
-          id: "owner",
-          label: term("owner"),
-          description: "Kayıtlıysa seçin; değilse bilgilerini yazın.",
-          render: () => (
-            <FormGrid>
-              <FormGridItem span={12}>
-                <RecordChoice
-                  channel="party.owner"
-                  label={`Kayıtlı ${lower("owner")}`}
-                  value={known}
-                  onChange={setKnown}
-                  placeholder="Ad ya da telefon"
-                />
-              </FormGridItem>
-              {known === null && (
-                <FormGridItem span={12}>{owner.draw(OWNER)}</FormGridItem>
-              )}
-            </FormGrid>
-          ),
-          validate: () => (known === null ? owner.check(OWNER) : null),
-        },
-        {
-          id: "animal",
-          label: term("animal"),
-          render: () => animal.draw(ANIMAL),
-          validate: () => animal.check(ANIMAL),
-        },
-        { id: "notice", label: "Aydınlatma", render: () => told.content },
-      ]}
-      onFinish={async () => {
-        const done = written.current;
-        done.owner ??=
-          known?.id ?? (await call<Row>("party.owner:save", owner.toSave())).id;
-        done.client ??= (
-          await call<Row>("party.animal:save", {
-            ...animal.toSave(),
-            owner: done.owner,
-          })
-        ).id;
-        await told.save(done.client, null);
-        toast.success(`${String(animal.values["name"])} kaydedildi.`);
-        if (isOnScreen())
-          navigation.replace({ view: "client", id: done.client });
+      hasMoreProblem={
+        hasProblemIn(owner, OWNER_MORE) || hasProblemIn(animal, ANIMAL_MORE)
+      }
+      validate={() => {
+        const found = [
+          owner.check(known === null ? [...OWNER, ...OWNER_MORE] : []),
+          animal.check([...ANIMAL, ...ANIMAL_MORE]),
+        ];
+        return found.find((problem) => problem !== null) ?? null;
       }}
-    />
+      more={
+        <>
+          {animal.draw(ANIMAL_MORE)}
+          {known === null && (
+            <Part title={term("owner")}>{owner.draw(OWNER_MORE)}</Part>
+          )}
+        </>
+      }
+      onSave={async () => {
+        const { id } = await call<{ id: string }>("party.enroll", {
+          client: animal.toSave(),
+          owner: known?.id ?? owner.toSave(),
+          told: told.toSave(),
+        });
+        toast.success(`${String(animal.values["name"])} kaydedildi.`);
+        if (isOnScreen()) navigation.replace({ view: "client", id });
+      }}
+    >
+      <Part
+        title={term("owner")}
+        hint="Kayıtlıysa seçin; değilse bilgilerini yazın."
+      >
+        <RecordChoice
+          channel="party.owner"
+          label={`Kayıtlı ${lower("owner")}`}
+          value={known}
+          onChange={setKnown}
+          placeholder="Ad ya da telefon"
+        />
+        {known === null && owner.draw(OWNER)}
+      </Part>
+      <Part title={term("animal")}>{animal.draw(ANIMAL)}</Part>
+      {told.content}
+    </NewRecordPage>
   );
 };
 
-/** The new file's steps, a person's or an animal's by the program. */
+/** The new file on one screen, a person's or an animal's by the program. */
 const NewClientPage = (): ReactElement => {
   const { profile } = useEngine();
   return profile.clients === "animals" ? <NewAnimal /> : <NewPerson />;

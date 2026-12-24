@@ -15,13 +15,15 @@ import { useState } from "react";
 import { useEngine } from "./kit";
 import type { Page, Row } from "./kit";
 
-/** A record's fields filled outside its dialog: a step of a wizard. */
+/** A record's fields filled outside its dialog: a part of a page. */
 type Fields = {
   readonly values: FormValues;
   readonly set: (field: string, value: unknown) => void;
   readonly isDirty: boolean;
   /** Checks the drawn fields; the first problem's sentence, or null. */
   readonly check: (fields: readonly string[]) => string | null;
+  /** The fields whose problem is shown now. */
+  readonly problems: readonly string[];
   /** What the record's save takes. */
   readonly toSave: () => FormValues;
   readonly draw: (fields: readonly string[]) => ReactElement;
@@ -89,6 +91,7 @@ const useFields = (record: string, initial: FormValues = {}): Fields => {
       setErrors(Object.fromEntries(found));
       return found[0]?.[1] ?? null;
     },
+    problems: Object.keys(errors),
     toSave: () => valuesToSave(definition, values),
     draw: (drawn) => (
       <FormGrid>

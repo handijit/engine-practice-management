@@ -1,4 +1,5 @@
 import { newId } from "@handijitcom/data";
+import { hasFile } from "@handijitcom/domain-attachment";
 import type {
   ConsentRecord,
   Representative,
@@ -199,7 +200,8 @@ const consentRecord = (world: PracticeWorld): RecordService => {
           "Belge bu dosyaya ait değil.",
           "document"
         );
-      if (channel === "paper" && document === null)
+      // Written down without its file, a paper says nothing of a signature yet.
+      if (channel === "paper" && (document === null || !hasFile(document)))
         throw practiceError(
           "INVALID",
           "Islak imzalı kâğıdın taranmış hâlini ekleyin.",
@@ -226,7 +228,7 @@ const consentRecord = (world: PracticeWorld): RecordService => {
         // A decision of today says its hour, so that two of one day keep their order.
         ...(day === today ? {} : { at: day }),
         givenBy: giverOf(world, values["given_by"]),
-        evidenceHash: document?.current.hash ?? null,
+        evidenceHash: document?.current?.hash ?? null,
         note: (values["note"] ?? null) as string | null,
       }).id;
     },

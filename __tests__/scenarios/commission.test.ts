@@ -350,6 +350,35 @@ describe("a share of what was invoiced", () => {
       { deductionAmount: -tl(300), payableAmount: 0 },
     ]);
   });
+
+  it("is not earned with a cancelled one, and comes back when its month is agreed", () => {
+    const clinic = openPayroll({ basis: "invoiced" });
+    const invoice = (charge: string): string => {
+      const draft = clinic.call<Row>("billing.invoice.draft", {
+        account: clinic.account,
+        charges: [charge],
+      });
+      clinic.call("billing.invoice.issue", {
+        invoice: draft.id,
+        version: draft.version,
+      });
+      return draft.id;
+    };
+    const cancel = (id: string) =>
+      clinic.call("billing.invoice.cancel", { invoice: id, reason: "Yanlış" });
+    const [first, second] = [clinic.owe(1000), clinic.owe(2000)];
+    cancel(invoice(first));
+    expect(clinic.pay(DECEMBER)).toBe(0);
+    invoice(first);
+    const wrong = invoice(second);
+    expect(clinic.pay(DECEMBER)).toBe(900);
+    clinic.approve(DECEMBER);
+    clinic.later(20);
+    cancel(wrong);
+    expect(clinic.compute(JANUARY)).toMatchObject([
+      { deductionAmount: -tl(600), payableAmount: 0 },
+    ]);
+  });
 });
 
 describe("a session its package paid", () => {

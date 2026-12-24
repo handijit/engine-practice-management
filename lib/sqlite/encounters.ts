@@ -542,6 +542,12 @@ const createEncounters = (
   const cancel: PracticeEncounters["cancel"] = (id, reason) => {
     const row = needOpen(id);
     table.update(id, row.version, { status: "cancelled" }, { reason });
+    hooks.events.emit({
+      type: "practice.encounter.cancelled",
+      encounterId: id,
+      clientId: row.client_id,
+      reason,
+    });
   };
 
   const addendum: PracticeEncounters["addendum"] = ({

@@ -180,7 +180,7 @@ const createPracticeDataHost = ({
         ...staffModule(world),
         ...servicesModule(world),
         ...plansModule(world, { plans, rights }),
-        ...calendarModule(world, { calendar, rights }),
+        ...calendarModule(world, { calendar, plans, rights }),
         ...encountersModule(world, encounters),
         ...messagingModule(world),
         ...followupsModule(world),

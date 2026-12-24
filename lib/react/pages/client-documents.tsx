@@ -12,6 +12,7 @@ import type { Named, Row } from "../kit";
 type Item = {
   readonly title: string;
   readonly isThere: boolean;
+  readonly lacksFile: boolean;
   readonly isExpired: boolean;
 };
 
@@ -82,14 +83,16 @@ const DocumentsTab = ({
               items={
                 items.length === 0
                   ? [{ term: "Bu hizmet belge istemiyor.", description: "" }]
-                  : items.map(({ title, isExpired, isThere }) => ({
+                  : items.map(({ title, isExpired, isThere, lacksFile }) => ({
                       term: title,
                       description: isExpired ? (
                         <StatusBadge tone="danger">Süresi geçti</StatusBadge>
                       ) : isThere ? (
                         <StatusBadge tone="success">Var</StatusBadge>
                       ) : (
-                        <StatusBadge tone="warning">Eksik</StatusBadge>
+                        <StatusBadge tone="warning">
+                          {lacksFile ? "Dosyası eklenmedi" : "Eksik"}
+                        </StatusBadge>
                       ),
                     }))
               }

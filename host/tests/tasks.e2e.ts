@@ -43,7 +43,6 @@ const field = (page: Page, name: string | RegExp) =>
 /** The same in the open dialog: the page behind it has fields of like names. */
 const asked = (page: Page, name: string | RegExp) =>
   dialogOf(page).getByRole("textbox", { name }).first();
-const next = (page: Page) => click(page, "İleri");
 const dialogOf = (page: Page) => page.getByRole("dialog").last();
 /** Picks an option of a select or a searched choice. */
 const choose = async (page: Page, name: string, option: string | RegExp) => {
@@ -100,15 +99,13 @@ test("a clinic's first day, a destruction, a backup and another computer", async
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
-  await test.step("a new patient in four steps, with the notice", async () => {
+  await test.step("a new patient on one screen, with the notice", async () => {
     await menu(page, "Danışanlar");
     await click(page, "Yeni danışan");
     await field(page, /^Ad/).fill("Zeynep Karadağ");
-    await field(page, "Uyarı notu").fill("Penisilin alerjisi");
-    await next(page);
     await field(page, "Telefon").fill("0532 100 00 01");
-    await next(page);
-    await next(page);
+    await click(page, /Diğer bilgiler/);
+    await field(page, "Uyarı notu").fill("Penisilin alerjisi");
     await click(page, "Dosyayı aç");
     await told(page, "Penisilin alerjisi");
   });
@@ -381,9 +378,7 @@ test("a vet's file: a new animal with its owner, and its card", async () => {
   await click(page, "Yeni hayvan");
   await field(page, /^Ad/).fill("Oya Topçuoğlu");
   await field(page, "Telefon").fill("0532 100 00 21");
-  await next(page);
-  await field(page, /^Ad/).fill("Zeytin");
-  await next(page);
+  await page.getByRole("textbox", { name: /^Ad/ }).nth(1).fill("Zeytin");
   await click(page, "Dosyayı aç");
   await told(page, /Oya Topçuoğlu/);
   await menu(page, "Hayvanlar");

@@ -26,12 +26,13 @@ const helpOf = (
     {
       id: "new-client",
       title: `Yeni ${one} kaydetmek`,
-      summary: `${list} > Yeni ${one}: kimlik, iletişim, aydınlatma.`,
+      summary: `${list} > Yeni ${one}: ad, telefon, aydınlatma; tek ekran.`,
       body: (
         <p>
-          {list} ekranında Yeni {one} düğmesine basın. Adımları doldurun; boş
-          bıraktığınız dosya numarasını program verir. Son adımda aydınlatma
-          metnini yazdırıp verdiğinizi işaretleyin.
+          {list} ekranında Yeni {one} düğmesine basın. Adı ve telefonu yazın,
+          aydınlatma metnini verdiğinizi işaretleyip Dosyayı aç&apos;a basın.
+          Adres, kurum ve benzerleri Diğer bilgiler&apos;dedir; boş bıraktığınız
+          dosya numarasını program verir.
         </p>
       ),
       keywords: ["yeni", "kayıt", "dosya", "ön kayıt"],
@@ -45,10 +46,10 @@ const helpOf = (
       body: (
         <p>
           Hizmeti seçince uygun saatler çıkar; birine basıp kaydedin. Randevuyu
-          sürükleyerek taşır, tıklayıp geldi, gelmedi ya da iptal olarak
-          işaretlersiniz. İptal edince bekleme listesinde o saate uyanlar
-          gösterilir. Çalışma saatleri ve geç iptal ücreti {calendar} &gt;
-          Kurallar&apos;dadır.
+          sürükleyerek taşır, tıklayıp gelmedi ya da iptal olarak
+          işaretlersiniz; {work} açılınca geldi kendiliğinden yazılır. İptal
+          edince bekleme listesinde o saate uyanlar gösterilir. Çalışma saatleri
+          ve geç iptal ücreti {calendar} &gt; Kurallar&apos;dadır.
         </p>
       ),
       keywords: ["randevu", "takvim", "iptal", "taşı", "bekleme"],
@@ -177,10 +178,13 @@ const helpOf = (
           Ücrete tıklayıp Fatura hazırla&apos;ya basın. Hangi belgeyi
           kestiğinizi Tahsilat ve kasa &gt; Kurallar&apos;da seçersiniz. Program
           belgeyi GİB&apos;e göndermez: e-Fatura dosyasını kaydedip portala ya
-          da entegratörünüze yüklersiniz.
+          da entegratörünüze yüklersiniz. Yanlış kesilen faturayı kendi
+          sayfasından iptal edin: listede “İptal” diye kalır, ücret ve ödeme
+          değişmez, yeniden kesersiniz. İade faturası, hizmet geri alındığında
+          kesilir.
         </p>
       ),
-      keywords: ["fatura", "makbuz", "e-fatura", "gib"],
+      keywords: ["fatura", "makbuz", "e-fatura", "gib", "iptal", "yanlış"],
       screens: ["invoice", "billing"],
       route: { view: "billing", tab: "invoices" },
     }),

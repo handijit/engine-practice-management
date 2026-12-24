@@ -747,3 +747,80 @@ describe("two files of one person", () => {
     expect(clinic.get("party.owner", ece.id)["animals"]).toBe(1);
   });
 });
+
+describe("a new file on one screen", () => {
+  const openDesk = (kind: "person" | "animal") => {
+    const clinic = openPractice(kind === "animal" ? { program: VET } : {});
+    const notice = clinic.add("consent.notice", {
+      code: "kvkk",
+      title: "Aydınlatma",
+      notice_kind: "notice",
+      text: "Metin",
+    });
+    return {
+      ...clinic,
+      told: { notice: notice.id, channel: "verbal" },
+      total: (channel: string) => clinic.list(channel).total,
+    };
+  };
+
+  it("writes the person, the relative, who pays and the notice together", () => {
+    const desk = openDesk("person");
+    const axa = desk.institution("AXA Sigorta");
+    const { id } = desk.call<{ id: string }>("party.enroll", {
+      client: { name: "Ela Demir", phone: "0532 100 90 90" },
+      relation: {
+        name: "Ayşe Demir",
+        phone: "0532 100 90 91",
+        relation_kind: "parent",
+        can_consent: true,
+      },
+      coverage: { institution: axa.id, policy_no: "P-1" },
+      told: desk.told,
+    });
+    const file = desk.file(id);
+    expect(file).toMatchObject({
+      client: { name: "Ela Demir" },
+      relations: [{ name: "Ayşe Demir" }],
+      coverages: [{ policy_no: "P-1" }],
+      consentMissing: [],
+    });
+    expect(desk.list("consent.record").rows).toMatchObject([
+      { client: id, given_by_name: "Ayşe Demir" },
+    ]);
+  });
+
+  it("leaves nothing behind when one of them is refused", () => {
+    const desk = openDesk("person");
+    const client = { name: "Ela Demir", phone: "0532 100 90 90" };
+    for (const wrong of [
+      { client: { ...client, name: "" } },
+      { client, coverage: { institution: "yok" } },
+      { client, told: { ...desk.told, notice: "yok" } },
+    ])
+      desk.refusal("party.enroll", wrong);
+    expect(desk.total("party.client")).toBe(0);
+    desk.call("party.enroll", { client });
+    expect(desk.total("party.client")).toBe(1);
+  });
+
+  it("opens an animal's file under a new owner or a known one", () => {
+    const desk = openDesk("animal");
+    const owner = { name: "Can Er", phone: "0532 100 90 92" };
+    desk.refusal("party.enroll", { client: { name: "" }, owner });
+    expect(desk.total("party.owner")).toBe(0);
+    desk.call("party.enroll", {
+      client: { name: "Duman", species: "cat" },
+      owner,
+      told: desk.told,
+    });
+    const [known] = desk.list("party.owner").rows;
+    desk.call("party.enroll", {
+      client: { name: "Boncuk", species: "cat" },
+      owner: known?.id,
+    });
+    expect([desk.total("party.owner"), desk.total("party.animal")]).toEqual([
+      1, 2,
+    ]);
+  });
+});

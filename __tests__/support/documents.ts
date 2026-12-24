@@ -29,4 +29,18 @@ const attach = (
   } as never).id;
 };
 
-export { attach };
+/** A document written down before its file is there. */
+const note = (
+  clinic: Practice,
+  clientId: string,
+  category: string,
+  more: Readonly<Record<string, unknown>> = {}
+): string =>
+  clinic.engine().services.attachments.createDocument({
+    entity: { type: "practice.client", id: clientId },
+    title: category,
+    category,
+    ...more,
+  } as never).id;
+
+export { attach, note };

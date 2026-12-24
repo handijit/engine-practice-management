@@ -12,6 +12,7 @@ import {
   Field,
   FormGrid,
   FormGridItem,
+  formatMoney,
   Input,
   Select,
   Textarea,
@@ -41,6 +42,13 @@ type BookingAsk = {
   readonly followup?: string;
   readonly waitlist?: string;
   readonly planItem?: string;
+  /** What of a plan the client agreed to on the spot: written with the hour, in one go. */
+  readonly accepts?: {
+    readonly plan: string;
+    readonly items: readonly string[];
+    /** What they come to, in kuruş. */
+    readonly total: number;
+  };
   /** The appointment that is changed; without it a new one is given. */
   readonly visit?: Visit;
 };
@@ -175,7 +183,7 @@ const BookingDialog = ({
   readonly onBooked: (id: string) => void;
 }): ReactElement => {
   const { call, print, term } = useEngine();
-  const { visit } = ask;
+  const { accepts, visit } = ask;
   const today = todayIso();
   const isGroup = (visit?.group ?? ask.group?.id ?? null) !== null;
   const [client, setClient] = useState<Named | null>(
@@ -316,6 +324,10 @@ const BookingDialog = ({
         planItem: visit?.planItem ?? ask.planItem ?? null,
         waitlist: ask.waitlist ?? null,
         followup: ask.followup ?? null,
+        accepts:
+          accepts === undefined
+            ? null
+            : { plan: accepts.plan, items: accepts.items },
         override: override.trim() === "" ? null : override,
       }));
     }, [
@@ -334,7 +346,7 @@ const BookingDialog = ({
     const id: string = booked;
     toast.success(
       visit === undefined
-        ? `Randevu verildi: ${whenText(startsAt as string)}.`
+        ? `${accepts === undefined ? "" : "Plan kabul edildi. "}Randevu verildi: ${whenText(startsAt as string)}.`
         : "Randevu değişti.",
       {
         action: {
@@ -349,7 +361,18 @@ const BookingDialog = ({
     <WriteFormDialog
       isOpen
       onClose={onClose}
-      title={visit === undefined ? "Randevu ver" : "Randevuyu değiştir"}
+      title={
+        visit !== undefined
+          ? "Randevuyu değiştir"
+          : accepts === undefined
+            ? "Randevu ver"
+            : "Kabul etti, randevu ver"
+      }
+      {...(accepts === undefined
+        ? {}
+        : {
+            description: `${String(accepts.items.length)} kalem kabul edildi yazılır, toplam ${formatMoney(accepts.total)}. İlk işin randevusunu verin.`,
+          })}
       submitLabel={isConflict ? "Yine de kaydet" : "Randevuyu kaydet"}
       isSubmitting={save.isSaving}
       isDirty={client !== null && service !== null && time !== ""}

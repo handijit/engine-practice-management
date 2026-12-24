@@ -209,6 +209,12 @@ type PracticeEvent =
       readonly encounterId: string;
       readonly clientId: string;
       readonly reason: string;
+    }
+  | {
+      readonly type: "practice.encounter.cancelled";
+      readonly encounterId: string;
+      readonly clientId: string;
+      readonly reason: string;
     };
 
 /** One line of a client's history, newest first on the page. */

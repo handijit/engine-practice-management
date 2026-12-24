@@ -3,6 +3,7 @@ import { createStore } from "@handijitcom/data/sqlite";
 import {
   ANIMAL,
   CLIENT,
+  CONSENT_RECORD,
   COVERAGE,
   DOSSIER,
   GROUP,
@@ -11,7 +12,12 @@ import {
   practiceError,
   RELATION,
 } from "@handijitcom/engine-practice-management";
-import type { RecordServiceRow } from "@handijitcom/engine-kit";
+import { checkRecordInput, EngineError } from "@handijitcom/engine-kit";
+import type {
+  FieldMap,
+  RecordDefinition,
+  RecordServiceRow,
+} from "@handijitcom/engine-kit";
 import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
@@ -32,6 +38,9 @@ import {
 import { PRACTICE_TABLE } from "../schema";
 import type { PracticeWorld } from "../world";
 import { staffNameOf } from "../names";
+
+/** A record's fields as its form gives them. */
+const values = z.record(z.string(), z.unknown());
 
 /** The end of time in ISO 8601: the newest entries come first. */
 const NOW_OR_LATER = "9998-12-31T23:59:59.999Z";
@@ -80,9 +89,66 @@ const partyModule = (
       limit: 100,
     }).rows;
 
+  /** Writes a new record as its own save does, its fields read by its definition; answers its id. */
+  const added = <F extends FieldMap>(
+    definition: RecordDefinition<F>,
+    input: z.infer<typeof values>
+  ): string => {
+    const checked = checkRecordInput(definition, input);
+    if (checked.issues.length > 0)
+      throw new EngineError(
+        (checked.issues[0] as { message: string }).message,
+        "INVALID",
+        { fields: checked.issues }
+      );
+    return world
+      .record(definition.id)
+      .save({ id: null, version: null, values: checked.values }, null);
+  };
+
   return {
     ...records,
     ...operationTable(operations, "party", {
+      /** A new file with all that is known of it: whole, or nothing of it when a part is refused. */
+      "party.enroll": operation({
+        input: z.object({
+          /** The person, or the animal. */
+          client: values,
+          /** An animal's: one already known, or a new one. */
+          owner: z.union([id, values]).nullable().default(null),
+          relation: values.nullable().default(null),
+          coverage: values.nullable().default(null),
+          /** The notice they were given; `given_by` is the relative who listened for a child. */
+          told: z
+            .object({ notice: id, channel: z.enum(["signature", "verbal"]) })
+            .nullable()
+            .default(null),
+        }),
+        undo: "Dosya açıldı",
+        run: ({ client, owner, relation, coverage, told }) => {
+          const file =
+            owner === null
+              ? added(CLIENT, client)
+              : added(ANIMAL, {
+                  ...client,
+                  owner:
+                    typeof owner === "string" ? owner : added(OWNER, owner),
+                });
+          const relative =
+            relation === null
+              ? null
+              : added(RELATION, { ...relation, client: file });
+          if (coverage !== null) added(COVERAGE, { ...coverage, client: file });
+          if (told !== null)
+            added(CONSENT_RECORD, {
+              client: file,
+              notice: told.notice,
+              given_channel: told.channel,
+              given_by: relation?.["can_consent"] === true ? relative : null,
+            });
+          return { id: file };
+        },
+      }),
       "party.open": operation({
         input: z.object({ client: id }),
         run: ({ client }) => {

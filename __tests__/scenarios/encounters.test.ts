@@ -100,6 +100,20 @@ const measureType = (clinic: Pick<Practice, "add">): Row =>
   });
 
 describe("an encounter", () => {
+  it.each([false, true])(
+    "of a visit writes that they came; one already waiting stays so (%s)",
+    (isWaiting) => {
+      const clinic = openClinic();
+      const appointment = clinic.book();
+      const status = () =>
+        clinic.call<Values>("calendar.open", { appointment })["status"];
+      if (isWaiting) clinic.call("calendar.arrive", { appointment });
+      expect(status()).toBe(isWaiting ? "arrived" : "planned");
+      clinic.start({ appointment });
+      expect(status()).toBe("arrived");
+    }
+  );
+
   it("is opened from the file, written in parts and read back", () => {
     const clinic = openClinic();
     const fever = measureType(clinic);

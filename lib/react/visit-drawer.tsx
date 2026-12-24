@@ -147,7 +147,7 @@ const VisitDrawer = ({
           label: "Yeniden randevu ver",
           onClick: () => setShown({ kind: "book", ask: again(now) }),
         }
-      : now.group === null && isWaiting(now.status)
+      : isStay && isWaiting(now.status)
         ? { label: "Geldi", onClick: () => run("calendar.arrive") }
         : isStay && now.status === "arrived"
           ? { label: "Çıkış yap", onClick: () => setShown({ kind: "leave" }) }
@@ -155,6 +155,10 @@ const VisitDrawer = ({
   const actsOf = (now: Visit): readonly DrawerAct[] => [
     ...(isStay && now.status === "arrived"
       ? [{ label: `${term("encounter")} aç`, onClick: encounter }]
+      : []),
+    // Opening the encounter writes that they came; this is for whoever sits and waits first.
+    ...(now.group === null && !isStay && isWaiting(now.status)
+      ? [{ label: "Geldi, bekliyor", onClick: () => run("calendar.arrive") }]
       : []),
     ...(now.status === "planned"
       ? [{ label: "Onayla", onClick: () => run("calendar.confirm") }]

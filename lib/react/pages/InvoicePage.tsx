@@ -1,4 +1,5 @@
 import { useNavigation, useOnScreen } from "@handijitcom/app-kit/react";
+import { SALES_INVOICE_TYPES } from "@handijitcom/domain-commercial-document";
 import type {
   EArchivePortalSheet,
   SalesInvoiceCheck,
@@ -8,7 +9,7 @@ import {
   SalesInvoicePage,
 } from "@handijitcom/domain-commercial-document/react";
 import type { SalesInvoiceRow } from "@handijitcom/domain-commercial-document/react";
-import { toast } from "@handijitcom/ui";
+import { ConfirmDialog, toast } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
@@ -35,6 +36,7 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
   const isOnScreen = useOnScreen();
   // An act of the program's own (issued) draws the page anew.
   const [round, setRound] = useState(0);
+  const [cancelling, setCancelling] = useState<Invoice | null>(null);
   const list: Route = { view: "billing", tab: "invoices" };
   const openParty = (account: string): void =>
     void act(async () => {
@@ -59,7 +61,9 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
             return {
               ...row,
               // The invoice owes nothing itself: what is open is its charges'.
-              open_amount: row.status === "draft" ? null : opened.open,
+              open_amount: ["cancelled", "draft"].includes(row.status)
+                ? null
+                : opened.open,
               return_state: opened.returned,
               related: opened.related,
             };
@@ -141,9 +145,42 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
                     }),
                 },
               ]
-            : []
+            : invoice.document_type === SALES_INVOICE_TYPES[0] &&
+                !["cancelled", "rejected"].includes(invoice.status) &&
+                invoice.return_state === "none"
+              ? [
+                  {
+                    id: "cancel",
+                    label: "Faturayı iptal et",
+                    isWrite: true,
+                    onSelect: () => setCancelling(invoice),
+                  },
+                ]
+              : []
         }
       />
+      {cancelling !== null && (
+        <ConfirmDialog
+          isOpen
+          title="Fatura iptal edilsin mi?"
+          description={`${cancelling.number ?? ""} listede “İptal” yazısıyla kalır. Ücret ve alınan ödeme değişmez; fatura yeniden kesilebilir.${
+            (cancelling.e_document_number ?? "") === ""
+              ? ""
+              : ` ${cancelling.e_document_number ?? ""} numaralı e-belge burada iptal edilmez, kesildiği yerde ayrıca iptal edin.`
+          }`}
+          confirmLabel="Faturayı iptal et"
+          variant="destructive"
+          onClose={() => setCancelling(null)}
+          onConfirm={() =>
+            act(async () => {
+              await call("billing.invoice.cancel", { invoice: id });
+              setCancelling(null);
+              toast.success("Fatura iptal edildi.");
+              setRound(round + 1);
+            })
+          }
+        />
+      )}
     </CommercialDocumentTextsProvider>
   );
 };

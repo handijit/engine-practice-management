@@ -16,6 +16,12 @@ All notable changes to this package are documented here. The format follows
 - A goods receipt keeps its VAT by rate (`practice_goods_vat`), and takes the rate and the kuruş of the supplier's
   paper under its lines. `stock.receive` takes `vatRate` on a line and `vatCorrections`; `goodsPaper`, `goodsSums`.
 
+- `billing.invoice.cancel`, "Faturayı iptal et": an invoice cut by mistake stays in the list as "İptal"; the debt and
+  the payments stay, and the work is invoiced again.
+- `party.enroll`: a new file with its owner or relative, who pays and the notice, written whole or not at all.
+- `calendar.book` takes `accepts`: what the client agreed to of a plan, written with the hour. "Kabul etti, randevu
+  ver" on the plan's page.
+- The event `practice.encounter.cancelled`.
 - `RecordTable`, `closed` (`/react`): a sector's own tables are edited, or closed with their reason, as the engine's.
 
 ### Changed
@@ -23,6 +29,15 @@ All notable changes to this package are documented here. The format follows
 - "KDV oranı" is under "Diğer bilgiler" on a card, and may be left empty. A card whose rate was the company's
   follows the company from now on; one with another rate keeps it.
 - A choice of a person, a product, a service or a branch offers the ones in use.
+- A new file is one screen (`NewRecordPage`): the name, the phone, the birth date and the notice; the rest is under
+  "Diğer bilgiler". A child's page asks for the relative as well.
+- A visit's first button opens the encounter, which writes that they came; "Geldi, bekliyor" is for the waiting list.
+- domain-attachment 2: a document may be written down before its file is there. A consent on paper asks for the file;
+  `services.checklist` says `lacksFile`, and takes a paper without one by its number or its last day.
+
+### Fixed
+
+- A share of what was invoiced counted a cancelled invoice, and a period that was agreed was not corrected for it.
 
 ## [1.1.0] - 2026-12-24
 

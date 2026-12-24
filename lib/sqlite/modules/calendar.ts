@@ -51,6 +51,7 @@ import { day, id, nothing, reason } from "../input";
 import { PRACTICE_TABLE } from "../schema";
 import { undoable } from "../undoable";
 import { fileNameOf, namesOf, staffNameOf } from "../names";
+import type { PracticePlans } from "../plans";
 import type { PracticeRights } from "../rights";
 import type { PracticeWorld } from "../world";
 
@@ -309,8 +310,13 @@ const calendarModule = (
   world: PracticeWorld,
   {
     calendar,
+    plans,
     rights,
-  }: { readonly calendar: PracticeCalendar; readonly rights: PracticeRights }
+  }: {
+    readonly calendar: PracticeCalendar;
+    readonly plans: PracticePlans;
+    readonly rights: PracticeRights;
+  }
 ): OperationTable => {
   const {
     bridge,
@@ -868,11 +874,23 @@ const calendarModule = (
           note: z.string().max(1000).optional(),
           waitlist: optionalId,
           followup: optionalId,
+          /** What of a plan was agreed to on the spot: the answer and the hour are one write. */
+          accepts: z
+            .object({ plan: id, items: z.array(id).min(1).max(500) })
+            .nullable()
+            .optional(),
           override,
           ...holds,
         }),
         undo: "Randevu yazıldı",
-        run: (booking) => ({ id: calendar.book(booking) }),
+        run: ({ accepts, ...booking }) => {
+          if (accepts != null)
+            plans.decide(
+              accepts.plan,
+              accepts.items.map((item) => ({ item, decision: "accepted" }))
+            );
+          return { id: calendar.book(booking) };
+        },
       }),
       /** Repeats an appointment by a rule, or gives a plan's items an hour each. */
       "calendar.bookSeries": operation({

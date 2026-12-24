@@ -120,6 +120,49 @@ describe("a plan from its first item to its end", () => {
     );
   });
 
+  it("is agreed to and given its hour in one go, whole or not at all", () => {
+    const { ayse, call, employee, filling, item, itemsOf, list, ...more } =
+      clinic();
+    const { plan, planOf, refusal, undo } = more;
+    const doctor = employee("Dr. Elif Kaya");
+    const made = plan();
+    const [one, two] = [item(made), item(made)];
+    call("plans.present", { plan: made.id });
+    const hour = {
+      client: ayse.id,
+      service: filling.id,
+      staff: doctor.id,
+      startsAt: `${DAY}T14:00`,
+      planItem: one.id,
+      accepts: { plan: made.id, items: [one.id, two.id] },
+    };
+    const states = () => itemsOf(made.id).map((row) => row["item_status"]);
+    const visits = () => list("calendar.appointment").total;
+    const before = states();
+    // The doctor's hour is taken: the answer is not written either.
+    call("calendar.book", {
+      ...hour,
+      client: more.client("Can Er").id,
+      planItem: null,
+      accepts: null,
+    });
+    expect(refusal("calendar.book", hour).code).toBe("CONFLICT");
+    expect([states(), planOf(made.id)["plan_status"], visits()]).toEqual([
+      before,
+      "presented",
+      1,
+    ]);
+    const later = { ...hour, startsAt: `${DAY}T16:00` };
+    call("calendar.book", later);
+    expect(states()).not.toEqual(before);
+    expect([planOf(made.id)["accepted_total"], visits()]).toEqual([
+      tl(3000),
+      2,
+    ]);
+    undo();
+    expect([states(), visits()]).toEqual([before, 1]);
+  });
+
   it("keeps what each item was told: accepted, put off and declined with their reasons", () => {
     const { call, events, item, plan, planOf, refusal } = clinic();
     const made = plan();

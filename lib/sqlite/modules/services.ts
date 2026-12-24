@@ -19,6 +19,8 @@ import {
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { uniqueKey } from "@handijitcom/data";
+import { hasFile } from "@handijitcom/domain-attachment";
+import type { AttachmentDocument } from "@handijitcom/domain-attachment";
 import { z } from "zod";
 
 import { needFile } from "../client";
@@ -28,6 +30,17 @@ import type { PracticeWorld } from "../world";
 
 /** One of a line: the quantity prices are resolved for. */
 const ONE = 10_000;
+
+/** The papers that are the signature itself: their number or their day says nothing of it. */
+const SIGNED_PAPER = /onam|rıza|muvafakat|aydınlatma|imza/u;
+/**
+ * Whether a document meets what a service asks for: by its file, or, for a paper that is followed
+ * by them (a report, a policy), by its number or its last day.
+ */
+const isHeld = (title: string, document: AttachmentDocument): boolean =>
+  hasFile(document) ||
+  (!SIGNED_PAPER.test(title.toLocaleLowerCase("tr")) &&
+    (document.number !== "" || document.expiresOn !== null));
 
 /** The names a list of titles is kept as (`checklist_json`, `stage_chain_json`). */
 const titlesOf = (
@@ -512,12 +525,15 @@ const servicesModule = (world: PracticeWorld): OperationTable => {
           });
           return {
             items: titlesOf(row).map((title) => {
-              const own = documents.filter(
+              const written = documents.filter(
                 ({ category }) => uniqueKey(category) === uniqueKey(title)
               );
+              const own = written.filter((document) => isHeld(title, document));
               return {
                 title,
                 isThere: own.length > 0,
+                /** Written down, but its file is still to be added. */
+                lacksFile: own.length === 0 && written.length > 0,
                 isExpired:
                   own.length > 0 &&
                   own.every(

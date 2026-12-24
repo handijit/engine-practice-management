@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { attach } from "../support/documents";
+import { attach, note } from "../support/documents";
 import { DAY, openPractice, tl, versionOf } from "../support/practice";
 import type { Practice, Row, Values } from "../support/practice";
 
@@ -191,9 +191,9 @@ describe("a service", () => {
       clinic.call("services.checklist", { service: made.id, client: client.id })
     ).toEqual({
       items: [
-        { title: "Onam", isThere: true, isExpired: false },
-        { title: "Tahlil", isThere: true, isExpired: true },
-        { title: "Rapor", isThere: false, isExpired: false },
+        { title: "Onam", isThere: true, lacksFile: false, isExpired: false },
+        { title: "Tahlil", isThere: true, lacksFile: false, isExpired: true },
+        { title: "Rapor", isThere: false, lacksFile: false, isExpired: false },
       ],
     });
     expect(
@@ -202,6 +202,26 @@ describe("a service", () => {
         client: client.id,
       })
     ).toBe("NOT_FOUND");
+  });
+
+  it("takes a paper by its number or its last day, a signed one only by its file", () => {
+    const clinic = openPractice();
+    const made = service(clinic, "Ameliyat", {
+      checklist: [{ title: "Onam" }, { title: "Rapor" }, { title: "Tahlil" }],
+    });
+    const client = clinic.client("Zeynep");
+    note(clinic, client.id, "Onam", { number: "12" });
+    note(clinic, client.id, "Rapor", { expiresOn: "2027-06-01" });
+    note(clinic, client.id, "Tahlil");
+    expect(
+      clinic.call("services.checklist", { service: made.id, client: client.id })
+    ).toEqual({
+      items: [
+        { title: "Onam", isThere: false, lacksFile: true, isExpired: false },
+        { title: "Rapor", isThere: true, lacksFile: false, isExpired: false },
+        { title: "Tahlil", isThere: false, lacksFile: true, isExpired: false },
+      ],
+    });
   });
 });
 

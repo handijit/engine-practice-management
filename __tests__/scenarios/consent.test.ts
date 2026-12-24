@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { attach } from "../support/documents";
+import { attach, note } from "../support/documents";
 import { DAY, openPractice, versionOf } from "../support/practice";
 import type { Practice, Row } from "../support/practice";
 
@@ -106,6 +106,13 @@ describe("S08: a consent on paper, and taken back", () => {
       clinic.refusal("consent.record:save", {
         ...given,
         document: attach(clinic, other.id, "Başkasının"),
+      })
+    ).toBe("INVALID");
+    // Written down without its scan, a signed paper shows nothing.
+    expect(
+      clinic.refusal("consent.record:save", {
+        ...given,
+        document: note(clinic, client.id, "Rıza"),
       })
     ).toBe("INVALID");
     const scan = attach(clinic, client.id, "Rıza", {}, "b");
