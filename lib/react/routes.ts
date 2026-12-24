@@ -97,6 +97,15 @@ type Route =
   | { readonly view: `sector:${string}`; readonly id?: string }
   | { readonly view: "settings"; readonly section?: SettingsSectionId };
 
+/** The pages that are a form and nothing to read: a read-only program opens none of them. */
+const isWriteRoute = (route: Route): boolean =>
+  route.view === "new-client" ||
+  route.view === "receive-goods" ||
+  route.view === "stock-count" ||
+  route.view === "day-end" ||
+  // A month that was counted is read; without one the last month is counted.
+  (route.view === "commission-month" && route.month === undefined);
+
 export type {
   BillingTab,
   CalendarTab,
@@ -113,3 +122,4 @@ export type {
   StaffTab,
   StockTab,
 };
+export { isWriteRoute };

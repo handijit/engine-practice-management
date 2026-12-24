@@ -52,7 +52,9 @@ const channels = (answer: (channel: string) => unknown): object =>
 /** The program open over a real file, on its first page. */
 const openProgram = async (
   practice: Pick<Practice, "answer" | "call">,
-  program: PracticeProgramDefinition
+  program: PracticeProgramDefinition,
+  /** The license; one that is over leaves the program read-only. */
+  license: "active" | "expired" = "active"
 ): Promise<void> => {
   practice.call("shell.firstRun.done");
   const bridge = {
@@ -80,7 +82,12 @@ const openProgram = async (
   Object.assign(window, {
     desktop: {
       invoke: channels(
-        (channel) => () => Promise.resolve(WINDOW[channel] ?? null)
+        (channel) => () =>
+          Promise.resolve(
+            channel === "license:get-state"
+              ? { ...LICENSE, status: license }
+              : (WINDOW[channel] ?? null)
+          )
       ),
       on: channels(() => () => () => undefined),
     },

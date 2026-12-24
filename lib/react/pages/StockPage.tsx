@@ -119,6 +119,7 @@ const StockPage = ({
           {
             id: "count",
             label: "Sayım yap",
+            isWrite: true,
             onSelect: () => navigation.navigate({ view: "stock-count" }),
           },
         ]}

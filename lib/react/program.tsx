@@ -66,6 +66,7 @@ import { StatementPage } from "./pages/StatementPage";
 import { TemplatePage } from "./pages/TemplatePage";
 import { TodayPage } from "./pages/TodayPage";
 import { refFiltersOf } from "./ref-filters";
+import { isWriteRoute } from "./routes";
 import type { Route } from "./routes";
 import { SlotsContext } from "./slots";
 import type { PracticeSlots } from "./slots";
@@ -402,6 +403,7 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
       help={help}
       tours={tours}
       helpScreenOf={helpScreenOf}
+      isWriteRoute={isWriteRoute}
       firstRun={(done) => (
         <FirstStart
           name={program.name}

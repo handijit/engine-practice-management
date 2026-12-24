@@ -65,6 +65,8 @@ All notable changes to this package are documented here. The format follows
 
 ### Fixed
 
+- A read-only program opens none of the pages that are a form (a new file, a goods receipt, a stock count, the day's
+  end, a month to be counted), from Yardım either; app-kit says why.
 - A share of what was invoiced counted a cancelled invoice, and a period that was agreed was not corrected for it.
 - A receipt on an 80 mm roll prints as long as its content (app-kit 8.18.1); it took 297 mm.
 - An account's statement prints its name, "Hesap dökümü", beside the letterhead (domain-party 1.16).

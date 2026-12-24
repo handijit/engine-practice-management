@@ -115,3 +115,20 @@ test("takes the answer to a plan and its first hour with one button", async () =
   const dialog = await screen.findByRole("dialog");
   expect(dialog.textContent).toContain("2 kalem kabul edildi yazılır");
 });
+
+test.each([
+  ["active", true],
+  ["expired", false],
+] as const)(
+  "with the license %s, Yardım opens the new file's form: %s",
+  async (license, isOpened) => {
+    await openProgram(open(), program, license);
+    await goTo("Danışanlar");
+    fireEvent.click(screen.getAllByText("Yardım")[0] as HTMLElement);
+    fireEvent.click(await screen.findByText("Yeni danışan kaydetmek"));
+    fireEvent.click(await screen.findByText("Bu ekrana git"));
+    await settle();
+    expect(screen.queryByTestId("new-client") !== null).toBe(isOpened);
+    expect(screen.queryByTestId("clients") !== null).toBe(!isOpened);
+  }
+);
