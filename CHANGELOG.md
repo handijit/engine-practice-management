@@ -25,6 +25,9 @@ All notable changes to this package are documented here. The format follows
 - "Birleştirmeyi geri al" on the file that stayed: `party.duplicates.merged` gives the last file merged into it,
   `party.duplicates.unmerge` gives every row back, a person's and an animal's. Refused once the user wrote anything for
   the one file; not offered for a merge an earlier version made. `mergeLeftovers` (`/testing`) checks a sector's tables.
+- A charge whose client and institution are merged into one account keeps each its part of the debt, on its own day: the
+  charge shows them together, one payment closes both, and a correction or a cancellation takes both. The merge goes
+  back as it was.
 - The night's look at whom to call runs as domain-party's `contacts.derived`: it does not hold a merge that is taken
   back, and its calls go to their own files. A call somebody made does hold it.
 - "Numara ve tarih yeter" (`without_file`) on a paper a service asks for: its number and its last day, both written, stand for

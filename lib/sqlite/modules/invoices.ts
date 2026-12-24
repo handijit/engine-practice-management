@@ -47,7 +47,7 @@ const institutionRows = (
              AND COALESCE(v.valid_from, t.charged_on) <= t.charged_on
              ORDER BY COALESCE(v.valid_from, '') DESC, v.created_at DESC, v.id DESC
              LIMIT 1), '') AS policyNo,
-           COALESCE((SELECT o.open_amount FROM party_movement m
+           COALESCE((SELECT SUM(o.open_amount) FROM party_movement m
              JOIN party_open_item o ON o.movement_id = m.id
              WHERE m.source_type = 'practice.charge' AND m.source_id = t.id
                AND m.account_id = t.institution_account_id), 0) AS open

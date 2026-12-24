@@ -187,6 +187,7 @@ const createPracticeDataHost = ({
         ...quotesModule(world, plans),
         ...billingModule(world, { charges, plans }),
         ...paymentsModule(world, {
+          charges,
           money,
           instalments: createInstalments(world, { charges, money, plans }),
         }),

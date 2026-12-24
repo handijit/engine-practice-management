@@ -2,7 +2,7 @@ import type { Row } from "@handijitcom/data";
 import { createStore } from "@handijitcom/data/sqlite";
 import { addDays } from "@handijitcom/date";
 import { rescale } from "@handijitcom/decimal";
-import type { AccountId } from "@handijitcom/domain-party";
+import type { AccountId, OpenDebt } from "@handijitcom/domain-party";
 import type { ProductId } from "@handijitcom/domain-product";
 import {
   practiceError,
@@ -88,6 +88,8 @@ type PracticeCharges = {
   ) => number;
   /** Moves so much of the client's share to a payment plan, or all of it back (null). */
   readonly plan: (id: string, plan: string | null, share?: number) => void;
+  /** The live debts of a charge on an account: two where a merge joined both who paid a part. */
+  readonly debtsOn: (charge: string, account: string) => readonly OpenDebt[];
   /** What of the client's share is still open on its account. */
   readonly openShare: (row: ChargeRow) => number;
   /** Takes a charge back: nobody owes it, and what was paid of it pays the next debt. */
@@ -190,6 +192,11 @@ const createCharges = (
     };
   };
 
+  const debtsOn: PracticeCharges["debtsOn"] = (charge, account) =>
+    ledger
+      .sourceDebts({ sourceType: CHARGE_TYPE, sourceId: charge })
+      .filter(({ movement }) => movement.accountId === account);
+
   /** The debts of a charge, each on its payer's account; none for one taken back. */
   const settle = (row: ChargeRow, dueOn?: string): void => {
     const debts = new Map<AccountId, never>();
@@ -211,14 +218,10 @@ const createCharges = (
       debts,
     });
     if (dueOn !== undefined && row.client_share > 0) {
-      const debt = ledger.findSourceDebt({
-        accountId: row.payer_account_id as AccountId,
-        sourceType: CHARGE_TYPE,
-        sourceId: row.id,
-      });
       // What an advance has paid already waits for no day.
-      if (debt !== null && debt.openAmount > 0)
-        ledger.setDue({ movementId: debt.id, dueOn } as never);
+      for (const { movement } of debtsOn(row.id, row.payer_account_id))
+        if (movement.openAmount > 0)
+          ledger.setDue({ movementId: movement.id, dueOn } as never);
     }
   };
 
@@ -268,11 +271,14 @@ const createCharges = (
   };
 
   const openShare: PracticeCharges["openShare"] = (row) =>
-    ledger.findSourceDebt({
-      accountId: row.payer_account_id as AccountId,
-      sourceType: CHARGE_TYPE,
-      sourceId: row.id,
-    })?.openAmount ?? 0;
+    // The institution's part may be on the same account since a merge; it is not the client's.
+    Math.min(
+      row.client_share,
+      debtsOn(row.id, row.payer_account_id).reduce(
+        (sum, { movement }) => sum + movement.openAmount,
+        0
+      )
+    );
 
   const change: PracticeCharges["change"] = (id, patch) => {
     const row = needFree(needLive(id));
@@ -310,6 +316,7 @@ const createCharges = (
       }) as unknown as ChargeRow[],
     post,
     change,
+    debtsOn,
     openShare,
     clientShareOf: ({ client, ...line }) =>
       amountsOf({

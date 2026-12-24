@@ -21,6 +21,7 @@ import { needFile } from "../client";
 import { day, id, kurus, optionalText, reason } from "../input";
 import { ACCRUAL_TYPE, lineLabel } from "../instalments";
 import type { PracticeInstalments } from "../instalments";
+import type { PracticeCharges } from "../charges";
 import { PAY_METHODS } from "../money";
 import type { PracticeMoney } from "../money";
 import type { PracticeWorld } from "../world";
@@ -119,9 +120,11 @@ const instalmentRecord = ({ clock, data }: PracticeWorld): RecordService => {
 const paymentsModule = (
   world: PracticeWorld,
   {
+    charges: chargeRows,
     instalments,
     money,
   }: {
+    readonly charges: PracticeCharges;
     readonly instalments: PracticeInstalments;
     readonly money: PracticeMoney;
   }
@@ -230,18 +233,25 @@ const paymentsModule = (
           return receiptOf(
             money.collect({
               ...paying,
-              debts: charges.map(({ charge, amount }) => {
-                const debt = ledger.findSourceDebt({
-                  accountId: paying.account as never,
-                  sourceType: "practice.charge",
-                  sourceId: charge,
-                });
-                if (debt === null)
+              debts: charges.flatMap(({ charge, amount }) => {
+                const debts = chargeRows.debtsOn(charge, paying.account);
+                if (debts.length === 0)
                   throw practiceError(
                     "WRONG_STATUS",
                     "Seçilen ücretlerden birinin borcu yok; listeyi yenileyin."
                   );
-                return { debt: debt.id, amount };
+                // The last part takes what is over, so too much is refused as it is for one.
+                let left = amount;
+                return debts.flatMap(({ movement }, index) => {
+                  const part =
+                    index === debts.length - 1
+                      ? left
+                      : Math.min(left, movement.openAmount);
+                  left -= part;
+                  return part === 0
+                    ? []
+                    : [{ debt: movement.id, amount: part }];
+                });
               }),
             })
           );

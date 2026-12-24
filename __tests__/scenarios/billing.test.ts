@@ -168,6 +168,87 @@ describe("what an encounter charges", () => {
     ).toBe(0);
   });
 
+  describe("whose two payers turn out to be one", () => {
+    const joined = () => {
+      const clinic = openClinic();
+      clinic.insure("percent", 6000);
+      clinic.see([{ service: clinic.exam.id, quantity: 1 }]);
+      const before = only(clinic);
+      const { contacts } = clinic.engine().services.party;
+      const contactOf = (account: unknown): string =>
+        (
+          clinic.read<{ id: string }>(
+            "SELECT contact_id AS id FROM party_account WHERE id = ?",
+            account as string
+          )[0] as { id: string }
+        ).id;
+      const [keepId, mergeId] = [
+        contactOf(clinic.file(clinic.ayse.id).accountId),
+        contactOf(clinic.axa["account_id"]),
+      ];
+      contacts.merge({
+        keepId,
+        mergeId,
+        mergeVersion: contacts.get(mergeId as never)?.version,
+      } as never);
+      const parts = () =>
+        clinic
+          .engine()
+          .services.party.ledger.sourceDebts({
+            sourceType: "practice.charge",
+            sourceId: before.id,
+          })
+          .map(({ movement }) => movement.amount)
+          .sort();
+      return {
+        ...clinic,
+        account: clinic.file(clinic.ayse.id).accountId as string,
+        before,
+        parts,
+        unmerge: () => contacts.unmerge({ mergeId } as never),
+      };
+    };
+
+    it("is owed whole, corrected and cancelled whole", () => {
+      const clinic = joined();
+      const { account, before, call, parts } = clinic;
+      expect(parts()).toEqual([tl(400), tl(600)]);
+      expect(clinic.balance()).toBe(tl(1000));
+      expect(only(clinic).debts).toMatchObject([
+        { account, isInstitution: false, amount: tl(1000), open: tl(1000) },
+      ]);
+      // One payment closes both parts, no kuruş of it twice.
+      call("billing.collect", {
+        account,
+        amount: tl(700),
+        method: "cash",
+        charges: [{ charge: before.id, amount: tl(700) }],
+      });
+      expect(only(clinic).debts).toMatchObject([{ open: tl(300) }]);
+
+      call("billing.charge.change", { charge: before.id, price: tl(800) });
+      expect(parts()).toEqual([tl(800)]);
+      expect(clinic.balance()).toBe(tl(100));
+      call("billing.charge.cancel", {
+        charge: before.id,
+        reason: "Yanlış hizmet",
+      });
+      expect(parts()).toEqual([]);
+      expect(clinic.balance()).toBe(-tl(700));
+    });
+
+    it("is each one's part again once they are two", () => {
+      const clinic = joined();
+      clinic.unmerge();
+      expect(only(clinic)).toEqual({
+        ...clinic.before,
+        version: expect.any(Number),
+      });
+      expect(clinic.balance()).toBe(tl(400));
+      expect(clinic.owedBy(clinic.axa["account_id"] as string)).toBe(tl(600));
+    });
+  });
+
   it("leaves with the encounter that is opened again", () => {
     const clinic = openClinic();
     const encounter = clinic.see([{ service: clinic.exam.id, quantity: 2 }]);

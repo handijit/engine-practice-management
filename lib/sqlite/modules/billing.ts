@@ -11,7 +11,6 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { newId } from "@handijitcom/data";
 import { rescale } from "@handijitcom/decimal";
 import { createStore } from "@handijitcom/data/sqlite";
-import type { AccountId } from "@handijitcom/domain-party";
 import {
   CHARGE,
   EXTERNAL_KINDS,
@@ -386,16 +385,33 @@ const billingModule = (
       })),
   });
 
+  /** What each account owes of a charge, its parts together. */
   const debtOf = (row: ChargeRow) =>
-    ledger
-      .sourceDebts({ sourceType: CHARGE_TYPE, sourceId: row.id })
-      .map(({ dueOn, movement }) => ({
-        account: movement.accountId as string,
-        isInstitution: movement.accountId === row.institution_account_id,
-        amount: movement.amount,
-        open: movement.openAmount,
-        dueOn,
-      }));
+    [
+      ...new Set(
+        ledger
+          .sourceDebts({ sourceType: CHARGE_TYPE, sourceId: row.id })
+          .map(({ movement }) => movement.accountId as string)
+      ),
+    ].map((account) => {
+      const parts = charges.debtsOn(row.id, account);
+      const sum = (of: "amount" | "openAmount"): number =>
+        parts.reduce((total, { movement }) => total + movement[of], 0);
+      return {
+        account,
+        // One who pays both parts since a merge is asked for the whole at the desk.
+        isInstitution:
+          account === row.institution_account_id &&
+          account !== row.payer_account_id,
+        amount: sum("amount"),
+        open: sum("openAmount"),
+        dueOn:
+          parts
+            .map(({ dueOn }) => dueOn)
+            .filter((dueOn) => dueOn !== null)
+            .sort()[0] ?? null,
+      };
+    });
 
   /** What the client still owes of some work; null when nothing, or nothing of theirs. */
   const owedFor = (
@@ -571,14 +587,11 @@ const billingModule = (
         undo: "Ödeme tarihi değişti",
         run: ({ charge, dueOn }) => {
           const row = charges.get(charge);
-          const debt = ledger.findSourceDebt({
-            accountId: row.payer_account_id as AccountId,
-            sourceType: CHARGE_TYPE,
-            sourceId: charge,
-          });
-          if (debt === null)
+          const debts = charges.debtsOn(charge, row.payer_account_id);
+          if (debts.length === 0)
             throw practiceError("WRONG_STATUS", "Bu ücretin borcu yok.");
-          ledger.setDue({ movementId: debt.id, dueOn });
+          for (const { movement } of debts)
+            ledger.setDue({ movementId: movement.id, dueOn });
           return { id: charge };
         },
       }),

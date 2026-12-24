@@ -84,7 +84,7 @@ const institutions = (term: Term): ReportDefinition => ({
   source: `SELECT x.id AS id, x.charged_on AS date, a.name AS institution,
       k.name_sort AS institution_sort, ${clientNameSql("c")} AS client_name,
       c.display_name_sort AS client_sort, p.name AS service, x.total AS total,
-      x.institution_share AS share, COALESCE((SELECT o.open_amount FROM party_movement m
+      x.institution_share AS share, COALESCE((SELECT SUM(o.open_amount) FROM party_movement m
         JOIN party_open_item o ON o.movement_id = m.id WHERE m.source_type = 'practice.charge'
           AND m.source_id = x.id AND m.account_id = x.institution_account_id AND m.side = 'debit'), 0) AS open
     FROM practice_charge x JOIN party_account a ON a.id = x.institution_account_id
