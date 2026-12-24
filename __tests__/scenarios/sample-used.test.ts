@@ -11,7 +11,9 @@ import type { Practice, Row } from "../support/practice";
 type Values = Readonly<Record<string, unknown>>;
 
 const open = (): Practice => {
-  const practice = openPractice({ sector: { sample: sampleOf("people") } });
+  const practice = openPractice({
+    sector: { sample: sampleOf({ clients: "people" }) },
+  });
   practice.call("sample.load");
   return practice;
 };

@@ -12,6 +12,6 @@ serveDataProcess(
   createPracticeDataHost({
     program: PROGRAM,
     stylesheet: __DOCUMENT_CSS__,
-    sector: { sample: sampleOf(PROGRAM.clients) },
+    sector: { sample: sampleOf(PROGRAM) },
   })
 );

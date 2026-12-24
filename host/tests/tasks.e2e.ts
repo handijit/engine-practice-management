@@ -375,7 +375,7 @@ test("a file offered as the same person is only chosen; the merge waits for its 
 });
 
 test("a vet's file: a new animal with its owner, and its card", async () => {
-  const { app, page, folder } = await launchHost({ isAnimals: true });
+  const { app, page, folder } = await launchHost({ kind: "animals" });
   await passFirstStart(page, { company: "Demir Veteriner", isSample: false });
   await menu(page, "Hayvanlar");
   await click(page, "Yeni hayvan");

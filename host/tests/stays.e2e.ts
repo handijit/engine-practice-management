@@ -16,7 +16,7 @@ const look = async (page: Page, name: string): Promise<void> => {
 };
 
 test("a stay is given from the cages' days, and its nights are paid when it leaves", async () => {
-  const { app, page } = await launchHost({ isAnimals: true });
+  const { app, page } = await launchHost({ kind: "animals" });
   await passFirstStart(page, { company: "Demir Veteriner", isSample: true });
   await menu(page, "Takvim");
   await tab(page, /^Pet otel/);

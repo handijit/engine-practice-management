@@ -5,4 +5,6 @@ It is built from the engine's sources (`lib/`), so a change shows at once.
 
 - `npm run dev`: the program with a development data folder and a local licence.
 - `npm run test:host`: built and driven in Electron: `tests/*.e2e.ts`, the tasks and QA gates.
+- It is built three times (`HOST_KIND`): people's files, animals' (`animals`), and a practice that gives its clients
+  plans without a price (`plans`). A program's own screens (a dental chart, a diet's meals) are toured in the program.
 - `npm run dist:dir`: an unpacked application in `host/dist`, everything it needs inside.

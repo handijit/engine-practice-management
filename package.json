@@ -128,7 +128,7 @@
     "architecture": "depcruise lib --config .dependency-cruiser.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json && tsc --noEmit -p host/tsconfig.json",
     "test": "vitest run --coverage",
-    "test:host": "electron-vite build host && HOST_CLIENTS=animals electron-vite build host && playwright test --config host/playwright.config.ts",
+    "test:host": "electron-vite build host && HOST_KIND=animals electron-vite build host && HOST_KIND=plans electron-vite build host && playwright test --config host/playwright.config.ts",
     "dist:dir": "electron-vite build host && electron-builder --projectDir host --config electron-builder.config.mjs --dir --publish never",
     "size": "node ./scripts/report-size.mjs",
     "verify:build": "node ./scripts/verify-build.mjs",

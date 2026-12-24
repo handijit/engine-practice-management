@@ -206,7 +206,7 @@ it.each(["people", "animals"] as const)(
           glyph: "program-frame",
           clients,
         }),
-        sector: { sample: sampleOf(clients) },
+        sector: { sample: sampleOf({ clients }) },
       });
       practice.call("sample.load");
       // The till holds enough for any of them to go back.

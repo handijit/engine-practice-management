@@ -13,7 +13,13 @@ type Values = Readonly<Record<string, unknown>>;
 
 /** The host's sample: a small practice, so that no screen opens empty. */
 export const sampleOf =
-  (clients: "animals" | "people"): SampleScript =>
+  ({
+    clients,
+    plans: { isPriced } = { isPriced: true },
+  }: {
+    readonly clients: "animals" | "people";
+    readonly plans?: { readonly isPriced: boolean };
+  }): SampleScript =>
   (call, { today }) => {
     const write = createSectorWriter(call);
     const { add } = write;
@@ -409,11 +415,33 @@ export const sampleOf =
 
     // A package sold, a plan that waits for an answer, and the till's day.
     call("plans.package.sell", { client: second.id, package: pack.id });
-    const plan = write.plan(first, { title: "Tedavi planı" }, [
-      { service: procedure },
-      { service: control },
-    ]);
-    call("plans.present", { plan: plan.id });
+    if (isPriced) {
+      const plan = write.plan(first, { title: "Tedavi planı" }, [
+        { service: procedure },
+        { service: control },
+      ]);
+      call("plans.present", { plan: plan.id });
+    } else {
+      // One given to the client with its goals, one still written.
+      const { id } = write.plan(
+        first,
+        { title: "Dönem planı", plan_kind: "iep" },
+        []
+      );
+      const long = add("plans.goal", {
+        plan: id,
+        text: "İki basamaklı sayıları toplar.",
+        level: "long",
+      });
+      add("plans.goal", {
+        plan: id,
+        text: "Eldesiz toplar.",
+        level: "short",
+        parent: long.id,
+      });
+      call("plans.give", { plan: id });
+      write.plan(second, { title: "Hazırlanan plan", plan_kind: "iep" }, []);
+    }
 
     // What laboratories make: one late, one just sent, one back.
     const laboratory = add("party.institution", {

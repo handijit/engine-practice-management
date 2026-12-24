@@ -6,18 +6,20 @@ import { QA_LAUNCH_ARGS, qaLaunchEnv, qaFolder } from "@handijitcom/qa";
 import { _electron } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 
+import type { HostKind } from "../program";
+
 const HOST = join(import.meta.dirname, "..");
 
 /** Starts it on a new data folder, or again on `folder` with other switches. */
 export const launchHost = async ({
   folder = qaFolder("qa-"),
   switches = [],
-  isAnimals = false,
+  kind = "people",
 }: {
   readonly folder?: string;
   readonly switches?: readonly string[];
-  /** The host built for animals' files. */
-  readonly isAnimals?: boolean;
+  /** Which of the built hosts. */
+  readonly kind?: HostKind;
 } = {}): Promise<{
   app: ElectronApplication;
   page: Page;
@@ -26,7 +28,7 @@ export const launchHost = async ({
   const app = await _electron.launch({
     args: [
       ...QA_LAUNCH_ARGS,
-      isAnimals ? join(HOST, "out-animals/main/index.js") : HOST,
+      kind === "people" ? HOST : join(HOST, `out-${kind}/main/index.js`),
       "--use-mock-keychain",
       `--handijit-app-data=${folder}`,
       ...switches,

@@ -26,11 +26,11 @@ const alias = [
 
 const target = resolveBuildTarget(process.env);
 
-// The host is built twice: people's files, and animals' with their owners (`out-animals`).
-const clients =
-  process.env["HOST_CLIENTS"] === "animals" ? "animals" : "people";
-const out = clients === "animals" ? "out-animals" : "out";
-const hostDefine = { __HOST_CLIENTS__: JSON.stringify(clients) };
+// The host is built three times: people's files (`out`), animals' with their owners
+// (`out-animals`), and a practice that gives plans without a price (`out-plans`).
+const kind = process.env["HOST_KIND"] ?? "people";
+const out = kind === "people" ? "out" : `out-${kind}`;
+const hostDefine = { __HOST_KIND__: JSON.stringify(kind) };
 
 export default defineConfig({
   main: {

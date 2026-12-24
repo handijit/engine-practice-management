@@ -16,7 +16,7 @@ const open = (clients: "animals" | "people"): Practice =>
       glyph: "program-frame",
       clients,
     }),
-    sector: { sample: sampleOf(clients) },
+    sector: { sample: sampleOf({ clients }) },
   });
 
 describe.each(["people", "animals"] as const)(

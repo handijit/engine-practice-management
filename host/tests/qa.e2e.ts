@@ -275,7 +275,7 @@ const peopleRoutes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     {
       name: "Uzman",
       open: listed("Personel", /^Tümü/, /Elif Demir/),
-      tabs: ["Bilgiler", "Danışanlar"],
+      tabs: ["Bilgiler", "Danışanlar", "İzinler", "Hakediş"],
       dialogs: [
         act("Bilgileri düzenle"),
         act("Çalışma saatlerini düzenle"),
@@ -357,10 +357,56 @@ const animalRoutes = [
     dialogs: [act("Bilgileri düzenle"), act("Kişisel veriyi imha et")],
   },
   {
+    name: "Pet otel",
+    open: at("Takvim", /^Pet otel/),
+    dialogs: [
+      pressed("Yer ayır"),
+      {
+        name: "Kalan hayvan",
+        open: (page: QaPage) =>
+          asPage(page)
+            .getByTestId("stay-board")
+            .getByText("Minnoş")
+            .first()
+            .click(),
+      },
+    ],
+  },
+  {
     name: "Sahip",
     open: listed("Hayvanlar", /^Sahipler/, /Ayşe Yılmaz/),
     tabs: ["Bilgiler", "Hesap"],
     dialogs: [act("Bilgileri düzenle"), act("İletişimi düzenle")],
+  },
+];
+
+/** A practice that gives plans without a price: a school's education plan, a dietitian's. */
+const givenPlanRoutes = [
+  menuPage("Planlar", ["Sürüyor", "Hazırlanan", "Biten", "Tümü"], "Yeni plan"),
+  {
+    name: "Verilmiş plan",
+    open: listed("Planlar", /^Tümü/, /Dönem planı/),
+    tabs: ["Hedefler", "Sürümler"],
+    dialogs: [act("Yeni sürüm aç")],
+  },
+  {
+    name: "Hazırlanan plan",
+    open: listed("Planlar", /^Tümü/, /Hazırlanan plan/),
+    dialogs: [act("Bilgileri düzenle")],
+  },
+  {
+    name: "Ölçümler",
+    open: then(listed("Danışanlar", /^Tümü/, /Ayşe Yılmaz/), (page) =>
+      tab(page, /^Ölçümler/)
+    ),
+    dialogs: [pressed("Ölçüm gir")],
+  },
+  {
+    name: "İlaçsız görüşme",
+    open: then(listed("Danışanlar", /^Tümü/, /Deniz Arslan/), (page) =>
+      more(page, "Görüşme aç")
+    ),
+    tabs: ["Not", "Tanı", "Formlar ve ölçümler"],
   },
 ];
 
@@ -428,8 +474,13 @@ const openPeople = async (): Promise<Host> => {
   await passFirstStart(host.page, { company: "Demir Klinik", isSample: true });
   return host;
 };
+const openPlans = async (): Promise<Host> => {
+  const host = await launchHost({ kind: "plans" });
+  await passFirstStart(host.page, { company: "Demir Merkezi", isSample: true });
+  return host;
+};
 const openAnimals = async (): Promise<Host> => {
-  const host = await launchHost({ isAnimals: true });
+  const host = await launchHost({ kind: "animals" });
   await passFirstStart(host.page, {
     company: "Demir Veteriner",
     isSample: true,
@@ -467,7 +518,7 @@ for (let from = 0; from < PEOPLE.length; from += GROUP) {
   });
 }
 
-for (const check of ["tour", "typing", "buttons"] as const)
+for (const check of ["tour", "typing", "buttons"] as const) {
   test(`QA ${check} of animals' files`, async () => {
     test.setTimeout(30 * 60_000);
     await gate(await openAnimals(), {
@@ -476,6 +527,15 @@ for (const check of ["tour", "typing", "buttons"] as const)
       check,
     });
   });
+  test(`QA ${check} of plans without a price`, async () => {
+    test.setTimeout(30 * 60_000);
+    await gate(await openPlans(), {
+      routes: givenPlanRoutes,
+      folder: `plans-${check}`,
+      check,
+    });
+  });
+}
 
 /** Ayarlar has its own way in; the kinds whose list is not a menu item of their name. */
 const openImport = async (page: QaPage): Promise<void> => {

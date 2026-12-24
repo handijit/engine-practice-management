@@ -4,26 +4,18 @@ import { undeclaredCells } from "@handijitcom/qa";
 import { fireEvent, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
 
-import { definePracticeProgram } from "@handijitcom/engine-practice-management";
-
+import { hostProgram } from "../../host/program";
+import type { HostKind } from "../../host/program";
 import { sampleOf } from "../../host/sample";
 import { openPractice } from "../support/practice";
 import { goTo, openProgram, settle, type } from "../support/screen";
 
-const programOf = (clients: "animals" | "people") =>
-  definePracticeProgram({
-    id: "cells-test",
-    name: "Deneme",
-    glyph: "program-frame",
-    clients,
-    hasGroups: clients === "people",
-  });
-const open = (clients: "animals" | "people" = "people") => {
-  const program = programOf(clients);
+const open = (kind: HostKind = "people") => {
+  const program = hostProgram(kind);
   const practice = openPractice({
     program,
     now: Date.now,
-    sector: { sample: sampleOf(clients) },
+    sector: { sample: sampleOf(program) },
   });
   return { practice, program };
 };
@@ -42,10 +34,10 @@ const tabs = (): HTMLElement[] => screen.queryAllByRole("tab");
 const heading = (): string | null | undefined =>
   screen.queryAllByRole("heading")[0]?.textContent;
 
-test.each(["people", "animals"] as const)(
+test.each(["people", "animals", "plans"] as const)(
   "leaves no column of any table unexplained: %s",
-  async (clients) => {
-    const { practice, program } = open(clients);
+  async (kind) => {
+    const { practice, program } = open(kind);
     practice.call("sample.load");
     await openProgram(practice, program);
     const found = new Set<string>();

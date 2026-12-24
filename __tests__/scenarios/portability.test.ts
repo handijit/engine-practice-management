@@ -48,7 +48,7 @@ describe.each(["people", "animals"] as const)(
           glyph: "program-frame",
           clients,
         }),
-        sector: { sample: sampleOf(clients) },
+        sector: { sample: sampleOf({ clients }) },
       };
       const from = openPractice(options);
       from.call("sample.load");

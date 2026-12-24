@@ -130,7 +130,7 @@ const openSample = (): Read => {
       glyph: "program-frame",
       clients: "people",
     }),
-    sector: { sample: sampleOf("people") },
+    sector: { sample: sampleOf({ clients: "people" }) },
   });
   practice.call("sample.load");
   const db = practice.engine().data.db as unknown as Connection;
