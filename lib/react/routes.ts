@@ -67,7 +67,11 @@ type Route =
   | { readonly view: "stock"; readonly tab?: StockTab }
   | { readonly view: "product"; readonly id: string }
   | { readonly view: "goods"; readonly id: string }
-  | { readonly view: "receive-goods" }
+  | {
+      readonly view: "receive-goods";
+      /** The product it was opened from: its line is there. */
+      readonly product?: string;
+    }
   | { readonly view: "stock-count" }
   | { readonly view: "followups"; readonly tab?: FollowupsTab }
   | { readonly view: "billing"; readonly tab?: BillingTab }

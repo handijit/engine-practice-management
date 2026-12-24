@@ -282,7 +282,11 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
       case "goods":
         return <GoodsPage key={route.id} id={route.id} />;
       case "receive-goods":
-        return <ReceiveGoodsPage />;
+        return (
+          <ReceiveGoodsPage
+            {...(route.product === undefined ? {} : { product: route.product })}
+          />
+        );
       case "stock-count":
         return <StockCountPage />;
       case "followups":

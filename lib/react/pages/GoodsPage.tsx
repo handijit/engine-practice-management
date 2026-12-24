@@ -270,7 +270,11 @@ const problemOf = (lines: readonly NewLine[]): string | null => {
 };
 
 /** Mal kabul yaz: what came, from whom, in which lots and for how much. */
-const ReceiveGoodsPage = (): ReactElement => {
+const ReceiveGoodsPage = ({
+  product,
+}: {
+  readonly product?: string;
+}): ReactElement => {
   const { call, lower, term } = useEngine();
   const navigation = useNavigation<Route>();
   const [supplier, setSupplier] = useState<Named | null>(null);
@@ -303,8 +307,8 @@ const ReceiveGoodsPage = (): ReactElement => {
       lines.map((line) => (line.key === key ? { ...line, ...patch } : line))
     );
   };
-  const add = async (chosen: Named): Promise<void> => {
-    const row = await call<Row & Named>("catalog.product:get", chosen.id);
+  const add = async (chosen: string): Promise<void> => {
+    const row = await call<Row & Named>("catalog.product:get", chosen);
     const cost = row["purchase_price"];
     setProblem(null);
     setLines([
@@ -325,6 +329,13 @@ const ReceiveGoodsPage = (): ReactElement => {
     ]);
     setNextKey(nextKey + 1);
   };
+  /** Once: the line of the product it was opened from, taken away, does not come back. */
+  const isAsked = useRef(false);
+  useEffect(() => {
+    if (product === undefined || isAsked.current) return;
+    isAsked.current = true;
+    void add(product);
+  });
   const paper = paperOf(on, lines, corrections);
   const { total } = goodsSums(paper);
   const hasLots = lines.some((line) => line.hasLots);
@@ -454,7 +465,7 @@ const ReceiveGoodsPage = (): ReactElement => {
           value={null}
           placeholder="Ad ya da barkod"
           onChange={(chosen) => {
-            if (chosen !== null) void add(chosen);
+            if (chosen !== null) void add(chosen.id);
           }}
         />
         <DataTable<NewLine>

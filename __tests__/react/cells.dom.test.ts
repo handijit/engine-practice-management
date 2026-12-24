@@ -8,7 +8,7 @@ import { hostProgram } from "../../host/program";
 import type { HostKind } from "../../host/program";
 import { sampleOf } from "../../host/sample";
 import { openPractice } from "../support/practice";
-import { goTo, openProgram, settle, type } from "../support/screen";
+import { click, goTo, openProgram, settle, type } from "../support/screen";
 
 const open = (kind: HostKind = "people") => {
   const program = hostProgram(kind);
@@ -108,4 +108,31 @@ test("writes a cell as the record's form does, and refuses what the form refuses
   await settle();
   expect(kept()).toBe(before);
   expect(document.activeElement?.getAttribute("aria-invalid")).toBe("true");
+});
+
+test("receives a product from its page, with the VAT of the paper at the end", async () => {
+  const { practice, program } = open();
+  const [group] = practice.list("catalog.group").rows;
+  practice.add("catalog.product", {
+    name: "Eldiven",
+    group: group?.id,
+    purchase_price: 1_200_000,
+  });
+  await openProgram(practice, program);
+  await goTo("Stok");
+  fireEvent.click(await screen.findByText("Eldiven"));
+  await settle();
+  await click("Diğer işlemler");
+  fireEvent.click(
+    await screen.findByRole("menuitem", { name: "Mal kabul yaz" })
+  );
+  await settle();
+  expect(screen.getByText("KDV ve toplam")).toBeDefined();
+  await click("Stoğa al");
+  await settle();
+  const [receipt] = practice.list("stock.receipt").rows;
+  expect(receipt).toMatchObject({ total: 12_000 });
+  expect(
+    practice.call("stock.receive.open", { receipt: receipt?.id })
+  ).toMatchObject({ vatRates: [{ rate: 2_000, amount: 2_000 }] });
 });

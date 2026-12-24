@@ -63,6 +63,8 @@ const ProductPage = ({ id }: { readonly id: string }): ReactElement => {
     (product?.["vat"] as { sale: TakenVatRate } | undefined)?.sale
   );
   const close = (): void => setDialog(null);
+  const receive = (): void =>
+    navigation.navigate({ view: "receive-goods", product: id });
   const changed = (): void => {
     close();
     setRevision((round) => round + 1);
@@ -88,12 +90,11 @@ const ProductPage = ({ id }: { readonly id: string }): ReactElement => {
             </FormGridItem>
           )
         }
-        actions={() => [
-          {
-            id: "receive",
-            label: "Mal kabul yaz",
-            onSelect: () => navigation.navigate({ view: "receive-goods" }),
-          },
+        actions={({ tracking }) => [
+          // A lot tracked card has it as its next step.
+          ...(tracking === "none"
+            ? [{ id: "receive", label: "Mal kabul yaz", onSelect: receive }]
+            : []),
           {
             id: "discard",
             label: "Stoktan düş",
@@ -107,6 +108,7 @@ const ProductPage = ({ id }: { readonly id: string }): ReactElement => {
           },
         ]}
         onEdit={() => setDialog("card")}
+        onReceive={receive}
         onShowLabel={show}
         onOpenDocument={(source) => {
           const { id: from } = source;
