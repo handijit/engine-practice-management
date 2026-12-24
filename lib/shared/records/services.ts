@@ -99,7 +99,7 @@ const SERVICE = defineRecord({
       kind: "rows",
       label: "Gereken belgeler",
       maxRows: 20,
-      help: "“Numara ve tarih yeter” işaretliyse dosyası eklenmeden de belge tamam sayılır. İmzalı kâğıtlarda işaretlemeyin.",
+      help: "“Numara ve tarih yeter” işaretliyse belge no ve son geçerlilik tarihi yazılan belge, dosyası eklenmeden de tamam sayılır. İmzalı kâğıtlarda işaretlemeyin.",
       columns: {
         title: { kind: "text", label: "Belge", required: true, maxLength: 80 },
         without_file: { kind: "boolean", label: "Numara ve tarih yeter" },

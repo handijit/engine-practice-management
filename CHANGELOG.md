@@ -27,7 +27,8 @@ All notable changes to this package are documented here. The format follows
   the one file; not offered for a merge an earlier version made. `mergeLeftovers` (`/testing`) checks a sector's tables.
 - The night's look at whom to call runs as domain-party's `contacts.derived`: it does not hold a merge that is taken
   back, and its calls go to their own files. A call somebody made does hold it.
-- "Numara ve tarih yeter" (`without_file`) on a paper a service asks for.
+- "Numara ve tarih yeter" (`without_file`) on a paper a service asks for: its number and its last day, both written, stand for
+  the file; `services.checklist` names the one that is missing (`lacks`).
 - `party.enroll`: a new file with its owner or relative, who pays and the notice, written whole or not at all.
 - `calendar.book` takes `accepts`: what the client agreed to of a plan, written with the hour. "Kabul etti, randevu
   ver" on the plan's page.

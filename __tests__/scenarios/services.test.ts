@@ -191,9 +191,27 @@ describe("a service", () => {
       clinic.call("services.checklist", { service: made.id, client: client.id })
     ).toEqual({
       items: [
-        { title: "Onam", isThere: true, lacksFile: false, isExpired: false },
-        { title: "Tahlil", isThere: true, lacksFile: false, isExpired: true },
-        { title: "Rapor", isThere: false, lacksFile: false, isExpired: false },
+        {
+          title: "Onam",
+          isThere: true,
+          lacksFile: false,
+          isExpired: false,
+          lacks: [],
+        },
+        {
+          title: "Tahlil",
+          isThere: true,
+          lacksFile: false,
+          isExpired: true,
+          lacks: [],
+        },
+        {
+          title: "Rapor",
+          isThere: false,
+          lacksFile: false,
+          isExpired: false,
+          lacks: [],
+        },
       ],
     });
     expect(
@@ -204,39 +222,54 @@ describe("a service", () => {
     ).toBe("NOT_FOUND");
   });
 
-  it("takes a paper by its file, or by its number or last day where the service says so", () => {
+  it("takes a paper by its file, or by its number and last day where the service says so", () => {
     const clinic = openPractice();
+    const titles = ["Rapor", "Sevk", "Poliçe", "Sigorta"];
     const made = service(clinic, "Ameliyat", {
       checklist: [
         { title: "Veli izni" },
-        { title: "Rapor", without_file: true },
-        { title: "Sevk", without_file: true },
+        ...titles.map((title) => ({ title, without_file: true })),
+        { title: "Tahlil", without_file: true },
       ],
     });
     const client = clinic.client("Zeynep");
-    note(clinic, client.id, "Veli izni", {
-      number: "12",
-      expiresOn: "2027-06-01",
-    });
-    note(clinic, client.id, "Rapor", { expiresOn: "2027-06-01" });
-    note(clinic, client.id, "Sevk");
+    const both = { number: "12", expiresOn: "2027-06-01" };
+    note(clinic, client.id, "Veli izni", both);
+    note(clinic, client.id, "Rapor", both);
+    note(clinic, client.id, "Sevk", { expiresOn: "2027-06-01" });
+    note(clinic, client.id, "Poliçe", { number: "12" });
+    note(clinic, client.id, "Sigorta");
+    attach(clinic, client.id, "Kan", { category: "Tahlil" });
     const items = () =>
-      clinic.call("services.checklist", {
+      clinic.call<{ items: Row[] }>("services.checklist", {
         service: made.id,
         client: client.id,
-      });
-    expect(items()).toEqual({
-      items: [
-        {
-          title: "Veli izni",
-          isThere: false,
-          lacksFile: true,
-          isExpired: false,
-        },
-        { title: "Rapor", isThere: true, lacksFile: false, isExpired: false },
-        { title: "Sevk", isThere: false, lacksFile: true, isExpired: false },
-      ],
-    });
+      }).items;
+    const missing = { isThere: false, isExpired: false };
+    const there = {
+      isThere: true,
+      isExpired: false,
+      lacksFile: false,
+      lacks: [],
+    };
+    expect(items()).toEqual([
+      { title: "Veli izni", ...missing, lacksFile: true, lacks: [] },
+      { title: "Rapor", ...there },
+      { title: "Sevk", ...missing, lacksFile: false, lacks: ["Belge no"] },
+      {
+        title: "Poliçe",
+        ...missing,
+        lacksFile: false,
+        lacks: ["Son geçerlilik tarihi"],
+      },
+      {
+        title: "Sigorta",
+        ...missing,
+        lacksFile: false,
+        lacks: ["Belge no", "Son geçerlilik tarihi"],
+      },
+      { title: "Tahlil", ...there },
+    ]);
     // A list written by 1.0.0 is bare titles: every one of its papers needs its file.
     clinic
       .engine()
@@ -244,11 +277,9 @@ describe("a service", () => {
         "UPDATE practice_service SET checklist_json = ? WHERE id = ?"
       )
       .run(JSON.stringify(["Rapor"]), made.id);
-    expect(items()).toEqual({
-      items: [
-        { title: "Rapor", isThere: false, lacksFile: true, isExpired: false },
-      ],
-    });
+    expect(items()).toEqual([
+      { title: "Rapor", ...missing, lacksFile: true, lacks: [] },
+    ]);
     expect(clinic.get("services.service", made.id)["checklist"]).toEqual([
       { title: "Rapor", without_file: false },
     ]);

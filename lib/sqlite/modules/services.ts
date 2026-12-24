@@ -34,13 +34,18 @@ const ONE = 10_000;
 /** A paper a service asks for; its file is asked for too unless the service says otherwise. */
 type Paper = { readonly title: string; readonly without_file: boolean };
 
-/** Whether a document meets a paper: by its file or, where that is enough, its number or last day. */
+/** What a document without its file still has to say, by the names of its fields on the screen. */
+const unwritten = ({ expiresOn, number }: AttachmentDocument): string[] => [
+  ...(number.trim() === "" ? ["Belge no"] : []),
+  ...(expiresOn === null ? ["Son geçerlilik tarihi"] : []),
+];
+
+/** Whether a document meets a paper: by its file or, where they are enough, its number and last day. */
 const isHeld = (
   { without_file: isWithoutFile }: Paper,
   document: AttachmentDocument
 ): boolean =>
-  hasFile(document) ||
-  (isWithoutFile && (document.number !== "" || document.expiresOn !== null));
+  hasFile(document) || (isWithoutFile && unwritten(document).length === 0);
 
 /** A service's papers. One kept as its bare title (before 1.2.0) needs its file. */
 const papersOf = (row: Readonly<Record<string, unknown>>): Paper[] =>
@@ -547,7 +552,15 @@ const servicesModule = (world: PracticeWorld): OperationTable => {
                 title,
                 isThere: own.length > 0,
                 /** Written down, but its file is still to be added. */
-                lacksFile: own.length === 0 && written.length > 0,
+                lacksFile:
+                  own.length === 0 && written.length > 0 && !paper.without_file,
+                /** The fields still to be written, of the document that lacks the fewest. */
+                lacks:
+                  own.length === 0 && paper.without_file
+                    ? (written
+                        .map(unwritten)
+                        .sort((a, b) => a.length - b.length)[0] ?? [])
+                    : [],
                 isExpired:
                   own.length > 0 &&
                   own.every(
