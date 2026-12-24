@@ -132,5 +132,21 @@ test("every page and every tab of it loads", async () => {
       }
     });
   }
+  // ORTAK section 15: every program of the engine has the three, from the one settings screen.
+  await test.step("the settings every program has", async () => {
+    const main = page.getByRole("main");
+    await settings(page, "Belge seçenekleri");
+    for (const choice of ["Logo", "Telefon", "İmza alanı", "KDV sütunu"])
+      await expect(
+        main.getByRole("switch", { name: choice }).first(),
+        choice
+      ).toBeVisible();
+    await settings(page, "Görünüm");
+    await expect(main.getByText("Çok büyük").first()).toBeVisible();
+    await settings(page, "Yedekleme");
+    await expect(
+      main.getByRole("button", { name: "Tüm verileri sil" }).first()
+    ).toBeVisible();
+  });
   await app.close();
 });

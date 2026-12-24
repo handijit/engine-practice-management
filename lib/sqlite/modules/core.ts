@@ -43,6 +43,8 @@ const outputItem = z.object({
   params: z.record(z.string(), z.unknown()).optional(),
 });
 
+const outputItems = z.object({ items: z.array(outputItem).min(1) });
+
 /** `core`: the settings, the program's words and the outputs main asks for. */
 const coreModule = ({
   operations,
@@ -65,10 +67,22 @@ const coreModule = ({
       undo: "Belge seçenekleri değişti",
       run: documentChoiceOps(outputs).save,
     }),
-    "outputs.render": operation({ input: outputItem, run: outputs.render }),
+    // A document only looked at follows its record; `outputs.keep` keeps the one handed out.
+    "outputs.render": operation({
+      input: outputItem,
+      run: (item) => outputs.render(item, { keep: false }),
+    }),
     "outputs.merge": operation({
-      input: z.object({ items: z.array(outputItem).min(1) }),
-      run: ({ items }) => outputs.merge(items),
+      input: outputItems,
+      run: ({ items }) => outputs.merge(items, { keep: false }),
+    }),
+    // Printed or saved as a PDF (app-kit's `PrintoutProvider`): the paper is out (ORTAK §15).
+    "outputs.keep": operation({
+      input: outputItems,
+      write: true,
+      run: ({ items }) => {
+        outputs.merge(items);
+      },
     }),
     "outputs.excel": operation({ input: outputItem, run: outputs.excel }),
   }),

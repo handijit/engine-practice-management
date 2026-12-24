@@ -17,7 +17,7 @@ vi.mock(import("@handijitcom/app-kit/react"), async (original) => {
     ...kit,
     tourTargets: {
       ...kit.tourTargets,
-      menu: (name: string) => `menu: ${name}`,
+      menu: (name: string) => `menu: ${name}` as never,
     },
   };
 });

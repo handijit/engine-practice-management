@@ -25,6 +25,7 @@ const PRACTICE_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
   Object.freeze({
     "core.document.choices": "read",
     "core.document.choices.save": "write",
+    "outputs.keep": "write",
     "party.open": "read",
     "party.timeline": "read",
     "party.duplicates.find": "read",

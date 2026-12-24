@@ -33,6 +33,25 @@ const refused = (
   record: string,
   params: Values = {}
 ) => clinic.refusal("outputs.render", { output, record, params });
+/** Yazdır or PDF kaydet: the paper is out, and the engine keeps it as it was given. */
+const handOut = (
+  clinic: Practice,
+  output: string,
+  record: string,
+  params: Values = {}
+): void => {
+  clinic.call("outputs.keep", { items: [{ output, record, params }] });
+};
+/** Ayarlar › Belge seçenekleri: everything that can be switched off is. */
+const choose = (clinic: Practice, note: string): void => {
+  clinic.call("core.document.choices.save", {
+    logo: false,
+    phone: false,
+    signs: false,
+    vat: false,
+    note,
+  });
+};
 const topic = (
   clinic: Practice,
   code: string,
@@ -126,6 +145,17 @@ describe("the notice and a consent", () => {
     const first = again();
     expect(first).toContain("eski metin");
     expect(first).toContain("22.12.2026");
+    // Looking at it kept nothing: until it is handed out it follows its person.
+    const { data, privacy } = clinic.engine();
+    const renamed = clinic.change(
+      "party.client",
+      clinic.get("party.client", client.id),
+      { name: "Zeynep Can" }
+    );
+    expect(again()).toContain("Zeynep Can");
+    clinic.change("party.client", renamed, { name: "Zeynep Karadağ" });
+    expect(again()).toBe(first);
+    handOut(clinic, "consent", client.id, { record: kept.id });
     clinic.change("consent.notice", photo, { text: "yeni metin" });
     clinic.change("party.client", clinic.get("party.client", client.id), {
       name: "Zeynep Ak",
@@ -134,7 +164,6 @@ describe("the notice and a consent", () => {
     expect(refused(clinic, "consent", client.id, { record: photo.id })).toBe(
       "NOT_FOUND"
     );
-    const { data, privacy } = clinic.engine();
     expect(findText(data.db, "Karadağ")).not.toEqual([]);
     await privacy.disposal.execute({
       reason: "request",
@@ -147,6 +176,73 @@ describe("the notice and a consent", () => {
       ],
     });
     expect(findText(data.db, "Karadağ")).toEqual([]);
+  });
+});
+
+describe("Ayarlar › Belge seçenekleri", () => {
+  it("never switches off what the law asks of a notice or a consent", () => {
+    const clinic = openPractice();
+    setUp(clinic);
+    const client = clinic.client("Zeynep Karadağ");
+    const notice = topic(clinic, "kvkk", "notice", "{kurum}, {telefon}");
+    const photo = topic(clinic, "foto", "consent", "fotoğrafımın");
+    const service = clinic.add("services.service", {
+      name: "Diş çekimi",
+      sale_price: 10_000_000,
+      vat_rate: 1000,
+    });
+    choose(clinic, "Belgenin altındaki not");
+    const papers = [
+      ["notice", { notice: notice.id }],
+      ["consent", { notice: photo.id }],
+      [
+        "procedure-consent",
+        { service: service.id, topics: { consent_risks: "Kanama" } },
+      ],
+    ] as const;
+    for (const [output, params] of papers) {
+      const { html } = clinic.call<{ html: string }>("outputs.render", {
+        output,
+        record: client.id,
+        params,
+      });
+      const body = html.replace(/<style[\s\S]*?<\/style>/g, "");
+      expect(body, output).toContain("hd-signs");
+      expect(body, output).not.toContain("hd-without-signs");
+      expect(body, output).not.toContain("Belgenin altındaki not");
+    }
+    // The text's own phone is the practice's, not the letterhead's line.
+    expect(print(clinic, "notice", client.id, { notice: notice.id })).toContain(
+      "Nar Sağlık Ltd. Şti., 0412 000 00 00"
+    );
+  });
+
+  it("changes a consent only looked at, and never the one handed out", () => {
+    const clinic = openPractice();
+    setUp(clinic);
+    const client = clinic.client("Zeynep Karadağ");
+    const photo = topic(clinic, "foto", "consent", "fotoğrafımın");
+    const decide = (): string =>
+      clinic.add("consent.record", {
+        client: client.id,
+        notice: photo.id,
+        given_channel: "signature",
+        decision: "given",
+      }).id;
+    const page = (record: string): string =>
+      clinic.call<{ html: string }>("outputs.render", {
+        output: "consent",
+        record: client.id,
+        params: { record },
+      }).html;
+    const given = decide();
+    const seen = decide();
+    const before = page(given);
+    const looked = page(seen);
+    handOut(clinic, "consent", client.id, { record: given });
+    choose(clinic, "");
+    expect(page(given)).toBe(before);
+    expect(page(seen)).not.toBe(looked);
   });
 });
 
@@ -352,6 +448,9 @@ describe("the minutes", () => {
     const paper = print(clinic, "disposal-report", run);
     expect(paper).toContain(item.id.slice(-12));
     expect(paper).not.toContain("Karadağ");
+    // Handed out, it stays as it was given, whatever is chosen later.
+    handOut(clinic, "disposal-report", run);
+    choose(clinic, "Sonradan yazılan not");
     expect(print(clinic, "disposal-report", run)).toBe(paper);
     expect(refused(clinic, "disposal-report", client.id)).toBe("NOT_FOUND");
   });

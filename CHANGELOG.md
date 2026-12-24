@@ -14,6 +14,8 @@ All notable changes to this package are documented here. The format follows
   closing note, by document. A consent, a notice, a cash count, a destruction record and a session sheet keep
   their signature boxes.
 - Ayarlar › Görünüm (the text size) and Yedekleme › Tüm verileri sil come from app-kit 8.16.
+- `outputs.keep`: a final document (a decision's consent, a destruction report) is kept as it was given when it is
+  printed or saved as a PDF. Looking at it (`outputs.render`, `outputs.merge`) keeps nothing. app-kit 8.18 calls it.
 
 ### Changed
 
