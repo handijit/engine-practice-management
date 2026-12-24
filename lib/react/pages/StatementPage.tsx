@@ -23,6 +23,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { closed } from "../cells";
 import { ExternalDocDialog } from "../dialogs/charge";
 import { InvoiceDraftDialog } from "../dialogs/invoice";
 import { RecordChoice, useEngine, useOpen } from "../kit";
@@ -201,7 +202,7 @@ const StatementPage = ({
                 : "Bu dönemde kurumun payı olan ücret yok."
             }
             getRowKey={(row) => row.charge}
-            columns={[
+            columns={closed("computed", [
               {
                 key: "on",
                 label: "Tarih",
@@ -247,7 +248,7 @@ const StatementPage = ({
                 label: "Fatura",
                 render: (row) => (row.isInvoiced ? "Var" : "–"),
               },
-            ]}
+            ])}
           />
         </TableCard>
       </PatternState>

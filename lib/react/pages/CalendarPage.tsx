@@ -591,7 +591,7 @@ const CalendarLists = ({
                       columns={[
                         nameColumn,
                         {
-                          key: "kind",
+                          key: "resource_kind",
                           label: "Tür",
                           render: (row) => {
                             const kind = RESOURCE_KINDS.find(
@@ -609,7 +609,7 @@ const CalendarLists = ({
                           render: (row) => String(row["capacity"]),
                         },
                         {
-                          key: "used",
+                          key: "in_service",
                           label: "Kullanımda",
                           render: (row) =>
                             row["in_service"] === false ? "Hayır" : "Evet",

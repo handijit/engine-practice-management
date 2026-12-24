@@ -615,7 +615,30 @@ describe("the board", () => {
     const [away] = clinic.call<{ rows: Row[] }>("staff.absence.list", {
       staff: clinic.doctor.id,
     }).rows as [Row];
-    clinic.call("staff.absence.remove", { id: away.id, version: away.version });
+    // Written again in its cell it is one absence still, and its day is looked at anew.
+    const written = {
+      staff: clinic.doctor.id,
+      id: away.id,
+      version: away.version,
+      date: "2026-12-23",
+      start: "14:00",
+      end: "15:00",
+      note: "Kurs",
+    };
+    expect(clinic.call("staff.absence.save", written)).toEqual({
+      appointments: 0,
+    });
+    expect(board().away).toMatchObject([
+      { startsAt: at("14:00"), endsAt: at("15:00") },
+    ]);
+    expect(refused(clinic, "staff.absence.save", written)).toBeDefined();
+    const [moved] = clinic.call<{ rows: Row[] }>("staff.absence.list", {
+      staff: clinic.doctor.id,
+    }).rows as [Row];
+    clinic.call("staff.absence.remove", {
+      id: moved.id,
+      version: moved.version,
+    });
     expect(board().away).toEqual([]);
     expect(
       refused(clinic, "calendar.board", { from: DAY, to: "2027-03-01" })

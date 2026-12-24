@@ -1,3 +1,4 @@
+import { closed, RecordTable } from "../cells";
 import { withAlertNote } from "../alert-note";
 import { formatDay, formatDateTime } from "@handijitcom/app-kit";
 import {
@@ -518,10 +519,20 @@ const PlanPage = ({
                               )
                             }
                           >
-                            <DataTable<Row>
+                            <RecordTable<Row>
+                              record="plans.item"
+                              onChanged={load.reload}
+                              // Before it is shown; a tooth and its face are written together.
+                              canEdit={(row, key) =>
+                                isDraft &&
+                                !["done", "in_progress"].includes(
+                                  (row as Item).item_status
+                                ) &&
+                                (key !== "area" ||
+                                  textOf(row, "detail") === null)
+                              }
                               label={title}
                               rows={[...rows]}
-                              getRowKey={(row) => row.id}
                               emptyMessage="Yapılacak işleri kalem kalem yazın."
                               columns={itemColumns}
                               {...(isDraft
@@ -558,10 +569,16 @@ const PlanPage = ({
                   isOld ? undefined : addButton(`${term("goal")} ekle`, "goal")
                 }
               >
-                <DataTable<Row>
+                <RecordTable<Row>
+                  record="plans.goal"
+                  onChanged={load.reload}
+                  // A goal made of others is as far as they are.
+                  canEdit={(row, key) =>
+                    !isOld &&
+                    (key !== "progress" || placeOf(row.id)?.isParent !== true)
+                  }
                   label={term("goal.plural")}
                   rows={placed.map(({ goal }) => goal)}
-                  getRowKey={(row) => row.id}
                   emptyMessage={`Yazılmış ${lower("goal")} yok.`}
                   columns={[
                     {
@@ -615,7 +632,7 @@ const PlanPage = ({
                       onRowActivate={(row) =>
                         void print({ output: "quote", record: row.id })
                       }
-                      columns={[
+                      columns={closed("final", [
                         { ...text("number", "No"), isAlwaysVisible: true },
                         day("date", "Tarih"),
                         money("payable", "Tutar"),
@@ -638,7 +655,7 @@ const PlanPage = ({
                               />
                             ) : null,
                         },
-                      ]}
+                      ])}
                     />
                   ),
                 },
@@ -659,7 +676,7 @@ const PlanPage = ({
                       onRowActivate={(row) =>
                         navigation.navigate({ view: "plan", id: row.id })
                       }
-                      columns={[
+                      columns={closed("log", [
                         {
                           key: "revision",
                           label: "Sürüm",
@@ -681,7 +698,7 @@ const PlanPage = ({
                           label: "Durum",
                           render: (row) => labelOf(PLAN_STATUSES, row.status),
                         },
-                      ]}
+                      ])}
                     />
                   ),
                 },

@@ -61,6 +61,7 @@ const InstitutionsPage = ({
                 },
                 {
                   key: "share",
+                  readOnly: "page",
                   label: "Kurumun payı",
                   render: (row) =>
                     row["share_kind"] === "percent"

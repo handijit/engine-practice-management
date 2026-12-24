@@ -17,6 +17,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { closed } from "../cells";
 import { RecordChoice, unfilled, useEngine, useSave } from "../kit";
 import type { Named } from "../kit";
 import { whenText } from "../visit";
@@ -105,7 +106,7 @@ const SeriesDialog = ({
           label="Verilemeyenler"
           rows={[...result.clashes]}
           getRowKey={(row) => `${row.startsAt}:${row.message}`}
-          columns={[
+          columns={closed("log", [
             {
               key: "at",
               label: "Verilemeyen",
@@ -119,7 +120,7 @@ const SeriesDialog = ({
               isAlwaysVisible: true,
               render: (row) => row.message,
             },
-          ]}
+          ])}
         />
       </Modal>
     );
@@ -246,7 +247,7 @@ const SeriesDialog = ({
               label={term("client.plural")}
               rows={[...clients]}
               getRowKey={(row) => row.id}
-              columns={[
+              columns={closed("page", [
                 {
                   key: "name",
                   label: "Ad",
@@ -270,7 +271,7 @@ const SeriesDialog = ({
                     </Button>
                   ),
                 },
-              ]}
+              ])}
             />
           </FormGridItem>
         )}

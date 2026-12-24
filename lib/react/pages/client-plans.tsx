@@ -11,13 +11,14 @@ import type { StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { closed, RecordTable } from "../cells";
 import { useRefColumn } from "../columns";
 import { GrantDialog, PackageSaleDialog } from "../dialogs/package-sale";
 import { NewPlanDialog } from "../dialogs/plan";
 import { LIST_LIMIT, RowButton, useEngine } from "../kit";
 import type { Named, Page, Row } from "../kit";
 import type { Route } from "../routes";
-import { planColumns } from "./PlansPage";
+import { isPlanOpen, planColumns } from "./PlansPage";
 
 /** A right as `plans.entitlement.balance` answers it. */
 type Right = {
@@ -104,10 +105,12 @@ const PlansTab = ({
         title={term("plan.plural")}
         toolbar={button(`Yeni ${lower("plan")}`, "plan")}
       >
-        <DataTable<Row>
+        <RecordTable<Row>
+          record="plans.plan"
+          onChanged={load.reload}
+          canEdit={isPlanOpen}
           label={term("plan.plural")}
           rows={[...plans]}
-          getRowKey={(row) => row.id}
           emptyMessage={`Henüz ${lower("plan")} yok.`}
           onRowActivate={(row) => open(row.id)}
           columns={[
@@ -132,7 +135,7 @@ const PlansTab = ({
           rows={[...rights]}
           getRowKey={(row) => row.id}
           emptyMessage="Satılmış paket ya da yüklenmiş hak yok."
-          columns={[
+          columns={closed("computed", [
             {
               key: "service",
               label: term("service"),
@@ -180,7 +183,7 @@ const PlansTab = ({
                   />
                 ) : null,
             },
-          ]}
+          ])}
         />
       </TableCard>
       {dialog === null ? null : dialog === "plan" ? (

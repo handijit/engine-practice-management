@@ -2,7 +2,9 @@ import {
   ProgramRecordDialog,
   useLoad,
   usePrintouts,
+  useVatRateHint,
 } from "@handijitcom/app-kit/program-react";
+import type { TakenVatRate } from "@handijitcom/app-kit/program-react";
 import { useNavigation } from "@handijitcom/app-kit/react";
 import type { StockItemView } from "@handijitcom/domain-stock";
 import { StockItemPage } from "@handijitcom/domain-stock/react";
@@ -23,6 +25,7 @@ import type { Named, Row } from "../kit";
 import type { Route } from "../routes";
 import { PRODUCT_CARD } from "../stock";
 import { useNames } from "./records-page";
+import { SELDOM_ASKED } from "./ServicesPage";
 
 /** What wrote a movement of the stock. */
 type Source = {
@@ -56,6 +59,9 @@ const ProductPage = ({ id }: { readonly id: string }): ReactElement => {
     [call]
   );
   const product = card.data;
+  const vatHint = useVatRateHint(
+    (product?.["vat"] as { sale: TakenVatRate } | undefined)?.sale
+  );
   const close = (): void => setDialog(null);
   const changed = (): void => {
     close();
@@ -119,6 +125,8 @@ const ProductPage = ({ id }: { readonly id: string }): ReactElement => {
           record="product"
           row={product}
           fields={[...PRODUCT_CARD, "active"]}
+          more={SELDOM_ASKED}
+          {...(vatHint === undefined ? {} : { hints: { vat_rate: vatHint } })}
           title={product.name}
           onClose={close}
           onSaved={changed}

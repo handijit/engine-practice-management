@@ -24,7 +24,6 @@ import {
   Alert,
   Button,
   ConfirmDialog,
-  DataTable,
   FormGrid,
   FormGridItem,
   formatPhone,
@@ -40,6 +39,7 @@ import { useState } from "react";
 
 import { balanceOf } from "../account";
 import type { Custom } from "../dialogs/client";
+import { RecordTable } from "../cells";
 import { act, labelOf, useEngine, useOpen } from "../kit";
 import type { AccountNow, ClientRow, Row } from "../kit";
 import { whenText } from "../visit";
@@ -341,10 +341,11 @@ const SummaryTab = ({
           title={term("relation.plural")}
           toolbar={addButton("relation", `${term("relation")} ekle`)}
         >
-          <DataTable<RelationRow>
+          <RecordTable<RelationRow>
+            record="party.relation"
+            onChanged={onChanged}
             label={term("relation.plural")}
             rows={[...relations]}
-            getRowKey={(row) => row.id}
             emptyMessage={`Henüz ${lower("relation")} yok.`}
             onRowActivate={(row) => setEditing({ record: "relation", row })}
             columns={[
@@ -355,7 +356,7 @@ const SummaryTab = ({
                 render: (row) => row.name,
               },
               {
-                key: "kind",
+                key: "relation_kind",
                 label: "Yakınlığı",
                 render: (row) => labelOf(RELATION_KINDS, row.relation_kind),
               },
@@ -368,6 +369,7 @@ const SummaryTab = ({
               {
                 key: "may",
                 label: "Yetkisi",
+                readOnly: "page",
                 render: (row) =>
                   [
                     row.can_be_informed ? "Bilgi alır" : null,
@@ -391,10 +393,11 @@ const SummaryTab = ({
         title={term("coverage.plural")}
         toolbar={addButton("coverage", `${term("coverage")} ekle`)}
       >
-        <DataTable<CoverageRow>
+        <RecordTable<CoverageRow>
+          record="party.coverage"
+          onChanged={onChanged}
           label={term("coverage.plural")}
           rows={[...coverages]}
-          getRowKey={(row) => row.id}
           emptyMessage={`Henüz ${lower("coverage")} yok.`}
           onRowActivate={(row) => setEditing({ record: "coverage", row })}
           columns={[
@@ -410,12 +413,12 @@ const SummaryTab = ({
               ),
             },
             {
-              key: "no",
+              key: "policy_no",
               label: term("coverage.no"),
               render: (row) => row.policy_no ?? "–",
             },
             {
-              key: "until",
+              key: "valid_to",
               label: "Bitiş",
               render: (row) =>
                 row.valid_to === null ? "–" : formatDay(row.valid_to),

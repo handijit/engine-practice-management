@@ -243,7 +243,7 @@ const LabWorkPage = ({
     day("sent_on", "Gönderim"),
     day("expected_on", "Beklenen"),
     {
-      key: "late",
+      key: "is_late",
       label: "Gecikme",
       render: (row) =>
         row["is_late"] === true ? <LateBadge row={row} /> : "–",

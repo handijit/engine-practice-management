@@ -27,6 +27,7 @@ import { ChipGroup, Field, formatMoney, toast } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { closed } from "../cells";
 import {
   choice,
   day,
@@ -356,15 +357,17 @@ const BillingPage = ({
             noun: "fatura",
             empty: "Henüz fatura yok. Ücreti açıp “Fatura hazırla”ya basın.",
             placeholder: "Fatura no ya da ad",
-            columns: invoiceColumns<SalesInvoiceRow>({
-              onOpenParty: openAccount,
-            }),
+            columns: closed(
+              "final",
+              invoiceColumns<SalesInvoiceRow>({ onOpenParty: openAccount })
+            ),
             onOpen: ({ id }) => navigation.navigate({ view: "invoice", id }),
           }),
           listTab<MovementRow>({
             id: "cash",
             label: "Kasa",
             isCounted: false,
+            cells: "log",
             source: { channel: "treasury.movements" },
             hasSearch: false,
             noun: "hareket",

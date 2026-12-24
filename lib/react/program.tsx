@@ -65,6 +65,7 @@ import { SettingsScreen } from "./pages/SettingsScreen";
 import { StatementPage } from "./pages/StatementPage";
 import { TemplatePage } from "./pages/TemplatePage";
 import { TodayPage } from "./pages/TodayPage";
+import { refFiltersOf } from "./ref-filters";
 import type { Route } from "./routes";
 import { SlotsContext } from "./slots";
 import type { PracticeSlots } from "./slots";
@@ -188,6 +189,7 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
     () => [...recordsOf(program), ...(slots.records ?? [])],
     [program, slots.records]
   );
+  const refFilters = useMemo(() => refFiltersOf(records), [records]);
   const documents = useMemo(() => createDocuments(bridge), [bridge]);
   const helpScreenOf = useMemo(
     () => createHelpScreenOf([...items, SETTINGS_ITEM]),
@@ -419,6 +421,7 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
           profile={program}
           terms={program.lookup}
           records={records}
+          refFilters={refFilters}
         >
           <DocumentsContext value={documents}>
             <SlotsContext value={slots}>

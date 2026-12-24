@@ -2,6 +2,7 @@ import {
   ProgramRecordDialog,
   ReasonDialog,
   RecordListSettings,
+  useVatRateHint,
 } from "@handijitcom/app-kit/program-react";
 import { useNavigation } from "@handijitcom/app-kit/react";
 import {
@@ -34,6 +35,7 @@ import type { Route, StockTab } from "../routes";
 import { LOT_TONES, PAPER_TONES, PRODUCT_CARD, quantityColumn } from "../stock";
 import { nameColumn, priceText, useNames } from "./records-page";
 import type { NamedRow } from "./records-page";
+import { SELDOM_ASKED } from "./ServicesPage";
 
 type Shown =
   | { readonly kind: "product" }
@@ -50,6 +52,7 @@ const StockPage = ({
   const { call, lower, term } = useEngine();
   const navigation = useNavigation<Route>();
   const refColumn = useRefColumn();
+  const vatHint = useVatRateHint();
   const groupOf = useNames("catalog.group");
   const [shown, setShown] = useState<Shown | null>(null);
   const [revision, setRevision] = useState(0);
@@ -79,14 +82,15 @@ const StockPage = ({
     quantityColumn("critical", "Kritik seviye"),
     day("next_expiry", "En yakın SKT"),
     {
-      key: "price",
+      key: "sale_price",
       label: "Satış fiyatı (KDV dahil)",
       isMoney: true,
       render: (row) => priceText(row["sale_price"]),
     },
     {
-      key: "state",
+      key: "active",
       label: "Durum",
+      readOnly: "page",
       render: (row) =>
         row["active"] === false ? (
           <StatusBadge tone="neutral">Kullanılmıyor</StatusBadge>
@@ -256,6 +260,8 @@ const StockPage = ({
         <ProgramRecordDialog
           record="product"
           fields={[...PRODUCT_CARD, "critical"]}
+          more={SELDOM_ASKED}
+          {...(vatHint === undefined ? {} : { hints: { vat_rate: vatHint } })}
           title={add.label}
           onClose={close}
           onSaved={openProduct as (row: { id: string }) => void}

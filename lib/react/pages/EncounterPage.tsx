@@ -1,3 +1,4 @@
+import { closed } from "../cells";
 import { withAlertNote } from "../alert-note";
 import { formatDateTime, formatDay, todayIso } from "@handijitcom/app-kit";
 import { ReasonDialog, useLoad } from "@handijitcom/app-kit/program-react";
@@ -24,7 +25,9 @@ import {
   Input,
   ReadOnlyValue,
   Select,
+  selectCell,
   StatusBadge,
+  textCell,
   Textarea,
   Timeline,
   toast,
@@ -65,6 +68,10 @@ type Diagnosis = {
   readonly rank: "primary" | "secondary";
   readonly chronicGroup: string;
 };
+const RANKS: { value: Diagnosis["rank"]; label: string }[] = [
+  { value: "primary", label: "Ana" },
+  { value: "secondary", label: "Ek" },
+];
 type Medication = {
   readonly name: string;
   readonly dose: string;
@@ -364,6 +371,12 @@ const ClinicalCard = ({
         },
       ],
     });
+  const rewrite = (index: number, part: Partial<Diagnosis>): void =>
+    set({
+      diagnoses: diagnoses.map((each, at) =>
+        at === index ? { ...each, ...part } : each
+      ),
+    });
   const change = (index: number, part: Partial<Medication>): void =>
     set({
       medications: medications.map((each, at) =>
@@ -438,11 +451,32 @@ const ClinicalCard = ({
               isAlwaysVisible: true,
               render: ({ code, text }) =>
                 [code, text].filter(Boolean).join(" · "),
+              // A code's own name is the list's; what was typed is typed again.
+              edit: textCell<Diagnosis & { readonly index: number }>({
+                value: ({ text }) => text,
+                canEdit: ({ system }) => !isDisabled && system === "free",
+                onSave: ({ index }, text) => {
+                  if (text === "") return "Tanıyı yazın.";
+                  rewrite(index, { text });
+                  return null;
+                },
+              }),
             },
             {
               key: "rank",
               label: "Öncelik",
               render: ({ rank }) => (rank === "primary" ? "Ana" : "Ek"),
+              edit: selectCell<
+                Diagnosis & { readonly index: number },
+                Diagnosis["rank"]
+              >({
+                options: RANKS,
+                value: ({ rank }) => rank,
+                canEdit: () => !isDisabled,
+                onSave: ({ index }, rank) => {
+                  if (rank !== null) rewrite(index, { rank });
+                },
+              }),
             },
             ...(isDisabled
               ? []
@@ -954,7 +988,7 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
                       onRowActivate={(row) =>
                         navigation.navigate({ view: "form", id: row.id })
                       }
-                      columns={[
+                      columns={closed("page", [
                         {
                           key: "name",
                           label: "Form",
@@ -973,7 +1007,7 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
                               </StatusBadge>
                             ),
                         },
-                      ]}
+                      ])}
                     />
                   </TableCard>
                   <TableCard
@@ -995,7 +1029,7 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
                       rows={[...encounter.measurements]}
                       getRowKey={(row) => row.id}
                       emptyMessage="Bu görüşmede ölçüm girilmedi."
-                      columns={[
+                      columns={closed("page", [
                         {
                           key: "name",
                           label: "Ölçüm",
@@ -1016,7 +1050,7 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
                           label: "Referans",
                           render: (row) => rangeText(row) ?? "–",
                         },
-                      ]}
+                      ])}
                     />
                   </TableCard>
                 </>
@@ -1033,7 +1067,7 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
                       rows={[...encounter.services]}
                       getRowKey={(row) => row.service}
                       emptyMessage="Yapılan hizmet yazılmadı."
-                      columns={[
+                      columns={closed("final", [
                         {
                           key: "name",
                           label: term("service"),
@@ -1058,7 +1092,7 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
                           render: (row) =>
                             row.covered === 0 ? "–" : String(row.covered),
                         },
-                      ]}
+                      ])}
                     />
                   ),
                 },

@@ -14,6 +14,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { closed } from "../cells";
 import { textOf } from "../columns";
 import { LIST_LIMIT, RecordChoice, unfilled, useEngine, useSave } from "../kit";
 import type { Named, Page, Row } from "../kit";
@@ -198,7 +199,7 @@ const AdmitDialog = ({
               label={term("service.plural")}
               rows={[...services]}
               getRowKey={(row) => row.id}
-              columns={[
+              columns={closed("page", [
                 {
                   key: "name",
                   label: term("service"),
@@ -222,7 +223,7 @@ const AdmitDialog = ({
                     </Button>
                   ),
                 },
-              ]}
+              ])}
             />
           </FormGridItem>
         )}

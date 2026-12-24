@@ -1,6 +1,8 @@
+import type { TakenVatRate } from "@handijitcom/app-kit/program-react";
 import {
   ProgramRecordDialog,
   useLoad,
+  useVatRateHint,
 } from "@handijitcom/app-kit/program-react";
 import {
   ContentCard,
@@ -31,7 +33,7 @@ import type { Named, Row } from "../kit";
 import type { Route } from "../routes";
 import { quantityText } from "../stock";
 import { priceText } from "./records-page";
-import { SERVICE_CARD } from "./ServicesPage";
+import { SELDOM_ASKED, SERVICE_CARD } from "./ServicesPage";
 
 type ServiceRow = Row &
   Named & {
@@ -42,6 +44,9 @@ type ServiceRow = Row &
       readonly quantity: number;
     }[];
     readonly active: boolean;
+    readonly vat: {
+      readonly sale: { readonly rate: number | null; readonly source: string };
+    };
   };
 
 /** What each of the page's dialogs writes. */
@@ -130,6 +135,7 @@ const ServicePage = ({ id }: { readonly id: string }): ReactElement => {
     return { row, branch: branch?.name ?? null, supplies };
   }, [id]);
   const row = load.data?.row ?? null;
+  const vatHint = useVatRateHint(row?.vat.sale as TakenVatRate | undefined);
   const close = (): void => setDialog(null);
   const edit = (kind: Edited, label: string) => ({
     id: kind,
@@ -186,12 +192,11 @@ const ServicePage = ({ id }: { readonly id: string }): ReactElement => {
                 <ContentCard title="Bilgiler">
                   <FormGrid>
                     {shown("Fiyat (KDV dahil)", priceText(row["sale_price"]))}
-                    {shown(
-                      "KDV",
-                      typeof row["vat_rate"] === "number"
-                        ? formatPercent(row["vat_rate"] / 100)
-                        : null
-                    )}
+                    {row.vat.sale.rate !== null &&
+                      shown(
+                        "KDV",
+                        `${formatPercent(row.vat.sale.rate / 100)}${row.vat.sale.source === "company" ? ", Firma ayarından" : ""}`
+                      )}
                     {shown("Süre", `${String(row["duration"])} dk`)}
                     {shown("Hazırlık payı", `${String(row["prep_time"])} dk`)}
                     {shown("Kod", (row["code"] as string | null) || null)}
@@ -259,6 +264,8 @@ const ServicePage = ({ id }: { readonly id: string }): ReactElement => {
           record="service"
           row={row}
           fields={EDITED[dialog]}
+          more={SELDOM_ASKED}
+          {...(vatHint === undefined ? {} : { hints: { vat_rate: vatHint } })}
           title={row.name}
           onClose={close}
           onSaved={() => {

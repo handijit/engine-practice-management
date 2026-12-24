@@ -98,6 +98,7 @@ const PRACTICE_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "calendar.closedDays.remove": "write",
     "staff.absence.list": "read",
     "staff.absence.add": "write",
+    "staff.absence.save": "write",
     "staff.absence.remove": "write",
     "encounters.get": "read",
     "encounters.open": "write",

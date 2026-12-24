@@ -18,6 +18,7 @@ import { DataTable, formatMoney } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { closed } from "../cells";
 import { state, text } from "../columns";
 import { BookingDialog } from "../dialogs/booking";
 import { statusBadge, useEngine } from "../kit";
@@ -355,7 +356,7 @@ const TodayPage = (): ReactElement => {
               getRowKey={(row) => row.id}
               emptyMessage="Bugün randevu yok."
               onRowActivate={(row) => setVisit(row.id)}
-              columns={[
+              columns={closed("page", [
                 { ...text("time", "Saat"), isAlwaysVisible: true },
                 { ...text("who", term("client")), isAlwaysVisible: true },
                 {
@@ -366,7 +367,7 @@ const TodayPage = (): ReactElement => {
                   ),
                   isAlwaysVisible: true,
                 },
-              ]}
+              ])}
             />
           </TableCard>
         }

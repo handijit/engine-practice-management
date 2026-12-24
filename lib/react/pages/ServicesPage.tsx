@@ -2,6 +2,7 @@ import { formatDay } from "@handijitcom/app-kit";
 import {
   ProgramRecordDialog,
   RecordListSettings,
+  useVatRateHint,
 } from "@handijitcom/app-kit/program-react";
 import { useNavigation } from "@handijitcom/app-kit/react";
 import type { ReactElement } from "react";
@@ -28,6 +29,9 @@ const SERVICE_CARD = [
   "discipline",
 ] as const;
 
+/** What a card is seldom asked: an empty VAT rate is the company's. */
+const SELDOM_ASKED = ["vat_rate"] as const;
+
 /** Hizmetler ve paketler: the price list, the packages and the institutions' own prices. */
 const ServicesPage = ({
   tab = "services",
@@ -35,6 +39,11 @@ const ServicesPage = ({
   readonly tab?: ServicesTab;
 }): ReactElement => {
   const { lower, term } = useEngine();
+  const vatHint = useVatRateHint();
+  const cardRest = {
+    more: SELDOM_ASKED,
+    ...(vatHint === undefined ? {} : { hints: { vat_rate: vatHint } }),
+  };
   const navigation = useNavigation<Route>();
   const institutionOf = useNames("party.institution");
   const open = (id: string): void =>
@@ -52,6 +61,7 @@ const ServicesPage = ({
           label: term("package.plural"),
           panel: (
             <RecordListSettings<NamedRow>
+              {...cardRest}
               record="package"
               label={term("package.plural")}
               addLabel={`Yeni ${lower("package")}`}
@@ -65,7 +75,7 @@ const ServicesPage = ({
                   render: (row) => String(row["sessions"]),
                 },
                 {
-                  key: "price",
+                  key: "sale_price",
                   label: "Fiyat (KDV dahil)",
                   isMoney: true,
                   render: (row) => priceText(row["sale_price"]),
@@ -99,7 +109,7 @@ const ServicesPage = ({
                   render: (row) => institutionOf(row["institution"]),
                 },
                 {
-                  key: "until",
+                  key: "valid_to",
                   label: "Bitiş",
                   render: (row) =>
                     typeof row["valid_to"] === "string"
@@ -107,7 +117,7 @@ const ServicesPage = ({
                       : "Süresiz",
                 },
                 {
-                  key: "count",
+                  key: "line_count",
                   label: term("service"),
                   isNumeric: true,
                   render: (row) => String(row["line_count"]),
@@ -129,7 +139,7 @@ const ServicesPage = ({
           render: (row) => `${String(row["duration"])} dk`,
         },
         {
-          key: "price",
+          key: "sale_price",
           label: "Fiyat (KDV dahil)",
           isMoney: true,
           render: (row) => priceText(row["sale_price"]),
@@ -139,6 +149,7 @@ const ServicesPage = ({
       dialog={(onClose) => (
         <ProgramRecordDialog
           record="service"
+          {...cardRest}
           fields={SERVICE_CARD}
           title={`Yeni ${lower("service")}`}
           onClose={onClose}
@@ -149,4 +160,4 @@ const ServicesPage = ({
   );
 };
 
-export { SERVICE_CARD, ServicesPage };
+export { SELDOM_ASKED, SERVICE_CARD, ServicesPage };

@@ -295,7 +295,7 @@ const ReceptionPage = ({
     text("services", term("service.plural")),
     text("institution_name", term("institution")),
     {
-      key: "share",
+      key: "client_share",
       label: "Ödeyeceği",
       isMoney: true,
       render: (row) =>

@@ -31,6 +31,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { Commissions } from "../commission";
+import { RecordTable } from "../cells";
 import { act, LIST_LIMIT, useEngine, useSave } from "../kit";
 import type { ClientRow, Named, Page, Row } from "../kit";
 import { subjectOf } from "../menu";
@@ -219,10 +220,11 @@ const EmployeePage = ({ id }: { readonly id: string }): ReactElement => {
             frame: "cards",
             content: (
               <TableCard>
-                <DataTable<ClientRow>
+                <RecordTable<ClientRow>
+                  record={`party.${subjectOf(profile)}`}
+                  onChanged={load.reload}
                   label={clientsLabel}
                   rows={[...(clients?.rows ?? [])]}
-                  getRowKey={(row) => row.id}
                   emptyMessage={`Sorumlu olduğu ${lower(subjectOf(profile))} yok.`}
                   onRowActivate={(row) =>
                     navigation.navigate({ view: "client", id: row.id })
@@ -235,7 +237,7 @@ const EmployeePage = ({ id }: { readonly id: string }): ReactElement => {
                       render: (row) => row.name,
                     },
                     {
-                      key: "file",
+                      key: "file_no",
                       label: "Dosya no",
                       render: (row) => row.file_no,
                     },

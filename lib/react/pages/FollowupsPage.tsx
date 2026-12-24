@@ -1,5 +1,9 @@
 import { formatDay, todayIso } from "@handijitcom/app-kit";
-import { RecordListSettings } from "@handijitcom/app-kit/program-react";
+import {
+  readAll,
+  RecordListSettings,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
 import {
   Reference,
   useNavigation,
@@ -15,6 +19,7 @@ import {
   isFollowupKindOf,
 } from "@handijitcom/engine-practice-management";
 import {
+  dateCell,
   DateField,
   Field,
   formatPhone,
@@ -24,6 +29,7 @@ import {
   Input,
   Menu,
   Select,
+  selectCell,
   StatusBadge,
   toast,
 } from "@handijitcom/ui";
@@ -41,6 +47,7 @@ import {
   labelOf,
   RecordChoice,
   RowButton,
+  sayError,
   unfilled,
   useEngine,
   useOpen,
@@ -77,6 +84,9 @@ type Dialog =
       readonly kind: "book" | "message" | "postpone" | "result";
       readonly row: Followup;
     };
+
+/** A call that is nobody's in particular. */
+const NOBODY = "";
 
 const VIEWS = [
   { value: "due", label: "Bugün aranacaklar" },
@@ -293,6 +303,31 @@ const FollowupsPage = ({
     close();
     setRound((now) => now + 1);
   };
+  const people = useLoad(
+    () =>
+      readAll<Row & Named>(call, "staff.employee:list", {
+        filters: { active: true },
+      }),
+    []
+  );
+  const callers = (people.data ?? []).map(({ id, name }) => ({
+    value: id,
+    label: name,
+  }));
+  /** A cell of a row, by the act its menu has. */
+  const written = async (
+    { id, version }: Followup,
+    channel: string,
+    what: object
+  ): Promise<string | null> => {
+    try {
+      await call(channel, { id, version, ...what });
+      changed();
+      return null;
+    } catch (cause) {
+      return sayError(cause);
+    }
+  };
   const moreOf = (row: Followup): MenuItem[] => [
     ...(profile.isModuleOn("calendar")
       ? [
@@ -410,11 +445,37 @@ const FollowupsPage = ({
           key: "day",
           label: "Gün",
           render: (row) => formatDay(row.nextOn),
+          edit: dateCell<Followup>({
+            value: (row) => row.nextOn,
+            min: todayIso(),
+            canEdit: () => view !== "done",
+            onSave: (row, until) =>
+              until === null
+                ? "Hangi gün aranacağını yazın."
+                : written(row, "followups.postpone", { until }),
+          }),
         },
         {
           key: "staff",
           label: "Arayacak",
           render: (row) => row.staffName ?? "–",
+          edit: selectCell<Followup, string>({
+            options: (row) => [
+              { value: NOBODY, label: "Kimse" },
+              ...callers,
+              // One who left is offered to nobody else, but stays named.
+              ...(row.staff === null ||
+              callers.some(({ value }) => value === row.staff)
+                ? []
+                : [{ value: row.staff, label: row.staffName ?? "" }]),
+            ],
+            value: (row) => row.staff ?? NOBODY,
+            canEdit: () => view !== "done",
+            onSave: (row, staff) =>
+              written(row, "followups.assign", {
+                staff: staff === NOBODY ? null : staff,
+              }),
+          }),
         },
         {
           key: "status",

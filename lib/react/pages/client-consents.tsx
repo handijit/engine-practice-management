@@ -22,6 +22,7 @@ import type { StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { closed } from "../cells";
 import {
   ConsentDialog,
   PrintTextDialog,
@@ -169,7 +170,7 @@ const ConsentsTab = ({
             label="Metinler"
             rows={[...(state?.topics ?? [])]}
             getRowKey={(row) => row.notice}
-            columns={[
+            columns={closed("computed", [
               {
                 key: "title",
                 label: "Konu",
@@ -216,7 +217,7 @@ const ConsentsTab = ({
                   </span>
                 ),
               },
-            ]}
+            ])}
           />
         </PatternState>
       </TableCard>
@@ -231,7 +232,7 @@ const ConsentsTab = ({
           isLoading={decisions.isLoading}
           error={decisions.error}
           emptyMessage="Henüz karar yok."
-          columns={[
+          columns={closed("log", [
             {
               key: "on",
               label: "Tarih",
@@ -286,7 +287,7 @@ const ConsentsTab = ({
                   </Button>
                 ),
             },
-          ]}
+          ])}
         />
       </TableCard>
       {doing === null || state === null ? null : doing.kind === "print" ? (

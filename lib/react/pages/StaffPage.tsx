@@ -33,6 +33,7 @@ const CommissionRules = (): ReactElement => {
         },
         {
           key: "share",
+          readOnly: "page",
           label: "Payı",
           render: (row) =>
             row["method"] === "percent"
@@ -125,7 +126,7 @@ const StaffPage = ({
               : "–",
         },
         {
-          key: "state",
+          key: "left_on",
           label: "Durum",
           render: (row) =>
             typeof row["left_on"] === "string"

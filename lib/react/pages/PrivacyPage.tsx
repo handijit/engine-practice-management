@@ -30,6 +30,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { closed } from "../cells";
 import { act, labelOf, useEngine } from "../kit";
 import type { Row } from "../kit";
 import type { PrivacyTab, Route } from "../routes";
@@ -112,7 +113,7 @@ const DueList = ({
           rows={[...due]}
           getRowKey={(row) => row.id}
           emptyMessage="Süresi dolan kayıt yok."
-          columns={[
+          columns={closed("computed", [
             {
               key: "name",
               label: "Ad",
@@ -141,7 +142,7 @@ const DueList = ({
               label: "Süresi doldu",
               render: (row) => formatDay(row.dueOn),
             },
-          ]}
+          ])}
         />
       </TableCard>
       {isAsking && (
@@ -188,7 +189,7 @@ const Disposals = ({
         onRowActivate={(row) =>
           navigation.navigate({ view: "disposal", id: row.id })
         }
-        columns={[
+        columns={closed("log", [
           {
             key: "code",
             label: "Tutanak",
@@ -212,7 +213,7 @@ const Disposals = ({
             isNumeric: true,
             render: (row) => String(row.counts["done"] ?? 0),
           },
-        ]}
+        ])}
       />
     </TableCard>
   );
@@ -284,12 +285,12 @@ const PrivacyRules = ({
               `${String(row["period"])} ${labelOf(RETENTION_UNITS, row["unit"]).toLocaleLowerCase("tr-TR")}`,
           },
           {
-            key: "method",
+            key: "disposal_method",
             label: "Süre dolunca",
             render: (row) => labelOf(DISPOSAL_METHODS, row["disposal_method"]),
           },
           {
-            key: "basis",
+            key: "legal_basis",
             label: "Dayanağı",
             render: (row) => String(row["legal_basis"]),
           },

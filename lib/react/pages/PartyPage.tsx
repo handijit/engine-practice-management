@@ -10,7 +10,6 @@ import {
 } from "@handijitcom/app-kit/react";
 import {
   ConfirmDialog,
-  DataTable,
   formatPhone,
   FormGrid,
   FormGridItem,
@@ -22,6 +21,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { AccountTab } from "../account";
+import { RecordTable } from "../cells";
 import { act, LIST_LIMIT, statusBadge, useEngine } from "../kit";
 import type { ClientRow, Page, Row } from "../kit";
 import type { Route } from "../routes";
@@ -94,10 +94,11 @@ const Animals = ({ owner }: { readonly owner: string }): ReactElement => {
   );
   return (
     <TableCard title={term("animal.plural")}>
-      <DataTable<ClientRow>
+      <RecordTable<ClientRow>
+        record="party.animal"
+        onChanged={load.reload}
         label={term("animal.plural")}
         rows={[...(load.data?.rows ?? [])]}
-        getRowKey={(row) => row.id}
         isLoading={load.data === null && load.error === null}
         emptyMessage={load.error ?? `Henüz ${lower("animal")} yok.`}
         onRowActivate={(row) =>
@@ -110,9 +111,9 @@ const Animals = ({ owner }: { readonly owner: string }): ReactElement => {
             isAlwaysVisible: true,
             render: (row) => row.name,
           },
-          { key: "file", label: "Dosya no", render: (row) => row.file_no },
+          { key: "file_no", label: "Dosya no", render: (row) => row.file_no },
           {
-            key: "status",
+            key: "client_status",
             label: "Durum",
             render: (row) => {
               const { label, tone } = statusBadge(row.client_status);

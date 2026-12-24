@@ -19,6 +19,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { chartDomain, unitText } from "@handijitcom/engine-practice-management";
+import { closed } from "../cells";
 import {
   MeasurementDialog,
   measureText,
@@ -202,7 +203,7 @@ const MeasureTable = ({
         rows={lines}
         getRowKey={(row) => row.key}
         emptyMessage={none}
-        columns={[
+        columns={closed("page", [
           {
             key: "name",
             label: one,
@@ -247,7 +248,7 @@ const MeasureTable = ({
               );
             },
           })),
-        ]}
+        ])}
       />
     </TableCard>
   );

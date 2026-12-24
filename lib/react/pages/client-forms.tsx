@@ -13,6 +13,7 @@ import type { ResponseRow } from "@handijitcom/domain-dynamic-form";
 import { Button, DataTable, StatusBadge, UIVariant } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 
+import { closed } from "../cells";
 import type { MeasureKind } from "../dialogs/measurement";
 import { useEngine } from "../kit";
 import type { Named } from "../kit";
@@ -85,7 +86,7 @@ const FormsTab = ({
           onRowActivate={(row) =>
             navigation.navigate({ view: "form", id: row.id })
           }
-          columns={[
+          columns={closed("page", [
             {
               key: "name",
               label: "Form",
@@ -107,7 +108,7 @@ const FormsTab = ({
                   <StatusBadge tone="success">Tamamlandı</StatusBadge>
                 ),
             },
-          ]}
+          ])}
         />
       </TableCard>
       {scored.length > 0 && (
@@ -141,7 +142,7 @@ const FormsTab = ({
             onRowActivate={({ form }) =>
               navigation.navigate({ view: "form", id: form })
             }
-            columns={[
+            columns={closed("computed", [
               {
                 key: "name",
                 label: "Form",
@@ -160,7 +161,7 @@ const FormsTab = ({
                 isNumeric: true,
                 render: (row) => scoreText(row.score),
               },
-            ]}
+            ])}
           />
         </TableCard>
       )}

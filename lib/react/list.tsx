@@ -9,6 +9,7 @@ import type { DataTableColumn } from "@handijitcom/ui";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { Fragment, useState } from "react";
 
+import { closed, RecordTable } from "./cells";
 import { useEngine } from "./kit";
 import type { Page, Row } from "./kit";
 import type { Route } from "./routes";
@@ -34,6 +35,10 @@ type ListTab<Item extends { readonly id: string } = Row> = {
   readonly add?: Add;
   readonly columns: readonly DataTableColumn<Item>[];
   readonly onOpen?: (row: Item) => void;
+  /** What a row's own state keeps closed, though its field is open. */
+  readonly canEdit?: (row: Item, key: string) => boolean;
+  /** Why the cells of a list that is no record's are not edited; counted by the program. */
+  readonly cells?: DataTableColumn<Item>["readOnly"];
   /** False leaves the tab's count out: it is nothing that waits. */
   readonly isCounted?: boolean;
   /** False when the reading cannot be searched. */
@@ -61,6 +66,42 @@ const askOf = (tab: ListTab): readonly [string, Input] =>
         tab.filters === undefined ? {} : { filters: tab.filters },
       ]
     : [tab.source.channel, tab.source.input ?? {}];
+
+/** The tab's rows: a record's are edited where they stand, any other list is only read. */
+const Rows = ({
+  tab,
+  label,
+  rows,
+  onChanged,
+}: {
+  readonly tab: ListTab;
+  readonly label: string;
+  readonly rows: readonly Row[];
+  readonly onChanged: () => void;
+}): ReactElement => {
+  const { recordOf } = useEngine();
+  const open = tab.onOpen === undefined ? {} : { onRowActivate: tab.onOpen };
+  return typeof tab.source === "string" &&
+    recordOf(tab.source) !== undefined ? (
+    <RecordTable<Row>
+      {...open}
+      record={tab.source}
+      label={label}
+      rows={rows}
+      columns={tab.columns}
+      onChanged={onChanged}
+      {...(tab.canEdit === undefined ? {} : { canEdit: tab.canEdit })}
+    />
+  ) : (
+    <DataTable<Row>
+      {...open}
+      label={label}
+      rows={[...rows]}
+      getRowKey={(row) => row.id}
+      columns={closed(tab.cells ?? "computed", tab.columns)}
+    />
+  );
+};
 
 /** A menu page: its lists by tab, then the small lists and the rules about them. */
 const ListScreen = ({
@@ -176,14 +217,15 @@ const ListScreen = ({
       }
     >
       {shown !== undefined && (
-        <DataTable<Row>
+        <Rows
+          key={shown.id}
+          tab={shown}
           label={`${title}, ${shown.label}`}
-          rows={[...(rows ?? [])]}
-          getRowKey={(row) => row.id}
-          {...(shown.onOpen === undefined
-            ? {}
-            : { onRowActivate: shown.onOpen })}
-          columns={[...shown.columns]}
+          rows={rows ?? []}
+          onChanged={() => {
+            list.reload();
+            counts.reload();
+          }}
         />
       )}
     </ListPage>

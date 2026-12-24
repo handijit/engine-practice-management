@@ -14,11 +14,12 @@ import {
 } from "@handijitcom/app-kit/react";
 import type { DebtorRow } from "@handijitcom/app-kit/react";
 import { GROUP_KINDS } from "@handijitcom/engine-practice-management";
-import { DataTable, formatPhone, StatusBadge } from "@handijitcom/ui";
+import { formatPhone, StatusBadge } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { RecordTable } from "../cells";
 import { capital, labelOf, statusBadge, useEngine, useOpen } from "../kit";
 import type { ClientRow, Page, Row } from "../kit";
 import { searchTextOf, subjectOf } from "../menu";
@@ -115,6 +116,8 @@ const ClientsPage = ({
     [round]
   );
   const page = list.data;
+  // What a cell changes can move a file to another tab.
+  const changed = (): void => setRound((value) => value + 1);
   const rows = <T,>(): readonly T[] => (page?.rows ?? []) as readonly T[];
   const newFile = {
     label: `Yeni ${lower(subject)}`,
@@ -145,23 +148,25 @@ const ClientsPage = ({
           },
         ]
       : []),
-    { key: "file", label: "Dosya no", render: (row) => row.file_no },
+    { key: "file_no", label: "Dosya no", render: (row) => row.file_no },
     {
       key: "phone",
       label: "Telefon",
+      // The owner's number is on the owner's card.
+      ...(isAnimals ? { readOnly: "page" as const } : {}),
       render: (row) =>
         phoneText(
           isAnimals ? row.owner_phone : (row.phone ?? row.relative_phone)
         ),
     },
     {
-      key: "last",
+      key: "last_visit",
       label: "Son geliş",
       render: (row) =>
         row.last_visit === null ? "–" : formatDay(row.last_visit),
     },
     {
-      key: "status",
+      key: "client_status",
       label: "Durum",
       render: (row) => {
         const { label, tone } = statusBadge(row.client_status);
@@ -293,10 +298,11 @@ const ClientsPage = ({
             }}
           />
         ) : tab === "owners" ? (
-          <DataTable<OwnerRow>
+          <RecordTable<OwnerRow>
+            record="party.owner"
+            onChanged={changed}
             label={term("owner.plural")}
             rows={[...rows<OwnerRow>()]}
-            getRowKey={(row) => row.id}
             onRowActivate={(row) =>
               navigation.navigate({ view: "owner", id: row.id })
             }
@@ -327,10 +333,11 @@ const ClientsPage = ({
             ]}
           />
         ) : tab === "groups" ? (
-          <DataTable<GroupRow>
+          <RecordTable<GroupRow>
+            record="party.group"
+            onChanged={changed}
             label={term("group.plural")}
             rows={[...rows<GroupRow>()]}
-            getRowKey={(row) => row.id}
             onRowActivate={(row) => setGroup(row)}
             columns={[
               {
@@ -340,12 +347,12 @@ const ClientsPage = ({
                 render: (row) => row.name,
               },
               {
-                key: "kind",
+                key: "group_kind",
                 label: "Tür",
                 render: (row) => labelOf(GROUP_KINDS, row.group_kind),
               },
               {
-                key: "members",
+                key: "member_count",
                 label: "Üye",
                 isNumeric: true,
                 render: (row) => row.member_count,
@@ -353,10 +360,11 @@ const ClientsPage = ({
             ]}
           />
         ) : (
-          <DataTable<ClientRow>
+          <RecordTable<ClientRow>
+            record={files}
+            onChanged={changed}
             label={term(`${subject}.plural`)}
             rows={[...rows<ClientRow>()]}
-            getRowKey={(row) => row.id}
             onRowActivate={(row) =>
               navigation.navigate({ view: "client", id: row.id })
             }
@@ -372,7 +380,7 @@ const ClientsPage = ({
           onClose={() => setGroup(null)}
           onSaved={() => {
             setGroup(null);
-            setRound((value) => value + 1);
+            changed();
           }}
         />
       )}

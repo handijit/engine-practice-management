@@ -7,11 +7,13 @@ import {
 } from "@handijitcom/app-kit/react";
 import {
   DataTable,
+  dateCell,
   DateField,
   Field,
   FormGrid,
   FormGridItem,
   Input,
+  textCell,
   toast,
   UISize,
   UIVariant,
@@ -19,7 +21,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { act, RowButton, unfilled, useEngine, useSave } from "../kit";
+import { act, RowButton, sayError, unfilled, useEngine, useSave } from "../kit";
 import type { Named, Page } from "../kit";
 
 /** A day, or hours of it, a person is away (`staff.absence.list`). */
@@ -186,6 +188,47 @@ const AbsencesTab = ({ staff }: { readonly staff: Named }): ReactElement => {
       }),
     [staff.id]
   );
+  /** A cell of a row: the row is written whole, as "İzin yaz" writes it. */
+  const saveCell =
+    (key: "date" | "end" | "note" | "start") =>
+    async (row: Absence, value: string | null): Promise<string | null> => {
+      try {
+        const { id, version, date, start, end, note } = row;
+        const { appointments } = await call<{ appointments: number }>(
+          "staff.absence.save",
+          {
+            staff: staff.id,
+            id,
+            version,
+            date,
+            start,
+            end,
+            note,
+            [key]: value === "" ? null : value,
+          }
+        );
+        if (key !== "note" && appointments > 0)
+          toast.info(
+            `O saatlerde ${String(appointments)} randevusu var; Takvim'den başka saate alın.`
+          );
+        load.reload();
+        return null;
+      } catch (cause) {
+        return sayError(cause);
+      }
+    };
+  /** An hour of a day away for part of it; a whole day has none. */
+  const hour = (key: "end" | "start", label: string, none: string) => ({
+    key,
+    label,
+    render: (row: Absence) => row[key] ?? none,
+    edit: dateCell<Absence>({
+      type: "time",
+      value: (row) => row[key],
+      canEdit: (row) => row.start !== null,
+      onSave: saveCell(key),
+    }),
+  });
   return (
     <>
       <TableCard
@@ -214,19 +257,23 @@ const AbsencesTab = ({ staff }: { readonly staff: Named }): ReactElement => {
               label: "Gün",
               isAlwaysVisible: true,
               render: (row) => formatDay(row.date),
+              edit: dateCell<Absence>({
+                value: (row) => row.date,
+                min: todayIso(),
+                onSave: saveCell("date"),
+              }),
             },
-            {
-              key: "hours",
-              label: "Saat",
-              render: (row) =>
-                row.start === null || row.end === null
-                  ? "Bütün gün"
-                  : `${row.start}–${row.end}`,
-            },
+            hour("start", "Başlangıç", "Bütün gün"),
+            hour("end", "Bitiş", "–"),
             {
               key: "note",
               label: "Not",
               render: (row) => row.note ?? "–",
+              edit: textCell<Absence>({
+                value: (row) => row.note ?? "",
+                maxLength: 200,
+                onSave: saveCell("note"),
+              }),
             },
             {
               key: "actions",

@@ -36,6 +36,7 @@ const DayEndsPage = (): ReactElement => {
             input: { isClosed: true },
           },
           hasSearch: false,
+          cells: "final",
           noun: "gün",
           empty: "Henüz kapanmış gün yok.",
           placeholder: "",

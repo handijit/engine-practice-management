@@ -112,7 +112,7 @@ const FormsPage = ({
               columns={[
                 nameColumn,
                 {
-                  key: "kind",
+                  key: "measure_kind",
                   label: "Çeşit",
                   render: (row) => labelOf(MEASURE_KINDS, row["measure_kind"]),
                 },
@@ -123,6 +123,7 @@ const FormsPage = ({
                 },
                 {
                   key: "range",
+                  readOnly: "page",
                   label: "Referans aralığı",
                   render: (row) =>
                     row["ref_low"] === null && row["ref_high"] === null
@@ -181,7 +182,7 @@ const FormsPage = ({
           render: (row) => labelOf(FORM_KINDS, row["kind"]),
         },
         {
-          key: "revision",
+          key: "revision_no",
           label: "Durum",
           render: (row) =>
             typeof row["revision_no"] === "number"

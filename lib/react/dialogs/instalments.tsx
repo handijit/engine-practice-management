@@ -22,6 +22,7 @@ import type { StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { closed } from "../cells";
 import { DetailDrawer, Facts } from "../drawer";
 import { MoneyField, unfilled, useEngine, useSave } from "../kit";
 import type { Named, Row } from "../kit";
@@ -127,7 +128,7 @@ const InstalmentDrawer = ({
               label="Taksitler"
               rows={[...row.lines]}
               getRowKey={(line) => line.id}
-              columns={[
+              columns={closed("final", [
                 {
                   key: "label",
                   label: "Taksit",
@@ -153,7 +154,7 @@ const InstalmentDrawer = ({
                     return <StatusBadge tone={tone}>{label}</StatusBadge>;
                   },
                 },
-              ]}
+              ])}
             />
           </>
         )}
@@ -356,7 +357,7 @@ const InstalmentPlanDialog = ({
               label="Taksitler"
               rows={[...preview.data.lines]}
               getRowKey={(line) => line.label}
-              columns={[
+              columns={closed("computed", [
                 {
                   key: "label",
                   label: "Taksit",
@@ -374,7 +375,7 @@ const InstalmentPlanDialog = ({
                   isMoney: true,
                   render: (line) => formatMoney(line.amount),
                 },
-              ]}
+              ])}
             />
           </FormGridItem>
         )}

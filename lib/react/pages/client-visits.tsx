@@ -16,6 +16,7 @@ import type { StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { closed } from "../cells";
 import { day, optionsOf, state, text, useRefColumn } from "../columns";
 import { useEngine } from "../kit";
 import type { Row } from "../kit";
@@ -69,7 +70,7 @@ const VisitsTab = ({
           onRowActivate={({ id }) =>
             navigation.navigate({ view: "encounter", id })
           }
-          columns={[
+          columns={closed("page", [
             { ...day("date", "Tarih"), isAlwaysVisible: true },
             text("encounter_kind", "Tür"),
             refColumn("staff", term("staff"), "employee"),
@@ -78,7 +79,7 @@ const VisitsTab = ({
               : []),
             day("next_control_on", term("control.next")),
             state("encounter_status", ENCOUNTER_STATUSES, ENCOUNTER_TONES),
-          ]}
+          ])}
         />
       </TableCard>
       <TableCard
@@ -100,13 +101,13 @@ const VisitsTab = ({
           getRowKey={(row) => row.id}
           emptyMessage={`Henüz ${lower("appointment")} yok.`}
           onRowActivate={({ id }) => setShown(id)}
-          columns={[
+          columns={closed("page", [
             { ...day("date", "Tarih"), isAlwaysVisible: true },
             text("time", "Saat"),
             text("service_name", term("service")),
             refColumn("staff", term("staff"), "employee"),
             state("appointment_status", APPOINTMENT_STATUSES, VISIT_TONES),
-          ]}
+          ])}
         />
       </TableCard>
       {(usages.data?.rows.length ?? 0) > 0 && (
@@ -115,7 +116,7 @@ const VisitsTab = ({
             label={term("usage.plural")}
             rows={[...(usages.data?.rows ?? [])]}
             getRowKey={(row) => row.id}
-            columns={[
+            columns={closed("log", [
               { ...day("used_on", "Tarih"), isAlwaysVisible: true },
               refColumn("product", term("product"), "product"),
               quantityColumn("quantity", "Miktar"),
@@ -126,7 +127,7 @@ const VisitsTab = ({
                 optionsOf(USAGE, "usage_status"),
                 PAPER_TONES
               ),
-            ]}
+            ])}
           />
         </TableCard>
       )}

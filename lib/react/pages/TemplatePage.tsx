@@ -28,6 +28,7 @@ import {
   FormGridItem,
   Input,
   Select,
+  textCell,
   toast,
   UISize,
   UIVariant,
@@ -97,6 +98,25 @@ const TemplatePage = ({ id }: { readonly id: string }): ReactElement => {
       requiredAtClose: data?.profile.requiredAtClose ?? false,
       scores: data?.profile.scores ?? [],
       ...patch,
+    });
+  /** A word of a score, written as its dialog writes it. */
+  const scoreCell = (key: "formula" | "name", maxLength: number) =>
+    textCell<Score>({
+      value: (row) => row[key],
+      maxLength,
+      onSave: async (row, value) => {
+        try {
+          await saveProfile({
+            scores: (data?.profile.scores ?? []).map((each) =>
+              each === row ? { ...each, [key]: value } : each
+            ),
+          });
+          load.reload();
+          return null;
+        } catch (cause) {
+          return sayError(cause);
+        }
+      },
     });
   const small = (label: string, onClick: () => void, isDisabled = false) => (
     <WriteButton
@@ -240,11 +260,13 @@ const TemplatePage = ({ id }: { readonly id: string }): ReactElement => {
                         label: "Ad",
                         isAlwaysVisible: true,
                         render: (row) => row.name,
+                        edit: scoreCell("name", 80),
                       },
                       {
                         key: "formula",
                         label: "Formül",
                         render: (row) => row.formula,
+                        edit: scoreCell("formula", 2000),
                       },
                       {
                         key: "actions",

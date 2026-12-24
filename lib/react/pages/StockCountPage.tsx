@@ -102,6 +102,7 @@ const StockCountPage = (): ReactElement => {
             },
             {
               key: "held",
+              readOnly: "computed",
               label: "Stok",
               isNumeric: true,
               render: (row) => quantityText(row.held),
@@ -123,6 +124,7 @@ const StockCountPage = (): ReactElement => {
             },
             {
               key: "difference",
+              readOnly: "computed",
               label: "Fark",
               isNumeric: true,
               isAlwaysVisible: true,

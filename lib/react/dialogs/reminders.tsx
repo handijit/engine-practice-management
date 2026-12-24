@@ -4,6 +4,7 @@ import { DataTable, Drawer, StatusBadge } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { closed } from "../cells";
 import { useEngine } from "../kit";
 import { timeOf } from "../visit";
 import { Message, visitAsks } from "./message";
@@ -56,7 +57,7 @@ const RemindersDrawer = ({
           isLoading={list.isLoading && list.data === null}
           error={list.error}
           emptyMessage="Yarın için randevu yok."
-          columns={[
+          columns={closed("page", [
             {
               key: "time",
               label: "Saat",
@@ -102,7 +103,7 @@ const RemindersDrawer = ({
                   />
                 ),
             },
-          ]}
+          ])}
         />
       </Drawer>
       {message !== null && (

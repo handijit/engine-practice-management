@@ -15,6 +15,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { closed } from "../cells";
 import { unfilled, useEngine, useSave } from "../kit";
 import { whenText } from "../visit";
 import type { Visit } from "../visit";
@@ -98,7 +99,7 @@ const VisitCancelDialog = ({
               label={`${whenText(visit.startsAt)} için bekleyenler`}
               rows={[...answer.waiting]}
               getRowKey={(row) => row.id}
-              columns={[
+              columns={closed("page", [
                 {
                   key: "name",
                   label: "Ad",
@@ -133,7 +134,7 @@ const VisitCancelDialog = ({
                     </Button>
                   ),
                 },
-              ]}
+              ])}
             />
           )}
         </div>

@@ -14,6 +14,7 @@ import { DataTable, UISize, UIVariant } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { closed } from "../cells";
 import { LIST_LIMIT, useEngine } from "../kit";
 import type { Page, Row } from "../kit";
 
@@ -73,7 +74,7 @@ const ConsentTexts = (): ReactElement => {
                 rows={[...drafts]}
                 getRowKey={(row) => row.code}
                 onRowActivate={(row) => setDialog(row)}
-                columns={[
+                columns={closed("page", [
                   {
                     key: "title",
                     label: "Konu",
@@ -98,7 +99,7 @@ const ConsentTexts = (): ReactElement => {
                       </WriteButton>
                     ),
                   },
-                ]}
+                ])}
               />
             </TableCard>
           )}
@@ -112,7 +113,7 @@ const ConsentTexts = (): ReactElement => {
               getRowKey={(row) => row.id}
               onRowActivate={(row) => void open(row)}
               emptyMessage="Yayınlanmış metin yok."
-              columns={[
+              columns={closed("page", [
                 {
                   key: "title",
                   label: "Konu",
@@ -136,7 +137,7 @@ const ConsentTexts = (): ReactElement => {
                   label: "Yürürlük",
                   render: (row) => formatDay(row.effective_on),
                 },
-              ]}
+              ])}
             />
           </TableCard>
         </div>

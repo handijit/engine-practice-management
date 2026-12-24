@@ -20,6 +20,7 @@ import {
 import type { Column } from "../columns";
 import { NewPlanDialog } from "../dialogs/plan";
 import { useEngine } from "../kit";
+import type { Row } from "../kit";
 import { ListScreen, listTab } from "../list";
 import { PLAN_TONES } from "../plans";
 import type { PlansTab, Route } from "../routes";
@@ -28,11 +29,21 @@ import { useSlots } from "../slots";
 /** What a plan's list says of it, on its own page and on its file's. */
 const planColumns = (
   first: readonly Column[],
-  { isPriced }: { readonly isPriced: boolean }
+  {
+    isPriced,
+    kind,
+  }: { readonly isPriced: boolean; readonly kind: string | null }
 ): readonly Column[] => [
-  ...(isPriced ? pricedColumns(first) : givenColumns(first)),
+  // Whose plan it is never changes; what kind it is, only where the program does not say it.
+  ...(isPriced ? pricedColumns(first) : givenColumns(first)).map((column) =>
+    column.key === "client" || (column.key === "plan_kind" && kind !== null)
+      ? { ...column, readOnly: "page" as const }
+      : column
+  ),
   state("plan_status", PLAN_STATUSES, PLAN_TONES),
 ];
+/** A plan with a newer revision stays as it was. */
+const isPlanOpen = (row: Row): boolean => row["plan_status"] !== "superseded";
 const givenColumns = (first: readonly Column[]): readonly Column[] => [
   name("Başlık", "title"),
   ...first,
@@ -112,6 +123,7 @@ const PlansPage = ({
         [client, refColumn("staff", term("staff"), "employee")],
         profile.plans
       ),
+      canEdit: isPlanOpen,
       onOpen: (row) => open(row.id),
     })
   );
@@ -159,4 +171,4 @@ const PlansPage = ({
   );
 };
 
-export { planColumns, PlansPage };
+export { isPlanOpen, planColumns, PlansPage };

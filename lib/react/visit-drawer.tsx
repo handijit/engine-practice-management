@@ -15,6 +15,7 @@ import type { StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { closed } from "./cells";
 import { BookingDialog } from "./dialogs/booking";
 import type { BookingAsk } from "./dialogs/booking";
 import { LeaveDialog } from "./dialogs/leave";
@@ -285,7 +286,7 @@ const VisitDrawer = ({
                 label="Katılanlar"
                 rows={[...now.members]}
                 getRowKey={(row) => row.client}
-                columns={[
+                columns={closed("log", [
                   {
                     key: "name",
                     label: "Ad",
@@ -331,7 +332,7 @@ const VisitDrawer = ({
                         </WriteButton>
                       ),
                   },
-                ]}
+                ])}
               />
             )}
           </>

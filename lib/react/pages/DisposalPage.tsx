@@ -14,6 +14,7 @@ import type { StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useEffect, useRef } from "react";
 
+import { closed } from "../cells";
 import { useDocuments } from "../documents";
 import { labelOf, useEngine } from "../kit";
 import type { Route } from "../routes";
@@ -117,7 +118,7 @@ const DisposalPage = ({ id }: { readonly id: string }): ReactElement => {
                   label="Kayıtlar"
                   rows={[...(run?.items ?? [])]}
                   getRowKey={(row) => row.id}
-                  columns={[
+                  columns={closed("log", [
                     {
                       key: "code",
                       label: "Kayıt kodu",
@@ -150,7 +151,7 @@ const DisposalPage = ({ id }: { readonly id: string }): ReactElement => {
                         return <StatusBadge tone={tone}>{label}</StatusBadge>;
                       },
                     },
-                  ]}
+                  ])}
                 />
               </TableCard>
             </>

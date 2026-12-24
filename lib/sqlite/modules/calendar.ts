@@ -1306,6 +1306,31 @@ const calendarModule = (
           };
         },
       }),
+      // Written again whole, so what the day held is looked at as a new one's is.
+      "staff.absence.save": operation({
+        input: z.object({
+          staff: id,
+          id,
+          version: z.number().int(),
+          date: day,
+          start: timeOfDay.nullable(),
+          end: timeOfDay.nullable(),
+          note: z.string().max(200).nullable(),
+        }),
+        undo: "İzin değişti",
+        run: ({ staff, id: row, version, date, ...away }) => {
+          calendar.resourceOf(staff);
+          scheduling.availability.remove(row, version);
+          return {
+            appointments: plan.markAbsent({
+              personId: staff,
+              from: date,
+              to: date,
+              ...away,
+            }).affected.length,
+          };
+        },
+      }),
       "staff.absence.remove": operation({
         input: z.object({ id, version: z.number().int() }),
         undo: "İzin silindi",
