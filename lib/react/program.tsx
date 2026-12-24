@@ -181,8 +181,8 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
     [program, slots.help]
   );
   const tours = useMemo(
-    () => [...toursOf(program), ...(slots.tours ?? [])],
-    [program, slots.tours]
+    () => [...toursOf(program, slots.pages), ...(slots.tours ?? [])],
+    [program, slots.pages, slots.tours]
   );
   const records = useMemo(
     () => [...recordsOf(program), ...(slots.records ?? [])],

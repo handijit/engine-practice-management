@@ -57,6 +57,8 @@ type SectorPage = {
   readonly icon: ReactNode;
   /** The engine's item it stands after. */
   readonly after: MenuItemId;
+  /** What the general tour says at its item, one sentence. */
+  readonly about: string;
   /** Its list without an id, one of its records with one. */
   readonly render: (id: string | undefined) => ReactNode;
 };

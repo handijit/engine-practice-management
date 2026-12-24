@@ -2,41 +2,60 @@ import { tourTargets } from "@handijitcom/app-kit/react";
 import type { GuidedTour } from "@handijitcom/app-kit/react";
 import type { PracticeProgramDefinition } from "@handijitcom/engine-practice-management";
 
-import { menuOf, searchTextOf, subjectOf } from "./menu";
+import { menuOf, searchTextOf, SETTINGS_ITEM, subjectOf } from "./menu";
 import type { Route } from "./routes";
+import type { SectorPage } from "./slots";
 
 const { action, listRow, menu, search, tab } = tourTargets;
 
 type MenuId = PracticeProgramDefinition["menu"][number];
-type Step = GuidedTour<Route>["steps"][number];
 
 const lower = (text: string): string => text.toLocaleLowerCase("tr-TR");
 
 /**
  * The guided tours (TASARIM section 11) in the program's own words: the general one first, which
- * the first start offers, then one for each main task (ux section 3). A tour of a menu item the
+ * the first start offers and which stops at every item of the sidebar, then one for each main task (ux section 3). A tour of a menu item the
  * program does not have is left out.
  */
 const toursOf = (
-  program: PracticeProgramDefinition
+  program: PracticeProgramDefinition,
+  pages: readonly SectorPage[] = []
 ): readonly GuidedTour<Route>[] => {
   const { term } = program;
   const subject = subjectOf(program);
   const one = lower(term(subject));
   const work = lower(term("encounter"));
-  const items = menuOf(program);
+  const items = menuOf(program, pages);
   const has = (id: MenuId): boolean => program.menu.includes(id);
-  /** The general tour's stop at a menu item, when the program has it. */
-  const stop = (id: MenuId, content: string): readonly Step[] =>
-    items
-      .filter((item) => item.id === id)
-      .map(({ label, route }) => ({
-        id,
-        target: menu(label),
-        title: label,
-        content,
-        route,
-      }));
+  /** What the general tour says at each menu item; it stops at every one the program has. */
+  const about: Readonly<Record<MenuId, string>> = {
+    today:
+      "Bugünkü randevular, bekleyenler, aranacaklar ve geciken ödemeler burada. Bir kutuya tıklayınca listesi açılır.",
+    calendar:
+      "Günün ve haftanın randevuları. Boş saate tıklayınca randevu verilir; randevu sürüklenerek taşınır.",
+    reception:
+      "Gelenler sıra numarasıyla burada bekler; içeri alınan ve biten kendi sekmesindedir.",
+    clients: `Her ${one} için bir sayfa: geçmişi, planları, belgeleri, borcu ve rızaları.`,
+    plans:
+      "Hazırlanan, süren ve biten planların hepsi. Bir plana tıklayınca sayfası açılır.",
+    labwork:
+      "Laboratuvara giden işler: gönderilen, geciken ve gelen kendi sekmesindedir.",
+    stock:
+      "Ürünler, partileri ve son kullanma tarihleri. Azalan ürün kendi sekmesinde görünür.",
+    followups: `${term("control.time")} gelenler ve uzun süredir gelmeyenler; arayınca sonucunu yazarsınız.`,
+    billing:
+      "Ödenmemiş ücretler, taksitler, tahsilatlar, faturalar ve kasa. Gün sonu da buradadır.",
+    commission:
+      "Çalışanların ay ay hakedişi. Bir aya tıklayınca dökümü açılır.",
+    services:
+      "Hizmetlerinizin süresi ve fiyatı. Randevu ve ücret buradan okunur.",
+    staff: "Çalışanlarınızın listesi. Buradaki adlar randevu verirken seçilir.",
+    institutions: "Anlaşmalı kurumlar ve karşıladıkları tutarlar.",
+    forms: "Doldurduğunuz formların ve ölçümlerin hazır tanımları.",
+    privacy: "Aydınlatma ve rıza metinleriniz ile saklama süreleri.",
+    reports:
+      "Gelir, randevu ve öteki dökümler. Bir rapora tıklayınca açılır; dönemini üstünden seçersiniz.",
+  };
   const tour = (
     needs: MenuId,
     each: GuidedTour<Route>
@@ -47,38 +66,30 @@ const toursOf = (
       title: "Programı tanıyın",
       summary: "Bölümler ve günlük işin sırası.",
       steps: [
-        ...stop(
-          "today",
-          "Bugünkü randevular, bekleyenler, aranacaklar ve geciken ödemeler burada. Bir kutuya tıklayınca listesi açılır."
-        ),
-        ...stop(
-          "calendar",
-          "Günün ve haftanın randevuları. Boş saate tıklayınca randevu verilir; randevu sürüklenerek taşınır."
-        ),
-        ...stop(
-          "reception",
-          "Gelenler sıra numarasıyla burada bekler; içeri alınan ve biten kendi sekmesindedir."
-        ),
-        ...stop(
-          "clients",
-          `Her ${one} için bir sayfa: geçmişi, planları, belgeleri, borcu ve rızaları.`
-        ),
-        ...stop(
-          "followups",
-          `${term("control.time")} gelenler ve uzun süredir gelmeyenler; arayınca sonucunu yazarsınız.`
-        ),
-        ...stop(
-          "billing",
-          "Ödenmemiş ücretler, taksitler, tahsilatlar, faturalar ve kasa. Gün sonu da buradadır."
-        ),
-        ...stop(
-          "services",
-          "Hizmetlerinizin süresi ve fiyatı. Randevu ve ücret buradan okunur."
-        ),
-        ...stop(
-          "privacy",
-          "Aydınlatma ve rıza metinleriniz ile saklama süreleri."
-        ),
+        ...items.map(({ id, label, route }) => ({
+          id,
+          target: menu(label),
+          title: label,
+          content:
+            pages.find((page) => page.id === id)?.about ?? about[id as MenuId],
+          route,
+        })),
+        {
+          id: "settings",
+          target: menu("Ayarlar"),
+          title: "Ayarlar",
+          content:
+            "Firma bilgileriniz, belgelerin görünüşü, mesaj metinleri, yedekleme ve lisans burada.",
+          route: SETTINGS_ITEM.route,
+        },
+        {
+          id: "help",
+          target: menu("Yardım"),
+          title: "Yardım",
+          content:
+            "Bir işin nasıl yapıldığını buradan okursunuz; bu turu ve ötekileri istediğiniz an yeniden başlatırsınız.",
+          route: { view: "today" },
+        },
       ],
     },
     ...tour("clients", {
