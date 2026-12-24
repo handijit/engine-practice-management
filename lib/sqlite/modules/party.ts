@@ -36,6 +36,7 @@ import {
   relationRecord,
 } from "../party-records";
 import { PRACTICE_TABLE } from "../schema";
+import { createFileUnmerge } from "../unmerge";
 import type { PracticeWorld } from "../world";
 import { staffNameOf } from "../names";
 
@@ -53,6 +54,7 @@ const partyModule = (
   const { bridge, clock, data, hooks, operations, services } = world;
   const { party } = services;
   const files = createStore(data, PRACTICE_TABLE.client);
+  const unmerge = createFileUnmerge(world, services);
   const records = {
     ...bridge(CLIENT, clientRecord(world)),
     ...bridge(OWNER, ownerRecord(world)),
@@ -288,7 +290,7 @@ const partyModule = (
                 "Sahipleri ayrı; önce iki dosyanın sahibini aynı yapın.",
                 "merge"
               );
-            services.mergeFiles(merge, keep);
+            unmerge.note(merge, keep, () => services.mergeFiles(merge, keep));
           } else
             party.contacts.merge({
               keepId: kept["contact_id"] as ContactId,
@@ -296,6 +298,28 @@ const partyModule = (
               mergeVersion: contactOf(going["contact_id"] as string).version,
             });
           return rowOf(keep);
+        },
+      }),
+      /** The last file merged into this one that can still come back. */
+      "party.duplicates.merged": operation({
+        input: z.object({ client: id }),
+        run: ({ client }) => {
+          const merged = unmerge.last(client);
+          return merged && { id: merged.id, name: merged.name };
+        },
+      }),
+      "party.duplicates.unmerge": operation({
+        input: z.object({ keep: id, merge: id }),
+        write: true,
+        run: ({ keep, merge }) => {
+          const merged = unmerge.last(keep);
+          if (merged?.id !== merge)
+            throw practiceError(
+              "CONFLICT",
+              "Bu birleştirme geri alınamıyor; sayfayı yenileyip yeniden deneyin."
+            );
+          unmerge.take(keep, merged);
+          return rowOf(merge);
         },
       }),
       "party.activate": operation({

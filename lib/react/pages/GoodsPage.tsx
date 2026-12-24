@@ -29,9 +29,12 @@ import {
   UIVariant,
 } from "@handijitcom/ui";
 import type { VatCorrection } from "@handijitcom/domain-commercial-document";
-import { liveVatCorrections } from "@handijitcom/domain-commercial-document";
+import {
+  goodsPaper,
+  goodsSums,
+  liveVatCorrections,
+} from "@handijitcom/domain-commercial-document";
 import { VatSection } from "@handijitcom/domain-commercial-document/react";
-import { goodsPaper, goodsSums } from "@handijitcom/engine-practice-management";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
 
@@ -242,17 +245,17 @@ const paperOf = (
   lines: readonly NewLine[],
   corrections: readonly VatCorrection[]
 ) =>
-  goodsPaper(
-    on === "" ? todayIso() : on,
-    lines.map(({ product, name, quantity, price, vatRate }) => ({
+  goodsPaper({
+    date: on === "" ? todayIso() : on,
+    lines: lines.map(({ product, name, quantity, price, vatRate }) => ({
       product,
       name,
       quantity: quantity ?? 0,
       unitPrice: (price ?? 0) * 100,
       vatRate,
     })),
-    corrections
-  );
+    vatCorrections: corrections,
+  });
 /** Every line of a delivery is a product's. */
 const EVERY_LINE = (): boolean => true;
 

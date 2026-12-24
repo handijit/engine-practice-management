@@ -25,8 +25,6 @@ export {
   settingDefaultsOf,
   SETUP_SETTING,
 } from "./shared/messages";
-export type { GoodsLineInput } from "./shared/goods";
-export { goodsPaper, goodsSums } from "./shared/goods";
 export { chartDomain } from "./shared/chart-domain";
 export { clientNameSql, clientSearchSql } from "./shared/client-sql";
 export { MODULE_LIST, MODULE_NEEDS } from "./shared/modules";

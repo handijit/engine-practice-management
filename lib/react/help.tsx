@@ -247,7 +247,9 @@ const helpOf = (
           Kalacak dosyayı açıp Diğer işlemler&apos;den Aynı kaydı
           birleştir&apos;i seçin. Belgeler, formlar, ölçümler, borç ve ödemeler
           kalan dosyada toplanır. Birinde rıza verilmiş, ötekinde verilmemişse o
-          konu yeniden sorulur.
+          konu yeniden sorulur. Yanlış dosyayı birleştirdiyseniz Diğer
+          işlemler&apos;den Birleştirmeyi geri al&apos;ı seçin; kalan dosyaya
+          yeni kayıt yazıldıysa geri alınmaz.
         </p>
       ),
       keywords: ["birleştir", "çift kayıt", "mükerrer"],

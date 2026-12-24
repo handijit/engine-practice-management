@@ -31,6 +31,8 @@ const PRACTICE_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "party.timeline": "read",
     "party.duplicates.find": "read",
     "party.duplicates.merge": "write",
+    "party.duplicates.merged": "read",
+    "party.duplicates.unmerge": "write",
     "party.activate": "write",
     "party.account.state": "read",
     "party.account.holder": "read",

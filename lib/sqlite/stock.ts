@@ -2,6 +2,7 @@ import { newId } from "@handijitcom/data";
 import { createStore } from "@handijitcom/data/sqlite";
 import { mulDiv } from "@handijitcom/decimal";
 import type { Price4, Qty4 } from "@handijitcom/decimal";
+import { goodsPaper, goodsSums } from "@handijitcom/domain-commercial-document";
 import type { VatCorrection } from "@handijitcom/domain-commercial-document";
 import type { ProductDetail, ProductId } from "@handijitcom/domain-product";
 import type { WarehouseId } from "@handijitcom/domain-stock";
@@ -9,8 +10,6 @@ import { stockItem } from "@handijitcom/domain-stock/sqlite";
 import type { StockItem } from "@handijitcom/domain-stock/sqlite";
 import { searchClause } from "@handijitcom/engine-kit/sqlite";
 import {
-  goodsPaper,
-  goodsSums,
   practiceError,
   PRACTICE_RECORD_TYPES,
 } from "@handijitcom/engine-practice-management";
@@ -425,16 +424,16 @@ const createPracticeStock = ({
       });
       const sumsWith = (corrections: readonly VatCorrection[]) =>
         goodsSums(
-          goodsPaper(
-            on,
-            ready.map(({ line, price, vatRate }) => ({
+          goodsPaper({
+            date: on,
+            lines: ready.map(({ line, price, vatRate }) => ({
               product: line.product,
               quantity: line.quantity,
               unitPrice: (price ?? 0) * 100,
               vatRate,
             })),
-            corrections
-          )
+            vatCorrections: corrections,
+          })
         );
       const plain = sumsWith([]);
       const sums = sumsWith(vatCorrections);

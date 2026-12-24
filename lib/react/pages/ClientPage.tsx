@@ -82,7 +82,8 @@ type Dialog =
   | "merge"
   | "message"
   | "open"
-  | "remove";
+  | "remove"
+  | "unmerge";
 
 /** Dosya: who it is and what must be known on top, then everything kept about them. */
 const ClientPage = ({
@@ -104,6 +105,10 @@ const ClientPage = ({
     [id, round]
   );
   const opened = load.data;
+  const merged = useLoad(
+    () => call<Named | null>("party.duplicates.merged", { client: id }),
+    [id, round]
+  ).data;
   const client = opened?.client ?? null;
   const subject = subjectOf(profile);
   const isAnimal = subject === "animal";
@@ -241,6 +246,9 @@ const ClientPage = ({
             onSelect: () => void excel(card),
           },
           opens("merge", "Aynı kaydı birleştir"),
+          ...(merged === null
+            ? []
+            : [opens("unmerge", "Birleştirmeyi geri al")]),
           { ...opens("dispose", "Kişisel veriyi imha et"), isDanger: true },
           { ...opens("remove", "Boş dosyayı sil"), isDanger: true },
         ]}
@@ -409,6 +417,35 @@ const ClientPage = ({
           onClose={close}
           onMerged={changed}
         />
+      ) : dialog === "unmerge" ? (
+        merged !== null && (
+          <ConfirmDialog
+            isOpen
+            title="Birleştirme geri alınsın mı?"
+            description={`${merged.name} dosyası yeniden açılır; kendi kayıtları, borç ve ödemeleri ona döner.`}
+            confirmLabel="Birleştirmeyi geri al"
+            onClose={close}
+            onConfirm={() =>
+              act(async () => {
+                await call("party.duplicates.unmerge", {
+                  keep: id,
+                  merge: merged.id,
+                });
+                toast.success(
+                  `Birleştirme geri alındı, ${merged.name} yeniden açıldı.`,
+                  {
+                    action: {
+                      label: "Dosyayı aç",
+                      onClick: () =>
+                        navigation.navigate({ view: "client", id: merged.id }),
+                    },
+                  }
+                );
+                changed();
+              })
+            }
+          />
+        )
       ) : dialog === "dispose" ? (
         <DisposalDialog
           client={named}

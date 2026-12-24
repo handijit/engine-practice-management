@@ -14,13 +14,17 @@ All notable changes to this package are documented here. The format follows
 - Ayarlar › Firma › "KDV oranı": `definePracticeProgram({ vatRate })` gives the program's own (20 % otherwise). A
   card, then its group, then the company gives a line its rate.
 - A goods receipt keeps its VAT by rate (`practice_goods_vat`), and takes the rate and the kuruş of the supplier's
-  paper under its lines. `stock.receive` takes `vatRate` on a line and `vatCorrections`; `goodsPaper`, `goodsSums`.
+  paper under its lines. `stock.receive` takes `vatRate` on a line and `vatCorrections`; The sums are domain-commercial-document's.
+  Peer domain-party ^1.20.0, domain-commercial-document ^2.26.0.
 
 - `billing.invoice.cancel`, "Faturayı iptal et": an invoice cut by mistake stays in the list as "İptal"; the debt and
   the payments stay, and the work is invoiced again.
 - "Fatura alıcısı": an invoice is made out to a firm or a relative while the debt and the payments stay with who
   pays. `billing.invoice.draft` takes `recipient`, `billing.invoice.recipients` lists who may be chosen,
   `billing.invoice.open` gives the `payer`; kept in `practice_invoice_payer`.
+- "Birleştirmeyi geri al" on the file that stayed: `party.duplicates.merged` gives the last file merged into it,
+  `party.duplicates.unmerge` gives every row back, a person's and an animal's. Refused once anything was written for
+  the one file; not offered for a merge an earlier version made. `mergeLeftovers` (`/testing`) checks a sector's tables.
 - "Numara ve tarih yeter" (`without_file`) on a paper a service asks for.
 - `party.enroll`: a new file with its owner or relative, who pays and the notice, written whole or not at all.
 - `calendar.book` takes `accepts`: what the client agreed to of a plan, written with the hour. "Kabul etti, randevu

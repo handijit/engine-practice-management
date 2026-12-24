@@ -759,7 +759,8 @@ describe("what is left of the corners", () => {
     expect(call("party.account.holder", { account: paidBy })).toMatchObject({
       name: "Oya Ak",
       files: [],
-      page: null,
+      // Who pays for nobody is found on the page of whose relative they are.
+      page: { view: "client", id: child.id },
     });
   });
 
