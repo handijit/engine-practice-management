@@ -17,7 +17,7 @@ All notable changes to this package are documented here. The format follows
   card, then its group, then the company gives a line its rate.
 - A goods receipt keeps its VAT by rate (`practice_goods_vat`), and takes the rate and the kuruş of the supplier's
   paper under its lines. `stock.receive` takes `vatRate` on a line and `vatCorrections`; the sums are domain-commercial-document's.
-  Peer domain-party ^1.20.0, domain-commercial-document ^2.26.0.
+  Peer domain-party ^1.21.0, domain-commercial-document ^2.26.0.
 - `billing.invoice.cancel`, "Faturayı iptal et": an invoice cut by mistake stays in the list as "İptal"; the debt and
   the payments stay, and the work is invoiced again.
 - "Fatura alıcısı": an invoice is made out to a firm or a relative while the debt and the payments stay with who
@@ -69,6 +69,8 @@ All notable changes to this package are documented here. The format follows
   end, a month to be counted), from Yardım either; app-kit says why.
 - "Kalan haklar" as of a day gone by gave today's rights: what was used, given back, sold or cancelled after the day
   is left out, and a right cancelled since is there. The rights of a file merged since are under the file that stayed.
+- "Borçlular" as of a day gone by gave today's debts, aged by that day: a debt, a payment or a payment taken back since
+  is not in it (domain-party 1.21). A charge cancelled as a mistake leaves its own day too.
 - A file's sheets give an encounter the hour it began (it was three hours early), and a form filled in between midnight
   and three its own day; so does the list of scale results.
 - A share of what was invoiced counted a cancelled invoice, and a period that was agreed was not corrected for it.

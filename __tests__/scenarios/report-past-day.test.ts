@@ -3,7 +3,7 @@ import { practiceReports } from "@handijitcom/engine-practice-management";
 import type { ReportDefinition } from "@handijitcom/report";
 import { describe, expect, it } from "vitest";
 
-import { DAY, openPractice } from "../support/practice";
+import { DAY, openPractice, tl } from "../support/practice";
 import type { Practice, Values } from "../support/practice";
 
 /** The filter of the one day a report is as of. */
@@ -187,5 +187,71 @@ describe("a report as of a day gone by", () => {
         rows: asOf(clinic, "entitlements", today),
       }))
     ).toEqual(said);
+  });
+
+  it("gives the debts as they were, whatever was owed, paid or taken back after it", () => {
+    const clinic = openPractice();
+    const { add, call } = clinic;
+    const exam = add("services.service", {
+      name: "Muayene",
+      sale_price: 10_000_000,
+      vat_rate: 1000,
+      duration: 30,
+    });
+    const [ayse, bora] = ["Ayşe Demir", "Bora Can"].map(
+      (name) => clinic.client(name).id
+    ) as [string, string];
+    const owe = (client: string, lira: number): string =>
+      call<{ id: string }>("billing.charge.add", {
+        client,
+        product: exam.id,
+        price: tl(lira),
+      }).id;
+    const collect = (client: string, lira: number): string =>
+      call<{ id: string }>("billing.collect", {
+        account: clinic.file(client).accountId,
+        amount: tl(lira),
+        method: "cash",
+      }).id;
+    let [first, paid, wrong] = ["", "", ""];
+    const days: readonly (() => void)[] = [
+      () => {
+        first = owe(ayse, 300);
+      },
+      () => owe(bora, 200),
+      () => {
+        paid = collect(ayse, 100);
+      },
+      () => owe(ayse, 500),
+      () =>
+        call("billing.collect.reverse", {
+          payment: paid,
+          reason: "Yanlış kişi",
+        }),
+      () => {
+        wrong = collect(bora, 200);
+      },
+      () =>
+        call("billing.collect.reverse", { payment: wrong, reason: "Yanlış" }),
+      () => collect(ayse, 800),
+    ];
+    const said = days.map((happens) => {
+      happens();
+      const today = new Date(clinic.clock.now).toISOString().slice(0, 10);
+      const rows = asOf(clinic, "debtors", today);
+      clinic.later(1);
+      return { today, rows };
+    });
+
+    expect(said.map(({ rows }) => rows.length)).toEqual([
+      1, 2, 2, 2, 2, 1, 2, 1,
+    ]);
+    expect(
+      said.map(({ today }) => ({ today, rows: asOf(clinic, "debtors", today) }))
+    ).toEqual(said);
+
+    // A charge written by mistake was never owed: it leaves its own day too, as it leaves the statement and the income.
+    call("billing.charge.cancel", { charge: first, reason: "Yanlış" });
+    expect(asOf(clinic, "debtors", DAY)).toEqual([]);
   });
 });
