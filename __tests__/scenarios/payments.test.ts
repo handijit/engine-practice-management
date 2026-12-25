@@ -641,6 +641,40 @@ describe("the day's end", () => {
     expect(till.payment(id).isTakenBack).toBe(true);
   });
 
+  it("keeps an expense on its day and takes it back on the day of the taking back", () => {
+    const till = openTill();
+    const kind = till.add("billing.expense-kind", { name: "Kırtasiye" });
+    till.collect(1000);
+    const spend = (): string =>
+      till.call<{ id: string }>("treasury.expense", {
+        amount: tl(200),
+        method: "cash",
+        kind: kind.id,
+      }).id;
+    const back = (movement: string) =>
+      till.call("treasury.movement.reverse", { movement, reason: "Yanlış" });
+    const outOf = (day: string): number =>
+      till
+        .engine()
+        .services.treasury.daySummary({ date: day })
+        .rows.reduce((sum, { out }) => sum + out, 0);
+    back(spend());
+    expect(outOf(DAY)).toBe(0);
+    const kept = spend();
+    till.closeDay();
+    till.later(1);
+    back(kept);
+    expect(outOf(DAY)).toBe(tl(200));
+    expect(
+      till
+        .call<{ rows: Values[] }>("treasury.movements", {
+          from: addDays(DAY, 1),
+          to: addDays(DAY, 1),
+        })
+        .rows.map(({ amount }) => amount)
+    ).toEqual([tl(200)]);
+  });
+
   it("knows what was spent and moved", () => {
     const till = openTill();
     const kind = till.add("billing.expense-kind", { name: "Kırtasiye" });

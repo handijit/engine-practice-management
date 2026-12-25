@@ -44,7 +44,9 @@ const REPORT_GROUPS: readonly ReportGroup[] = Object.freeze([
 const practiceReports = (
   term: Term,
   /** The sector's own reasons to call. */
-  followupKinds: readonly SectorFollowupKind[] = []
+  followupKinds: readonly SectorFollowupKind[] = [],
+  /** The company's day, read each time a report is; today in Turkey when it is not said. */
+  today?: () => string
 ): readonly ReportDefinition[] => [
   daily(term),
   cashDayReport({
@@ -54,7 +56,12 @@ const practiceReports = (
     kinds: [{ id: "refund" }],
   }),
   revenue(term),
-  debtorsReport({ id: "debtors", group: "billing", partyLabel: "Kim" }),
+  debtorsReport({
+    id: "debtors",
+    group: "billing",
+    partyLabel: "Kim",
+    ...(today === undefined ? {} : { today }),
+  }),
   institutions(term),
   commissions(term),
   occupancy(term),

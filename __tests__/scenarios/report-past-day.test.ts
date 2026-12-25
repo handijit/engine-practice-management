@@ -84,7 +84,7 @@ describe("a report as of a day gone by", () => {
         .filter((report) => dayOf(report) !== undefined)
         .map(({ id }) => id)
         .sort()
-    ).toEqual(["debtors", "entitlements"]);
+    ).toEqual(["entitlements"]);
   });
 
   it("gives the rights as they were, not what was used or sold since (R11)", () => {
@@ -207,7 +207,7 @@ describe("a report as of a day gone by", () => {
     ).toEqual(said);
   });
 
-  it("gives the debts as they were, whatever was owed, paid or taken back after it", () => {
+  it("is what the statements close with on that day, whatever was owed, paid or taken back after it", () => {
     const clinic = openPractice();
     const { add, call } = clinic;
     const exam = add("services.service", {
@@ -255,19 +255,32 @@ describe("a report as of a day gone by", () => {
       () => call("billing.charge.change", { charge: second, price: tl(350) }),
       () => call("billing.charge.cancel", { charge: second, reason: "Yanlış" }),
     ];
+    const closings = (to: string) =>
+      [ayse, bora].map((client) => {
+        const { closing, rows } = call<{ closing: number; rows: unknown[] }>(
+          "party.account.statement",
+          { account: clinic.file(client).accountId, to }
+        );
+        return { closing, count: rows.length };
+      });
     const said = days.map((happens) => {
       happens();
       const today = new Date(clinic.clock.now).toISOString().slice(0, 10);
-      const rows = asOf(clinic, "debtors", today);
+      const debtors = call<{ rows: unknown[] }>("dashboard.report.page", {
+        id: "debtors",
+        request: {},
+      }).rows.length;
+      const accounts = closings(today);
       clinic.later(1);
-      return { today, rows };
+      return { today, debtors, accounts };
     });
 
-    expect(said.map(({ rows }) => rows.length)).toEqual([
+    // The report is of the day it is read on.
+    expect(said.map(({ debtors }) => debtors)).toEqual([
       1, 2, 2, 2, 2, 1, 2, 1, 1, 0,
     ]);
-    expect(
-      said.map(({ today }) => ({ today, rows: asOf(clinic, "debtors", today) }))
-    ).toEqual(said);
+    expect(said.map(({ today }) => closings(today))).toEqual(
+      said.map(({ accounts }) => accounts)
+    );
   });
 });
