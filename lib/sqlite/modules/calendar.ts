@@ -47,6 +47,7 @@ import {
 } from "../calendar";
 import type { PracticeCalendar, Visit } from "../calendar";
 import { needFile } from "../client";
+import { ALL_DAY_CALENDAR, companyCalendar } from "../company-calendar";
 import { day, id, nothing, reason } from "../input";
 import { PRACTICE_TABLE } from "../schema";
 import { undoable } from "../undoable";
@@ -78,20 +79,12 @@ const holds = {
   resources: z.array(id).max(10).optional(),
 };
 
-/** The hours a new file is open: weekdays, until the user writes theirs. */
-const FIRST_HOURS = Object.fromEntries(
-  [1, 2, 3, 4, 5].map((weekday) => [
-    String(weekday),
-    [{ start: "09:00", end: "18:00" }],
-  ])
-);
 const NIGHT_AND_DAY = Object.fromEntries(
   [1, 2, 3, 4, 5, 6, 7].map((weekday) => [
     String(weekday),
     [{ start: "00:00", end: "00:00" }],
   ])
 );
-const ALL_DAY_CALENDAR = "Gece gündüz";
 /** How far ahead a make-up hour is looked for. */
 const MAKEUP_DAYS = 14;
 /** A question about a stretch of days asks for no more than this. */
@@ -333,15 +326,7 @@ const calendarModule = (
   const all = <Row>(sql: string, ...params: (string | number)[]): Row[] =>
     data.db.prepare(sql).all(...params) as Row[];
 
-  /** The practice's own calendar: made with a new file. */
-  const company = (): WorkingCalendar =>
-    scheduling.calendar.list().find(({ name }) => name !== ALL_DAY_CALENDAR) ??
-    scheduling.calendar.save({
-      name: "Çalışma saatleri",
-      hours: FIRST_HOURS,
-      // Whether a public holiday is worked is the practice's own to say.
-      observeHolidays: false,
-    });
+  const company = (): WorkingCalendar => companyCalendar(scheduling);
   data.transaction(company);
 
   // --- Reads ---------------------------------------------------------------------------------

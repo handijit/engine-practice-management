@@ -6,12 +6,13 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { practiceError } from "@handijitcom/engine-practice-management";
 import { z } from "zod";
 
-import { day, id } from "../input";
+import { nextOpenDay } from "../company-calendar";
+import { id, nothing } from "../input";
 import { recipientOf } from "../recipient";
 import { PRACTICE_TABLE } from "../schema";
 import type { PracticeWorld } from "../world";
 
-/** An appointment of the day asked, one row for each file that comes to it. */
+/** An appointment to be reminded of, one row for each file that comes to it. */
 type Coming = {
   readonly appointment: string;
   readonly client: string;
@@ -22,11 +23,12 @@ type Coming = {
 };
 
 /**
- * `messaging`: whom a ready text goes to, and who is still to be reminded of tomorrow. The
+ * `messaging`: whom a ready text goes to, and who is still to be reminded: from tomorrow to the
+ * next day the practice is open, so that nobody after a closed weekend is left out. The
  * program sends nothing: the user opens WhatsApp with the text and says it was sent.
  */
 const messagingModule = (world: PracticeWorld): OperationTable => {
-  const { clock, data, operations } = world;
+  const { clock, data, operations, services } = world;
   const appointments = createStore(data, PRACTICE_TABLE.appointment);
   const remindedOf = (json: string): Readonly<Record<string, string>> =>
     JSON.parse(json) as Record<string, string>;
@@ -37,13 +39,11 @@ const messagingModule = (world: PracticeWorld): OperationTable => {
       run: ({ client }) => recipientOf(world, client),
     }),
     "calendar.reminders.list": operation({
-      input: z.object({
-        /** Default tomorrow. */
-        date: day.optional(),
-      }),
-      run: ({ date = addDays(clock.today(), 1) }) => ({
-        date,
-        rows: (
+      input: nothing,
+      run: () => {
+        const from = addDays(clock.today(), 1);
+        const to = nextOpenDay(services.scheduling, clock.today());
+        const rows = (
           data.db
             .prepare(
               `SELECT t.id AS appointment, c.id AS client, ${clientNameSql("c")} AS who,
@@ -62,13 +62,14 @@ const messagingModule = (world: PracticeWorld): OperationTable => {
                  WHERE m.group_id = t.group_id AND m.deleted_at IS NULL AND m.left_on IS NULL))
                ORDER BY x.starts_at, c.display_name_sort, c.id`
             )
-            .all({ from: date, to: addDays(date, 1) } as never) as Coming[]
+            .all({ from, to: addDays(to, 1) } as never) as Coming[]
         ).map(({ reminded, ...row }) => ({
           ...row,
           remindedAt: remindedOf(reminded)[row.client] ?? null,
           recipient: recipientOf(world, row.client),
-        })),
-      }),
+        }));
+        return { from, to, rows };
+      },
     }),
     "calendar.reminded": operation({
       input: z.object({

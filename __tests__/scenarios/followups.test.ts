@@ -561,8 +561,7 @@ describe("a message", () => {
     const { ayse, book, call } = clinic;
     const appointment = book("2026-12-23");
     const rows = () =>
-      call<{ date: string; rows: Values[] }>("calendar.reminders.list", {})
-        .rows;
+      call<{ rows: Values[] }>("calendar.reminders.list", {}).rows;
     expect(rows()).toMatchObject([
       {
         appointment,
@@ -590,6 +589,52 @@ describe("a message", () => {
         client: ayse.id,
       })
     ).toBe("NOT_FOUND");
+  });
+});
+
+describe("whom to remind", () => {
+  type Listed = { from: string; to: string; rows: { startsAt: string }[] };
+  const listed = ({ call }: ReturnType<typeof openClinic>) => {
+    const { from, to, rows } = call<Listed>("calendar.reminders.list", {});
+    return [from, to, ...rows.map(({ startsAt }) => startsAt.slice(0, 10))];
+  };
+
+  // Tuesday 22 December is the clinic's first day; it is open Monday to Friday.
+  it.each([
+    ["Tuesday", 0, ["2026-12-23", "2026-12-23", "2026-12-23"]],
+    ["Wednesday", 1, ["2026-12-24", "2026-12-24", "2026-12-24"]],
+    ["Thursday", 2, ["2026-12-25", "2026-12-25", "2026-12-25"]],
+    [
+      "Friday",
+      3,
+      ["2026-12-26", "2026-12-28", "2026-12-26", "2026-12-27", "2026-12-28"],
+    ],
+    ["Saturday", 4, ["2026-12-27", "2026-12-28", "2026-12-27", "2026-12-28"]],
+    ["Sunday", 5, ["2026-12-28", "2026-12-28", "2026-12-28"]],
+    ["Monday", 6, ["2026-12-29", "2026-12-29", "2026-12-29"]],
+  ] as const)(
+    "is, on a %s, everyone up to the next open day",
+    (_name, days, expected) => {
+      const clinic = openClinic();
+      for (let on = 23; on <= 30; on += 1)
+        clinic.book(`2026-12-${String(on)}`, { override: "Acil" });
+      clinic.later(days);
+      expect(listed(clinic)).toEqual(expected);
+    }
+  );
+
+  it("passes over a holiday and a long weekend, and stays at tomorrow when no open day is near", () => {
+    const clinic = openClinic();
+    const close = (date: string) =>
+      clinic.call("calendar.closedDays.save", { date, name: "Tatil" });
+    close("2026-12-23");
+    expect(listed(clinic)).toEqual(["2026-12-23", "2026-12-24"]);
+    for (const date of ["2026-12-25", "2026-12-28", "2026-12-29"]) close(date);
+    clinic.later(2);
+    expect(listed(clinic)).toEqual(["2026-12-25", "2026-12-30"]);
+    for (let ahead = 1; ahead <= 14; ahead += 1)
+      close(addDays("2026-12-24", ahead));
+    expect(listed(clinic)).toEqual(["2026-12-25", "2026-12-25"]);
   });
 });
 

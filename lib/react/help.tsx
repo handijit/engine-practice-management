@@ -48,11 +48,13 @@ const helpOf = (
           Hizmeti seçince uygun saatler çıkar; birine basıp kaydedin. Randevuyu
           sürükleyerek taşır, tıklayıp gelmedi ya da iptal olarak
           işaretlersiniz; {work} açılınca geldi kendiliğinden yazılır. İptal
-          edince bekleme listesinde o saate uyanlar gösterilir. Çalışma saatleri
+          edince bekleme listesinde o saate uyanlar gösterilir.
+          Hatırlatılacaklar, yarından bir sonraki açık gününüze kadar olan
+          randevuları gösterir; cuma günü pazartesi de çıkar. Çalışma saatleri
           ve geç iptal ücreti {calendar} &gt; Kurallar&apos;dadır.
         </p>
       ),
-      keywords: ["randevu", "takvim", "iptal", "taşı", "bekleme"],
+      keywords: ["randevu", "takvim", "iptal", "taşı", "bekleme", "hatırlat"],
       screens: ["calendar", "today"],
       route: { view: "calendar" },
     }),

@@ -10,7 +10,7 @@ import { timeOf } from "../visit";
 import { Message, visitAsks } from "./message";
 import type { MessageTo, Recipient } from "./message";
 
-/** One who comes that day (`calendar.reminders.list`). */
+/** One who comes on those days (`calendar.reminders.list`). */
 type Coming = {
   readonly appointment: string;
   readonly client: string;
@@ -21,7 +21,16 @@ type Coming = {
   readonly recipient: Recipient;
 };
 
-/** Hatırlatılacaklar: tomorrow's appointments, each with its ready text. */
+/** "28 Aralık Pazartesi". */
+const dayOf = (startsAt: string): string =>
+  new Date(`${startsAt.slice(0, 10)}T00:00:00Z`).toLocaleDateString("tr-TR", {
+    day: "numeric",
+    month: "long",
+    weekday: "long",
+    timeZone: "UTC",
+  });
+
+/** Hatırlatılacaklar: the appointments up to the next open day, each with its ready text. */
 const RemindersDrawer = ({
   onClose,
 }: {
@@ -31,12 +40,13 @@ const RemindersDrawer = ({
   const [message, setMessage] = useState<MessageTo | null>(null);
   const list = useLoad(
     () =>
-      call<{ date: string; rows: readonly Coming[] }>(
+      call<{ from: string; to: string; rows: readonly Coming[] }>(
         "calendar.reminders.list",
         {}
       ),
     []
   );
+  const isOneDay = list.data === null || list.data.from === list.data.to;
   return (
     <>
       <Drawer
@@ -46,7 +56,7 @@ const RemindersDrawer = ({
         title={
           list.data === null
             ? "Hatırlatılacaklar"
-            : `Hatırlatılacaklar · ${formatDay(list.data.date)}`
+            : `Hatırlatılacaklar · ${isOneDay ? "" : `${formatDay(list.data.from)} – `}${formatDay(list.data.to)}`
         }
         testId="reminders"
       >
@@ -56,8 +66,22 @@ const RemindersDrawer = ({
           getRowKey={(row) => `${row.appointment}:${row.client}`}
           isLoading={list.isLoading && list.data === null}
           error={list.error}
-          emptyMessage="Yarın için randevu yok."
+          emptyMessage={
+            isOneDay
+              ? "Yarın için randevu yok."
+              : "Bir sonraki açık güne kadar randevu yok."
+          }
           columns={closed("page", [
+            ...(isOneDay
+              ? []
+              : [
+                  {
+                    key: "day",
+                    label: "Gün",
+                    isAlwaysVisible: true,
+                    render: (row: Coming) => dayOf(row.startsAt),
+                  },
+                ]),
             {
               key: "time",
               label: "Saat",

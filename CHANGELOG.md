@@ -6,6 +6,15 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-26
+
+### Changed
+
+- "Hatırlatılacaklar" goes up to the next day the practice is open, by its hours and its closed days: on a Friday
+  Monday's appointments are there too, each with its day. With no open day in 14 days it stays at tomorrow.
+  `calendar.reminders.list` answers `from` and `to`.
+- Peers app-kit ^8.22.4, domain-dynamic-form ^1.9.0, domain-party ^1.23.4, domain-treasury ^3.16.1.
+
 ## [1.2.0] - 2026-12-25
 
 ### Added
