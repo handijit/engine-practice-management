@@ -271,6 +271,29 @@ describe("a share of what was collected", () => {
     expect(clinic.call("billing.charge.open", { charge })).toBeDefined();
   });
 
+  it("goes back with the money of a day that was closed", () => {
+    const clinic = openPayroll({ basis: "collected" });
+    clinic.owe(1000);
+    const paid = clinic.collect(400);
+    const { tills } = clinic.call<{
+      tills: { summary: { session: { id: string }; expected: number } }[];
+    }>("treasury.session.read");
+    clinic.call("treasury.session.close", {
+      counts: tills.map(({ summary }) => ({
+        sessionId: summary.session.id,
+        counted: summary.expected,
+      })),
+    });
+    expect(clinic.pay(DECEMBER)).toBe(120);
+    clinic.approve(DECEMBER);
+    clinic.later(20);
+    clinic.call("billing.collect.reverse", { payment: paid, reason: "Yanlış" });
+    clinic.owe(3000);
+    clinic.collect(3000);
+    // The 3.000 pays the 400 again first: what is earned anew is of what was not paid for before.
+    expect(clinic.pay(JANUARY)).toBe(780);
+  });
+
   it("does not pay a month twice when the months are computed out of order", () => {
     const clinic = openPayroll({ basis: "collected" });
     clinic.owe(1000);

@@ -1,3 +1,4 @@
+import { countedMovementSql, takesBackSql } from "@handijitcom/domain-treasury";
 import type { ReportDefinition } from "@handijitcom/report";
 
 import { daysOf, SOURCE_DAYS } from "./common";
@@ -57,12 +58,14 @@ const daily = (term: Term): ReportDefinition => ({
           SELECT date, 1 AS visits, outcome = 'came' AS came, outcome = 'no_show' AS missed,
             outcome IN ('cancelled', 'late') AS cancelled, 0 AS charged, 0 AS collected FROM visit
           UNION ALL
-          SELECT charged_on, 0, 0, 0, 0, total, 0 FROM practice_charge
-          WHERE deleted_at IS NULL AND status = 'live' AND ${within("charged_on")}
+          SELECT changed_on, 0, 0, 0, 0, total, 0 FROM practice_charge_day
+          WHERE deleted_at IS NULL AND ${within("changed_on")}
           UNION ALL
-          SELECT date, 0, 0, 0, 0, 0, amount FROM treasury_movement
-          WHERE party_account_id IS NOT NULL AND kind IN ('collection', 'down_payment', 'refund')
-            AND ${within("date")})
+          SELECT m.date, 0, 0, 0, 0, 0, m.amount FROM treasury_movement m
+          LEFT JOIN treasury_movement o ON o.id = ${takesBackSql("m")}
+          WHERE m.party_account_id IS NOT NULL
+            AND COALESCE(o.kind, m.kind) IN ('collection', 'down_payment', 'refund')
+            AND ${countedMovementSql("m")} AND ${within("m.date")})
       SELECT date AS id, date, SUM(visits) AS visits, SUM(came) AS came, SUM(missed) AS missed,
         SUM(cancelled) AS cancelled, SUM(charged) AS charged, SUM(collected) AS collected
       FROM part GROUP BY date`,

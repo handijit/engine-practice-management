@@ -283,6 +283,7 @@ it("is offered beside a done message for nothing else", () => {
   expect(offered.toSorted()).toEqual([
     "party.${record}:restore",
     "party.${subject}:restore",
+    "plans.entitlement.restore",
     "staff.employee:restore",
   ]);
 });

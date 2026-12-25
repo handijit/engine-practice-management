@@ -231,6 +231,9 @@ const billingModule = (
         });
     }
   );
+  hooks.events.on("practice.package.restored", ({ saleId }) => {
+    charges.revive({ type: PACKAGE_SALE, id: saleId });
+  });
   hooks.events.on(
     "practice.usage.recorded",
     ({ clientId, on, price, product, quantity, usageId }) => {

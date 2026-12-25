@@ -202,7 +202,7 @@ const animalRecord = (world: PracticeWorld): RecordService => {
           : (data.db
               .prepare(
                 `SELECT display_name AS name FROM practice_client
-                 WHERE microchip = ? AND id <> ? AND deleted_at IS NULL`
+                 WHERE microchip = ? AND microchip <> '' AND id <> ? AND deleted_at IS NULL`
               )
               .get(chip, previous?.id ?? "") as { name: string } | undefined);
       if (holder !== undefined)

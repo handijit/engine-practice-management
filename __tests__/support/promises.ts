@@ -34,6 +34,15 @@ const PROMISES: readonly Invariant<TestWorld>[] = [
       CASE c.status WHEN 'live' THEN c.total - c.planned_share ELSE 0 END`
   ),
   promise(
+    "the days of a charge add up to it, and to nothing when it is cancelled",
+    `SELECT c.id, c.status, c.total, COALESCE(SUM(d.total), 0) AS written,
+        COALESCE(SUM(d.institution_share), 0) AS share, COALESCE(SUM(d.quantity), 0) AS pieces
+      FROM practice_charge c LEFT JOIN practice_charge_day d ON d.charge_id = c.id GROUP BY c.id
+      HAVING written <> CASE c.status WHEN 'live' THEN c.total ELSE 0 END
+        OR share <> CASE c.status WHEN 'live' THEN c.institution_share ELSE 0 END
+        OR pieces <> CASE c.status WHEN 'live' THEN c.quantity ELSE 0 END`
+  ),
+  promise(
     "the instalments of a plan are what its charges handed over",
     `SELECT p.id, p.status,
         COALESCE((SELECT SUM(i.amount) FROM billingschedule_installment i

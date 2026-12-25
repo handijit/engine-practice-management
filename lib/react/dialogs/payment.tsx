@@ -61,11 +61,16 @@ const PaymentDrawer = ({
         title={payment?.number == null ? kind : `${kind} ${payment.number}`}
         load={load}
         onClose={onClose}
-        primary={{
-          label: "Makbuzu yazdır",
-          isWrite: false,
-          onClick: () => void print({ output: "receipt", record: id }),
-        }}
+        // What took a receipt of a day still open back has no receipt of its own.
+        primary={
+          payment?.number == null
+            ? undefined
+            : {
+                label: "Makbuzu yazdır",
+                isWrite: false,
+                onClick: () => void print({ output: "receipt", record: id }),
+              }
+        }
         acts={
           payment === null || payment.isTakenBack
             ? []

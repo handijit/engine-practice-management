@@ -3,24 +3,25 @@ import type { ReportDefinition } from "@handijitcom/report";
 
 import { LAB_STATUSES } from "../records/labwork";
 import { LOT_STATUSES } from "../records/stock";
-import { MONTH_FILTER, staffFilter, TODAY_FILTER, wordOf } from "./common";
+import { MONTH_FILTER, staffFilter, wordOf } from "./common";
 import type { Term } from "./common";
 
-/** What the work was worth, by what was done and who did it (R07). */
+/** What the work was worth, by what was done and who did it (R07); a change is the day's it was made. */
 const revenue = (term: Term): ReportDefinition => ({
   id: "revenue",
   group: "billing",
   title: "Yapılan iş ve ciro",
   description: `Ücretler, ${term("service").toLocaleLowerCase("tr")} ve ${term("staff").toLocaleLowerCase("tr")} başına.`,
   keywords: "ciro gelir hizmet uzman ücret satış",
-  source: `SELECT x.id AS id, x.charged_on AS date, ${clientNameSql("c")} AS client_name,
+  source: `SELECT d.id AS id, d.changed_on AS date, ${clientNameSql("c")} AS client_name,
       c.display_name_sort AS client_sort, p.name AS service, COALESCE(e.name, '') AS staff,
-      x.staff_id AS staff_id, x.quantity AS quantity, x.discount AS discount,
-      x.institution_share AS institution_share, x.client_share AS client_share, x.total AS total
-    FROM practice_charge x JOIN practice_client c ON c.id = x.client_id
+      x.staff_id AS staff_id, d.quantity AS quantity, d.discount AS discount,
+      d.institution_share AS institution_share, d.client_share AS client_share, d.total AS total
+    FROM practice_charge_day d JOIN practice_charge x ON x.id = d.charge_id JOIN practice_client c ON c.id = x.client_id
     JOIN product_product p ON p.id = x.product_id
     LEFT JOIN employee_staff e ON e.id = x.staff_id
-    WHERE x.deleted_at IS NULL AND x.status = 'live'`,
+    WHERE d.deleted_at IS NULL
+      AND (d.quantity <> 0 OR d.discount <> 0 OR d.institution_share <> 0 OR d.total <> 0)`,
   rowKey: "id",
   fields: ["client_sort", "staff_id"],
   columns: [
@@ -81,16 +82,22 @@ const institutions = (term: Term): ReportDefinition => ({
   title: "Kurum alacağı",
   description: "Kurumların payına düşen tutar ve ödenmemiş kalan.",
   keywords: "kurum sigorta alacak anlaşmalı dönem",
-  source: `SELECT x.id AS id, x.charged_on AS date, a.name AS institution,
+  source: `SELECT d.id AS id, d.changed_on AS date, a.name AS institution,
       k.name_sort AS institution_sort, ${clientNameSql("c")} AS client_name,
-      c.display_name_sort AS client_sort, p.name AS service, x.total AS total,
-      x.institution_share AS share, COALESCE((SELECT SUM(o.open_amount) FROM party_movement m
+      c.display_name_sort AS client_sort, p.name AS service, d.total AS total,
+      d.institution_share AS share,
+      -- What is still open is one amount, beside the first day of the charge.
+      CASE WHEN d.id = (SELECT f.id FROM practice_charge_day f WHERE f.charge_id = d.charge_id
+          AND f.institution_account_id = d.institution_account_id AND f.institution_share <> 0
+        ORDER BY f.changed_on, f.id LIMIT 1) THEN COALESCE((SELECT SUM(o.open_amount) FROM party_movement m
         JOIN party_open_item o ON o.movement_id = m.id WHERE m.source_type = 'practice.charge'
-          AND m.source_id = x.id AND m.account_id = x.institution_account_id AND m.side = 'debit'), 0) AS open
-    FROM practice_charge x JOIN party_account a ON a.id = x.institution_account_id
+          AND m.source_id = x.id AND m.account_id = d.institution_account_id AND m.side = 'debit'), 0) ELSE 0 END AS open
+    FROM practice_charge_day d JOIN practice_charge x ON x.id = d.charge_id
+    JOIN party_account a ON a.id = d.institution_account_id
     JOIN party_contact k ON k.id = a.contact_id
     JOIN practice_client c ON c.id = x.client_id JOIN product_product p ON p.id = x.product_id
-    WHERE x.deleted_at IS NULL AND x.status = 'live'`,
+    WHERE d.deleted_at IS NULL
+      AND (d.quantity <> 0 OR d.discount <> 0 OR d.institution_share <> 0 OR d.total <> 0)`,
   rowKey: "id",
   fields: ["institution_sort", "client_sort"],
   columns: [
@@ -244,7 +251,7 @@ const stock = (term: Term): ReportDefinition => ({
   sort: { key: "name", direction: "asc" },
 });
 
-/** The lots by their last day, and to whom each went: a recall is answered from here (R15). */
+/** The lots by their last day, as they are today, and to whom each went: a recall is answered from here (R15). */
 const lots = (term: Term): ReportDefinition => ({
   id: "lots",
   group: "stock",
@@ -252,15 +259,14 @@ const lots = (term: Term): ReportDefinition => ({
   description:
     "Lotların son kullanma günü, eldeki miktarı ve kime kullanıldığı.",
   keywords: "lot skt son kullanma geri çağırma",
-  source: ({ today }) => ({
-    sql: `SELECT l.id AS id, q.name AS name, q.name_sort AS name_sort, l.lot_no AS lot_no,
+  source: `SELECT l.id AS id, q.name AS name, q.name_sort AS name_sort, l.lot_no AS lot_no,
         l.expires_on AS expires_on, u.symbol AS unit,
-        COALESCE((SELECT SUM(b.quantity) FROM stock_balance b WHERE b.lot_key = l.id), 0) AS quantity,
-        CASE WHEN l.expires_on < ?1 THEN 'expired' WHEN l.expires_on <= date(?1, '+30 days') THEN 'soon'
-          WHEN l.expires_on <= date(?1, '+90 days') THEN 'later' ELSE 'ok' END AS state,
+        COALESCE((SELECT SUM(b.quantity) FROM stock_balance b WHERE b.lot_key = l.id AND b.lot_key <> ''), 0) AS quantity,
+        CASE WHEN l.expires_on < n.day THEN 'expired' WHEN l.expires_on <= date(n.day, '+30 days') THEN 'soon'
+          WHEN l.expires_on <= date(n.day, '+90 days') THEN 'later' ELSE 'ok' END AS state,
         ${wordOf(
-          `CASE WHEN l.expires_on < ?1 THEN 'expired' WHEN l.expires_on <= date(?1, '+30 days') THEN 'soon'
-          WHEN l.expires_on <= date(?1, '+90 days') THEN 'later' ELSE 'ok' END`,
+          `CASE WHEN l.expires_on < n.day THEN 'expired' WHEN l.expires_on <= date(n.day, '+30 days') THEN 'soon'
+          WHEN l.expires_on <= date(n.day, '+90 days') THEN 'later' ELSE 'ok' END`,
           LOT_STATUSES
         )} AS state_label,
         COALESCE((SELECT GROUP_CONCAT(DISTINCT c.display_name) FROM stock_movement m
@@ -268,9 +274,8 @@ const lots = (term: Term): ReportDefinition => ({
           JOIN practice_client c ON c.id = w.client_id
           WHERE m.lot_id = l.id AND m.source_type = 'practice.usage'), '') AS given_to
       FROM stock_lot l JOIN product_product q ON q.id = l.product_id
+      CROSS JOIN (SELECT practice_today() AS day) n
       LEFT JOIN product_unit u ON u.id = q.base_unit_id WHERE l.deleted_at IS NULL`,
-    params: [today as string],
-  }),
   rowKey: "id",
   fields: ["name_sort", "unit", "state"],
   columns: [
@@ -295,30 +300,27 @@ const lots = (term: Term): ReportDefinition => ({
       column: "state",
       options: LOT_STATUSES,
     },
-    TODAY_FILTER,
   ],
   sort: { key: "expires_on", direction: "asc" },
 });
 
-/** What the laboratories have, what is late and what it cost (R16). */
+/** What the laboratories have today, what is late and what it cost (R16). */
 const labwork = (term: Term): ReportDefinition => ({
   id: "labwork",
   group: "labwork",
   title: "Laboratuvar işleri",
   description: "Gönderilen işler, gecikme günü ve maliyeti.",
   keywords: "laboratuvar iş gecikme protez maliyet",
-  source: ({ today }) => ({
-    sql: `SELECT o.id AS id, o.sent_on AS date, ${clientNameSql("c")} AS client_name,
+  source: `SELECT o.id AS id, o.sent_on AS date, ${clientNameSql("c")} AS client_name,
         c.display_name_sort AS client_sort, a.name AS laboratory, o.work_type AS work_type,
         o.expected_on AS expected_on, o.returned_on AS returned_on,
-        CASE WHEN COALESCE(o.returned_on, ?1) > o.expected_on AND o.status <> 'cancelled'
-          THEN CAST(julianday(COALESCE(o.returned_on, ?1)) - julianday(o.expected_on) AS INTEGER)
+        CASE WHEN COALESCE(o.returned_on, n.day) > o.expected_on AND o.status <> 'cancelled'
+          THEN CAST(julianday(COALESCE(o.returned_on, n.day)) - julianday(o.expected_on) AS INTEGER)
           ELSE 0 END AS late_days,
         ${wordOf("o.status", LAB_STATUSES)} AS state, o.status AS status, o.cost AS cost, 1 AS works
       FROM practice_lab_order o JOIN practice_client c ON c.id = o.client_id
-      JOIN party_account a ON a.id = o.lab_account_id WHERE o.deleted_at IS NULL`,
-    params: [today as string],
-  }),
+      JOIN party_account a ON a.id = o.lab_account_id
+      CROSS JOIN (SELECT practice_today() AS day) n WHERE o.deleted_at IS NULL`,
   rowKey: "id",
   fields: ["client_sort", "status"],
   columns: [
@@ -353,7 +355,6 @@ const labwork = (term: Term): ReportDefinition => ({
       column: "status",
       options: LAB_STATUSES,
     },
-    TODAY_FILTER,
   ],
   groupings: [
     {

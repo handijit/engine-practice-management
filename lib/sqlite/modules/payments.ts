@@ -1,3 +1,4 @@
+import { countedMovementSql } from "@handijitcom/domain-treasury";
 import type { Movement } from "@handijitcom/domain-treasury";
 import type { RecordService } from "@handijitcom/engine-kit";
 import {
@@ -22,7 +23,7 @@ import { day, id, kurus, optionalText, reason } from "../input";
 import { ACCRUAL_TYPE, lineLabel } from "../instalments";
 import type { PracticeInstalments } from "../instalments";
 import type { PracticeCharges } from "../charges";
-import { PAY_METHODS } from "../money";
+import { isGivenBack, PAY_METHODS } from "../money";
 import type { PracticeMoney } from "../money";
 import type { PracticeWorld } from "../world";
 
@@ -66,19 +67,21 @@ const paymentRecord = ({ data }: PracticeWorld): RecordService => {
       SELECT 1 FROM treasury_movement b WHERE b.document_ref_type = 'treasury.movement'
         AND b.document_ref_id = t.id AND b.reversed_by IS NULL)
     THEN 'taken_back' ELSE 'live' END`;
+  const kind = "CASE WHEN t.reversal_of IS NULL THEN t.kind ELSE 'refund' END";
   return readOnly(
     tableView(data, {
       table: TREASURY_TABLES.movement,
-      select: `t.date AS date, t.number AS number, t.party_name AS payer, t.party_account_id AS account, t.kind AS kind,
+      select: `t.date AS date, t.number AS number, t.party_name AS payer, t.party_account_id AS account, ${kind} AS kind,
         t.method AS method, ABS(t.amount) AS amount, t.description AS note,
         ${status} AS payment_status`,
-      where: `t.party_account_id IS NOT NULL AND t.reversal_of IS NULL
+      // What was taken back on a later day is there on both days.
+      where: `t.party_account_id IS NOT NULL AND (t.reversal_of IS NULL OR ${countedMovementSql("t")})
         AND t.kind IN ('collection','down_payment','refund')`,
       name: "t.created_at",
       sorts: { date: "t.date" },
       filters: {
         method: (value) => inClause("t.method", value),
-        kind: (value) => inClause("t.kind", value),
+        kind: (value) => inClause(kind, value),
         date: (value) => rangeClause("t.date", value),
       },
     }),
@@ -277,20 +280,21 @@ const paymentsModule = (
       "billing.payment.open": operation({
         input: z.object({ payment: id }),
         run: ({ payment }) => {
-          const row = money.payment(payment);
+          const row = money.movement(payment);
+          const isBack = isGivenBack(row);
           return {
             id: row.id,
             number: row.number,
-            kind: row.kind,
+            kind: isBack ? "refund" : row.kind,
             method: row.method,
             amount: row.amount,
-            refundable: money.refundable(payment),
+            refundable: isBack ? 0 : money.refundable(payment),
             date: row.date,
             payer: row.partyName,
             account: row.partyAccountId,
             note: row.description,
             isTakenBack: row.reversedBy !== null || row.takenBackBy !== null,
-            canTakeBack: money.canTakeBack(payment),
+            canTakeBack: !isBack && money.canTakeBack(payment),
             paid: ledger
               .allocations(row.partyMovementId as never)
               .map(({ amount, debitId }) => ({ debt: debitId, amount })),

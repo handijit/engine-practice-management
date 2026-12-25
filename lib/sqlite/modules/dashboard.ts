@@ -20,6 +20,8 @@ const dashboardModule = (
   more: () => readonly ReportDefinition[]
 ): OperationTable => {
   registerReportFunctions(db.raw);
+  // The day of a report that only knows today's state.
+  db.raw.function("practice_today", () => clock.today());
   // Read at every use: the file's kind of practice gives them their words.
   const definitions = () => [
     ...practiceReports(program.term, program.followups).filter(

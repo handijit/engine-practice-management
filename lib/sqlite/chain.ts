@@ -30,6 +30,7 @@ import type {
 } from "@handijitcom/engine-kit/sqlite";
 
 import {
+  CHARGE_DAYS_SQL,
   ENGINE,
   PRACTICE_SCHEMA_V1_SQL,
   PRACTICE_SCHEMA_V2_SQL,
@@ -74,6 +75,7 @@ const PRACTICE_MODULE: EngineModule = defineEngineModule({
         companyRate: () => DEFAULT_VAT_RATE as Pct2,
       });
     },
+    CHARGE_DAYS_SQL,
   ],
 });
 

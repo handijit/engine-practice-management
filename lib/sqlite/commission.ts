@@ -90,11 +90,11 @@ const createCommission = ({
          WHERE m.source_type = '${ACCRUAL_TYPE}' AND (a.date BETWEEN ?1 AND ?2 OR a.created_at >= ?3)
        UNION SELECT l.origin_id FROM commercialdocument_document d
          JOIN commercialdocument_line l ON l.document_id = d.id
-         WHERE l.origin_type = '${CHARGE}' AND d.type IN ('${INVOICE}', '${RETURN}')
+         WHERE l.origin_type = '${CHARGE}' AND l.deleted_at IS NULL AND d.type IN ('${INVOICE}', '${RETURN}')
            AND (d.date BETWEEN ?1 AND ?2 OR d.finalized_at >= ?3)
        UNION SELECT l.origin_id FROM commercialdocument_event v
          JOIN commercialdocument_line l ON l.document_id = v.document_id
-         WHERE l.origin_type = '${CHARGE}' AND v.kind IN ('cancelled', 'rejected')
+         WHERE l.origin_type = '${CHARGE}' AND l.deleted_at IS NULL AND v.kind IN ('cancelled', 'rejected')
            AND (v.date BETWEEN ?1 AND ?2 OR v.created_at >= ?3)
      )
      SELECT '${CHARGE}' AS type, c.id AS id, c.staff_id AS staff, c.product_id AS service,
@@ -154,7 +154,7 @@ const createCommission = ({
          WHERE r.source_line_id = l.id AND b.type = '${RETURN}' AND b.finalized_at IS NOT NULL
            AND b.date <= ?2), 0)), 0) AS amount
      FROM commercialdocument_line l JOIN commercialdocument_document d ON d.id = l.document_id
-     WHERE l.origin_type = '${CHARGE}' AND l.origin_id = ?1 AND d.type = '${INVOICE}'
+     WHERE l.origin_type = '${CHARGE}' AND l.origin_id = ?1 AND l.deleted_at IS NULL AND d.type = '${INVOICE}'
        AND d.finalized_at IS NOT NULL AND d.date <= ?2
        AND NOT EXISTS (SELECT 1 FROM commercialdocument_event v WHERE v.document_id = d.id
          AND v.kind IN ('cancelled', 'rejected') AND v.date <= ?2)`

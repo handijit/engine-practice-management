@@ -41,6 +41,15 @@ type ChargeRow = {
   readonly planned_share: number;
 };
 
+/** What a day adds up of a charge. */
+const DAY_SUMS = [
+  "quantity",
+  "discount",
+  "institution_share",
+  "client_share",
+  "total",
+] as const;
+
 type ChargeSource = { readonly type: string; readonly id: string };
 
 type ChargeInput = {
@@ -94,6 +103,8 @@ type PracticeCharges = {
   readonly openShare: (row: ChargeRow) => number;
   /** Takes a charge back: nobody owes it, and what was paid of it pays the next debt. */
   readonly cancel: (id: string, reason: string) => void;
+  /** Puts back what `cancel` took from a source: owed again from today, by its own payment day. */
+  readonly revive: (source: ChargeSource) => void;
   /** The institution whose policy covers the file on a day; the newest one of several. */
   readonly institutionOn: (clientId: string, on: string) => string | null;
 };
@@ -105,6 +116,7 @@ const createCharges = (
   const { clock, data, services, settings } = world;
   const { ledger } = services.party;
   const table = createStore(data, PRACTICE_TABLE.charge);
+  const days = createStore(data, PRACTICE_TABLE.charge_day);
   const isService = data.db.prepare(
     "SELECT 1 FROM practice_service WHERE id = ?"
   );
@@ -113,6 +125,13 @@ const createCharges = (
      WHERE client_id = ?1 AND deleted_at IS NULL
        AND COALESCE(valid_from, ?2) <= ?2 AND COALESCE(valid_to, ?2) >= ?2
      ORDER BY created_at DESC, id DESC LIMIT 1`
+  );
+
+  /** The last payment day a charge had, whether it is owed now or not. */
+  const lastDue = data.db.prepare(
+    `SELECT d.due_on AS day FROM party_item_due d JOIN party_movement m ON m.id = d.movement_id
+     WHERE m.source_type = '${CHARGE_TYPE}' AND m.source_id = ?
+     ORDER BY d.updated_at DESC, d.id DESC LIMIT 1`
   );
 
   const rowOf = (row: Row | undefined): ChargeRow => {
@@ -197,6 +216,28 @@ const createCharges = (
       .sourceDebts({ sourceType: CHARGE_TYPE, sourceId: charge })
       .filter(({ movement }) => movement.accountId === account);
 
+  /** Adds a charge to what a day wrote of it, or takes it from there. */
+  const writeDay = (row: ChargeRow, sign: -1 | 1, on: string): void => {
+    const { institution_account_id: institution } = row;
+    const [known] = days.list({
+      where: "charge_id = ? AND changed_on = ? AND institution_account_id IS ?",
+      params: [row.id, on, institution],
+    });
+    const sumOf = (column: (typeof DAY_SUMS)[number]): number =>
+      ((known?.[column] ?? 0) as number) + sign * row[column];
+    const sums = Object.fromEntries(
+      DAY_SUMS.map((column) => [column, sumOf(column)])
+    );
+    if (known === undefined)
+      days.insert({
+        charge_id: row.id,
+        changed_on: on,
+        institution_account_id: institution,
+        ...sums,
+      });
+    else days.update(known["id"] as string, known["version"] as number, sums);
+  };
+
   /** The debts of a charge, each on its payer's account; none for one taken back. */
   const settle = (row: ChargeRow, dueOn?: string): void => {
     const debts = new Map<AccountId, never>();
@@ -216,6 +257,8 @@ const createCharges = (
       sourceId: row.id,
       date: row.charged_on,
       debts,
+      // What was owed on the days before stays; the difference is today's.
+      reversedOn: clock.today(),
     });
     if (dueOn !== undefined && row.client_share > 0) {
       // What an advance has paid already waits for no day.
@@ -263,6 +306,7 @@ const createCharges = (
           prices.resolve({ service: product, institution, date: on }).price,
       }),
     });
+    writeDay(rowOf(row), 1, on);
     settle(
       rowOf(row),
       dueOn ?? addDays(on, settings.read("billing.dueDays") as number)
@@ -282,29 +326,30 @@ const createCharges = (
 
   const change: PracticeCharges["change"] = (id, patch) => {
     const row = needFree(needLive(id));
-    settle(
-      rowOf(
-        table.update(
-          id,
-          row.version,
-          amountsOf({
-            product: row.product_id,
-            quantity: patch.quantity ?? row.quantity / 10_000,
-            price: patch.price ?? rescale(row.unit_price, 4, 2),
-            discount: patch.discount ?? row.discount,
-            institution:
-              patch.institution === undefined
-                ? row.institution_account_id
-                : patch.institution,
-            // What it paid whole it goes on paying whole, until another one is named.
-            isInstitutions:
-              patch.institution === undefined &&
-              row.institution_share > 0 &&
-              row.client_share === 0,
-          })
-        )
+    const changed = rowOf(
+      table.update(
+        id,
+        row.version,
+        amountsOf({
+          product: row.product_id,
+          quantity: patch.quantity ?? row.quantity / 10_000,
+          price: patch.price ?? rescale(row.unit_price, 4, 2),
+          discount: patch.discount ?? row.discount,
+          institution:
+            patch.institution === undefined
+              ? row.institution_account_id
+              : patch.institution,
+          // What it paid whole it goes on paying whole, until another one is named.
+          isInstitutions:
+            patch.institution === undefined &&
+            row.institution_share > 0 &&
+            row.client_share === 0,
+        })
       )
     );
+    writeDay(row, -1, clock.today());
+    writeDay(changed, 1, clock.today());
+    settle(changed);
   };
 
   return {
@@ -337,11 +382,23 @@ const createCharges = (
     },
     cancel: (id, reason) => {
       const row = needFree(needLive(id));
+      writeDay(row, -1, clock.today());
       settle(
         rowOf(
           table.update(id, row.version, { status: "cancelled" }, { reason })
         )
       );
+    },
+    revive: ({ type, id }) => {
+      for (const { id: charge, version } of table.list({
+        where: "source_type = ? AND source_id = ? AND status = 'cancelled'",
+        params: [type, id],
+      }) as unknown as ChargeRow[]) {
+        const row = rowOf(table.update(charge, version, { status: "live" }));
+        writeDay(row, 1, clock.today());
+        const due = lastDue.get(charge) as { day: string } | undefined;
+        settle(row, due?.day);
+      }
     },
     institutionOn,
   };

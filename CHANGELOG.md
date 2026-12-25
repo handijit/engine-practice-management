@@ -47,8 +47,14 @@ All notable changes to this package are documented here. The format follows
 - A printed paper keeps its look (doc-template 1.8): a later theme changes none that is out. The papers of 1.0.0,
   whose look the file does not hold, get that version's (`first-look-1.0.0.ts`).
 
+- "Sil" on a right given by mistake (`plans.entitlement.remove`), while nobody used it; a used one stays and says why.
+  "Geri al" brings it back, and a package cancelled before its first use too, with its charge and its payment day
+  (`plans.entitlement.restore`, the event `practice.package.restored`).
+
 ### Changed
 
+- "Lot ve son kullanma" and "Laboratuvar işleri" say today's state and no longer ask for a day: what they show was
+  never kept by day.
 - "KDV oranı" is under "Diğer bilgiler" on a card, and may be left empty. A card whose rate was the company's
   follows the company from now on; one with another rate keeps it.
 - A choice of a person, a product, a service or a branch offers the ones in use.
@@ -70,7 +76,14 @@ All notable changes to this package are documented here. The format follows
 - "Kalan haklar" as of a day gone by gave today's rights: what was used, given back, sold or cancelled after the day
   is left out, and a right cancelled since is there. The rights of a file merged since are under the file that stayed.
 - "Borçlular" as of a day gone by gave today's debts, aged by that day: a debt, a payment or a payment taken back since
-  is not in it (domain-party 1.21). A charge cancelled as a mistake leaves its own day too.
+  is not in it.
+- A charge changed or cancelled on a later day changed the past: its own day stays as it was in the statement, in "Yapılan
+  iş ve ciro", "Kurum alacağı" and "Günlük özet", and the difference is written on the day of the change. Its age and its
+  payment day stay. Within its own day it is as if it had always been so. Kept in `practice_charge_day`.
+- Money taken back on a later day is seen on both days, in "Günlük özet" and in Tahsilatlar (domain-treasury 3.16).
+- The lots' stock, a charge's invoices, a microchip and a package's sale are found by their index in a file without
+  statistics.
+- A refund in Tahsilatlar opened with "Tahsilat bulunamadı."; it opens with its receipt.
 - A branch that is no longer used left the list for good; it stays there and can be taken back into use.
 - A rule of what an institution pays opened under an id; it is called by the institution and the service.
 - A file's sheets give an encounter the hour it began (it was three hours early), and a form filled in between midnight

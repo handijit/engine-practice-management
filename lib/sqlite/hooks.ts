@@ -64,6 +64,10 @@ type PracticeEvent =
     }
   /** A sold package was taken back with this many of its sessions used. */
   | {
+      readonly type: "practice.package.restored";
+      readonly saleId: string;
+    }
+  | {
       readonly type: "practice.package.cancelled";
       readonly saleId: string;
       readonly clientId: string;

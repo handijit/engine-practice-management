@@ -16,6 +16,7 @@ const FOLLOWUPS = "reminder_followup";
 const PARTS: readonly SamplePart[] = [
   ["practice_appointment", "source_id"],
   ["practice_charge", "source_id"],
+  ["practice_charge_day", "charge_id"],
   ["practice_client", "contact_id"],
   ["practice_client_group_member", "group_id"],
   ["practice_coverage", "client_id"],

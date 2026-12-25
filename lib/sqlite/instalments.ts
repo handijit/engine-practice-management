@@ -226,7 +226,7 @@ const createInstalments = (
         .prepare(
           `SELECT a.party_movement_id AS debt FROM billingschedule_installment i
            JOIN billingschedule_accrual a ON a.id = i.accrual_id
-           WHERE i.plan_id = ? AND i.kind = 'down_payment'`
+           WHERE i.plan_id = ? AND i.kind = 'down_payment' AND i.deleted_at IS NULL`
         )
         .get(plan.id) as { debt: string } | undefined;
       const paid =

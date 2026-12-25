@@ -40,6 +40,8 @@ type PracticeMoney = {
     readonly method: PayMethod;
     readonly note: string;
   }) => Movement;
+  /** Money that came from a client or an institution, or went back to one. */
+  readonly movement: (id: string) => MovementListRow;
   /** A receipt as a page shows it, with how it may be taken back. */
   readonly payment: (id: string) => MovementListRow;
   /** What of a receipt can still be given back. */
@@ -57,6 +59,10 @@ type PracticeMoney = {
   readonly takeBack: (id: string, reason: string) => readonly Movement[];
 };
 
+/** Whether it is money that went back: a refund, or the line that took a receipt back. */
+const isGivenBack = ({ amount }: Pick<MovementListRow, "amount">): boolean =>
+  amount < 0;
+
 /** The money of the practice: domain-treasury's receipts over domain-party's one ledger. */
 const createMoney = ({
   clock,
@@ -64,13 +70,19 @@ const createMoney = ({
 }: Pick<PracticeWorld, "clock" | "services">): PracticeMoney => {
   const { ledger } = party;
 
-  const payment: PracticeMoney["payment"] = (id) => {
+  const movement: PracticeMoney["movement"] = (id) => {
     const [row] = treasury.movements({ ids: [id as never] }).rows;
     if (
       row === undefined ||
       row.partyAccountId === null ||
-      !["collection", "down_payment"].includes(row.kind)
+      !["collection", "down_payment", "refund"].includes(row.kind)
     )
+      throw practiceError("NOT_FOUND", "Tahsilat bulunamadı.");
+    return row;
+  };
+  const payment: PracticeMoney["payment"] = (id) => {
+    const row = movement(id);
+    if (isGivenBack(row))
       throw practiceError("NOT_FOUND", "Tahsilat bulunamadı.");
     return row;
   };
@@ -200,6 +212,7 @@ const createMoney = ({
   return {
     collect,
     deposit,
+    movement,
     payment,
     refundable,
     refund,
@@ -224,4 +237,4 @@ const createMoney = ({
 };
 
 export type { DebtPart, PayMethod, PracticeMoney };
-export { createMoney, PAY_METHODS };
+export { createMoney, isGivenBack, PAY_METHODS };

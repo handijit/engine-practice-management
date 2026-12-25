@@ -1,4 +1,7 @@
-import type { Consumption } from "@handijitcom/domain-entitlement";
+import type {
+  Consumption,
+  EntitlementPackage,
+} from "@handijitcom/domain-entitlement";
 import { PRACTICE_RECORD_TYPES } from "@handijitcom/engine-practice-management";
 
 import type { PracticeServices } from "./services";
@@ -18,7 +21,10 @@ type GivenRight = {
   readonly amount: number;
   readonly from: string;
   readonly to: string | null;
-  /** What gave it, so that it can be taken back; one right for each id. */
+  /**
+   * What gave it, so that it can be taken back; one right for each id. A sector's id says what of
+   * its own gave it (`<report>|<service>|<month>`): a bare id is a right given by hand.
+   */
   readonly id: string;
   readonly note?: string;
 };
@@ -61,6 +67,15 @@ type PracticeRights = {
 const kindOf = (service: string): string => `s${service.replaceAll("-", "")}`;
 const serviceOf = (kind: string): string =>
   kind.slice(1).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/u, "$1-$2-$3-$4-$5");
+
+const BY_HAND = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}(?:\|\d{4}-\d{2})?$/u;
+/** Whether a right was given by hand; a package and a sector's record take theirs back themselves. */
+const isByHand = ({
+  sourceId,
+  sourceType,
+}: Pick<EntitlementPackage, "sourceId" | "sourceType">): boolean =>
+  sourceType !== ENTITLEMENT_SOURCES.package &&
+  BY_HAND.test(sourceId as string);
 
 const createRights = ({
   entitlement,
@@ -134,4 +149,4 @@ const createRights = ({
 };
 
 export type { GivenRight, PracticeRights };
-export { createRights, ENTITLEMENT_SOURCES, kindOf, serviceOf };
+export { createRights, ENTITLEMENT_SOURCES, isByHand, kindOf, serviceOf };

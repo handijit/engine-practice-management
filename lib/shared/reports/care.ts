@@ -84,7 +84,7 @@ const planDecisions = (term: Term): ReportDefinition => ({
  * The rights that were bought or given, how much of each is used, and until when (R11), as they
  * stood on the day asked for: what was sold, used or closed after it is not there yet, and what
  * was taken back after it still is. A right written for an earlier day counts from that day. The
- * rights of a file merged since are named by the file that stayed.
+ * one deleted and put back is one right, never away. The rights of a file merged since are named by the file that stayed.
  */
 const entitlements = (term: Term): ReportDefinition => ({
   id: "entitlements",
@@ -94,9 +94,12 @@ const entitlements = (term: Term): ReportDefinition => ({
     "Satılan ve verilen seans hakları; kullanılan, kalan ve süresi dolanlar.",
   keywords: "seans hak paket kalan biten süresi",
   source: ({ today }) => ({
-    sql: `WITH stood AS (
+    sql: `WITH newest AS (SELECT MAX(id) AS id FROM entitlement_package
+          GROUP BY COALESCE(source_key, id)),
+      stood AS (
         SELECT m.package_id AS package_id, m.kind AS kind, m.units AS units, m.extend_days AS extend_days
-        FROM entitlement_movement m JOIN entitlement_package k ON k.id = m.package_id
+        FROM entitlement_movement m JOIN newest w ON w.id = m.package_id
+        JOIN entitlement_package k ON k.id = m.package_id
         LEFT JOIN entitlement_movement r ON r.id = m.reversed_by
         WHERE m.deleted_at IS NULL AND m.reverses_id IS NULL
           AND (r.id IS NULL OR report_day(r.created_at) > ?1)

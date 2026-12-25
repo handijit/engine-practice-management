@@ -84,7 +84,7 @@ describe("a report as of a day gone by", () => {
         .filter((report) => dayOf(report) !== undefined)
         .map(({ id }) => id)
         .sort()
-    ).toEqual(["debtors", "entitlements", "labwork", "lots"]);
+    ).toEqual(["debtors", "entitlements"]);
   });
 
   it("gives the rights as they were, not what was used or sold since (R11)", () => {
@@ -101,6 +101,24 @@ describe("a report as of a day gone by", () => {
     clinic.sell(clinic.twin, addDays(DAY, 1));
     expect(asOf(clinic, "entitlements", DAY)).toHaveLength(1);
     expect(asOf(clinic, "entitlements", addDays(DAY, 1))).toHaveLength(2);
+  });
+
+  it("keeps a right that was deleted and put back as one, never away", () => {
+    const clinic = openRights();
+    clinic.grant(clinic.ayse, DAY);
+    clinic.later(2);
+    const [right] = clinic
+      .engine()
+      .services.entitlement.packages.list()
+      .map(({ id }) => id);
+    clinic.call("plans.entitlement.remove", { right });
+    expect(asOf(clinic, "entitlements", DAY)).toHaveLength(1);
+    expect(asOf(clinic, "entitlements", addDays(DAY, 2))).toEqual([]);
+    clinic.call("plans.entitlement.restore", { right });
+    for (const day of [DAY, addDays(DAY, 1), addDays(DAY, 2)])
+      expect(asOf(clinic, "entitlements", day)).toMatchObject([
+        { granted: 5, used: 0, remaining: 5 },
+      ]);
   });
 
   it("does not know a package that was taken back on the day it was sold", () => {
@@ -213,12 +231,12 @@ describe("a report as of a day gone by", () => {
         amount: tl(lira),
         method: "cash",
       }).id;
-    let [first, paid, wrong] = ["", "", ""];
+    let [second, paid, wrong] = ["", "", ""];
     const days: readonly (() => void)[] = [
+      () => owe(ayse, 300),
       () => {
-        first = owe(ayse, 300);
+        second = owe(bora, 200);
       },
-      () => owe(bora, 200),
       () => {
         paid = collect(ayse, 100);
       },
@@ -234,6 +252,8 @@ describe("a report as of a day gone by", () => {
       () =>
         call("billing.collect.reverse", { payment: wrong, reason: "Yanlış" }),
       () => collect(ayse, 800),
+      () => call("billing.charge.change", { charge: second, price: tl(350) }),
+      () => call("billing.charge.cancel", { charge: second, reason: "Yanlış" }),
     ];
     const said = days.map((happens) => {
       happens();
@@ -244,14 +264,10 @@ describe("a report as of a day gone by", () => {
     });
 
     expect(said.map(({ rows }) => rows.length)).toEqual([
-      1, 2, 2, 2, 2, 1, 2, 1,
+      1, 2, 2, 2, 2, 1, 2, 1, 1, 0,
     ]);
     expect(
       said.map(({ today }) => ({ today, rows: asOf(clinic, "debtors", today) }))
     ).toEqual(said);
-
-    // A charge written by mistake was never owed: it leaves its own day too, as it leaves the statement and the income.
-    call("billing.charge.cancel", { charge: first, reason: "Yanlış" });
-    expect(asOf(clinic, "debtors", DAY)).toEqual([]);
   });
 });

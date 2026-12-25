@@ -98,6 +98,16 @@ const balanceOf = (practice: Pick<Practice, "call">, client: Row) =>
     }[];
   }>("plans.entitlement.balance", { client: client.id });
 
+type Right = {
+  id: string;
+  saleId: string | null;
+  canRemove: boolean;
+};
+const rightsOf = (practice: Pick<Practice, "call">, client: Row): Right[] =>
+  practice.call<{ rights: Right[] }>("plans.entitlement.balance", {
+    client: client.id,
+  }).rights;
+
 describe("a plan from its first item to its end", () => {
   it("takes the service's price, adds up, and is presented once it has an item", () => {
     const { call, crown, item, plan, planOf, refusal } = clinic();
@@ -566,7 +576,7 @@ describe("the rights of a file", () => {
       call("plans.package.sell", { client: ayse.id, package: id });
     const cancel = (sale: string) =>
       call("plans.package.cancel", { sale, reason: "Taşındı" });
-    expect(cancel(sell().id)).toEqual({ used: 0, granted: 10 });
+    expect(cancel(sell().id)).toMatchObject({ used: 0, granted: 10 });
     const second = sell();
     createRights(engine().services).use({
       client: ayse.id,
@@ -575,7 +585,7 @@ describe("the rights of a file", () => {
       on: DAY,
       source: { type: "practice.encounter", id: "e1" },
     });
-    expect(cancel(second.id)).toEqual({ used: 1, granted: 10 });
+    expect(cancel(second.id)).toMatchObject({ used: 1, granted: 10 });
     expect(events.at(-1)).toMatchObject({
       type: "practice.package.cancelled",
       used: 1,
@@ -589,6 +599,147 @@ describe("the rights of a file", () => {
     expect(balanceOf(practice, ayse).services).toMatchObject([
       { remaining: 0 },
     ]);
+  });
+
+  it("deletes one given by mistake while nobody used it, and puts it back", () => {
+    const practice = clinic();
+    const { ayse, call, engine, filling, refusal } = practice;
+    const grant = (more: Values = {}) =>
+      call("plans.entitlement.grant", {
+        client: ayse.id,
+        service: filling.id,
+        source: "report",
+        amount: 8,
+        from: DAY,
+        note: "Rapor 12",
+        ...more,
+      });
+    grant();
+    const [{ id: right }] = rightsOf(practice, ayse) as [Right];
+    expect(rightsOf(practice, ayse)).toMatchObject([{ canRemove: true }]);
+    call("plans.entitlement.remove", { right });
+    expect(rightsOf(practice, ayse)).toEqual([]);
+    expect(refusal("plans.entitlement.remove", { right }).message).toBe(
+      "Bu hak zaten silinmiş."
+    );
+    call("plans.entitlement.restore", { right });
+    expect(rightsOf(practice, ayse)).toMatchObject([
+      { granted: 8, startsOn: DAY, expiresOn: null, note: "Rapor 12" },
+    ]);
+    expect(refusal("plans.entitlement.restore", { right }).message).toBe(
+      "Bu hak zaten duruyor."
+    );
+
+    const [{ id: back }] = rightsOf(practice, ayse) as [Right];
+    createRights(engine().services).use({
+      client: ayse.id,
+      service: filling.id,
+      quantity: 2,
+      on: DAY,
+      source: { type: "practice.encounter", id: "e1" },
+    });
+    expect(refusal("plans.entitlement.remove", { right: back }).message).toBe(
+      "Bu haktan 2 seans kullanıldı; kullanılmış hak silinmez."
+    );
+    expect(refusal("plans.entitlement.remove", { right: ayse.id }).code).toBe(
+      "NOT_FOUND"
+    );
+  });
+
+  it("deletes one month of a monthly right, not one a sector's record or a package gave", () => {
+    const practice = clinic();
+    const { ayse, call, engine, filling, refusal } = practice;
+    call("plans.entitlement.grant", {
+      client: ayse.id,
+      service: filling.id,
+      source: "approval",
+      amount: 8,
+      from: DAY,
+      to: "2027-01-31",
+      monthly: true,
+    });
+    const [january] = rightsOf(practice, ayse) as [Right];
+    call("plans.entitlement.remove", { right: january.id });
+    expect(rightsOf(practice, ayse)).toMatchObject([{ startsOn: DAY }]);
+    call("plans.entitlement.restore", { right: january.id });
+    expect(rightsOf(practice, ayse)).toMatchObject([
+      { startsOn: "2027-01-01", expiresOn: "2027-01-31" },
+      { startsOn: DAY },
+    ]);
+
+    const rights = createRights(engine().services);
+    rights.give({
+      client: ayse.id,
+      service: filling.id,
+      source: "report",
+      amount: 4,
+      from: "2027-03-01",
+      to: null,
+      id: "report|service|2027-03",
+    });
+    const [ofReport] = rightsOf(practice, ayse) as [Right];
+    expect(ofReport.canRemove).toBe(false);
+    expect(
+      refusal("plans.entitlement.remove", { right: ofReport.id }).message
+    ).toBe("Bu hak yazıldığı yerden geri alınır.");
+
+    call("plans.package.sell", { client: ayse.id, package: pack(practice).id });
+    const sold = rightsOf(practice, ayse).find(
+      ({ saleId }) => saleId !== null
+    ) as Right;
+    expect(sold.canRemove).toBe(false);
+    expect(
+      refusal("plans.entitlement.remove", { right: sold.id }).message
+    ).toBe("Bu hak satılan paketin; paketi iptal edin.");
+  });
+
+  it("does not delete one that was closed", () => {
+    const practice = clinic();
+    const { ayse, call, engine, filling, refusal } = practice;
+    call("plans.entitlement.grant", {
+      client: ayse.id,
+      service: filling.id,
+      source: "report",
+      amount: 8,
+      from: DAY,
+    });
+    const [{ id: right }] = rightsOf(practice, ayse) as [Right];
+    engine().services.entitlement.packages.close(right as never);
+    expect(rightsOf(practice, ayse)).toMatchObject([{ canRemove: false }]);
+    expect(refusal("plans.entitlement.remove", { right }).message).toBe(
+      "Bu hak kapatılmış; silinmez."
+    );
+  });
+
+  it("puts a package cancelled by mistake back with its charge and its payment day", () => {
+    const practice = clinic();
+    const { ayse, call } = practice;
+    const { id: sale } = call<{ id: string }>("plans.package.sell", {
+      client: ayse.id,
+      package: pack(practice).id,
+      dueOn: "2027-02-01",
+    });
+    const chargesOf = () =>
+      call<{ rows: Values[] }>("billing.charge:list", {
+        filters: { client: [ayse.id] },
+      }).rows;
+    const [charge] = chargesOf() as [Row];
+    practice.later(1);
+    const { right } = call<{ right: string }>("plans.package.cancel", {
+      sale,
+      reason: "Yanlış kişi",
+    });
+    expect(chargesOf()).toMatchObject([{ charge_status: "cancelled" }]);
+    call("plans.entitlement.restore", { right });
+    expect(rightsOf(practice, ayse)).toMatchObject([
+      { saleId: sale, granted: 10, state: "active" },
+    ]);
+    expect(chargesOf()).toMatchObject([
+      { id: charge.id, charge_status: "open", open: tl(12_000) },
+    ]);
+    expect(call("billing.charge.open", { charge: charge.id })).toMatchObject({
+      debts: [{ dueOn: "2027-02-01" }],
+    });
   });
 
   it("gives a monthly right each month of its own", () => {

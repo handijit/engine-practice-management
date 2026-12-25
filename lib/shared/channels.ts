@@ -74,6 +74,8 @@ const PRACTICE_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "plans.item.retreat": "write",
     "plans.entitlement.grant": "write",
     "plans.entitlement.balance": "read",
+    "plans.entitlement.remove": "write",
+    "plans.entitlement.restore": "write",
     "plans.package.sell": "write",
     "plans.package.cancel": "write",
     "calendar.board": "read",

@@ -39,7 +39,7 @@ const pct2 = z.number().int().min(0).max(10_000);
 const price = z.number().int().min(0).max(100_000_000_000);
 
 /** What is on hand of a product's lots, the first to expire first. */
-const HELD = `COALESCE((SELECT SUM(b.quantity) FROM stock_balance b WHERE b.lot_key = t.id), 0)`;
+const HELD = `COALESCE((SELECT SUM(b.quantity) FROM stock_balance b WHERE b.lot_key = t.id AND b.lot_key <> ''), 0)`;
 
 const productsRecord = (
   { data, services: { products } }: PracticeWorld,

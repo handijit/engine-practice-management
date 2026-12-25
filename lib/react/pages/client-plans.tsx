@@ -15,7 +15,7 @@ import { closed, RecordTable } from "../cells";
 import { useRefColumn } from "../columns";
 import { GrantDialog, PackageSaleDialog } from "../dialogs/package-sale";
 import { NewPlanDialog } from "../dialogs/plan";
-import { LIST_LIMIT, RowButton, useEngine } from "../kit";
+import { act, LIST_LIMIT, RowButton, useEngine } from "../kit";
 import type { Named, Page, Row } from "../kit";
 import type { Route } from "../routes";
 import { isPlanOpen, planColumns } from "./PlansPage";
@@ -33,6 +33,7 @@ type Right = {
   readonly used: number;
   readonly remaining: number;
   readonly state: string;
+  readonly canRemove: boolean;
 };
 const SOURCES: Readonly<Record<string, string>> = {
   package: "Paket",
@@ -81,6 +82,22 @@ const PlansTab = ({
   const close = (): void => setDialog(null);
   const done = (said: string) => (): void => {
     toast.success(said);
+    close();
+    load.reload();
+    onChanged();
+  };
+  /** Says a right is gone, and takes that back from where it is said. */
+  const gone = (said: string, right: string): void => {
+    toast.success(said, {
+      action: {
+        label: "Geri al",
+        onClick: () =>
+          void act(async () => {
+            await call("plans.entitlement.restore", { right });
+            done("Geri alındı.")();
+          }),
+      },
+    });
     close();
     load.reload();
     onChanged();
@@ -175,8 +192,18 @@ const PlansTab = ({
               key: "actions",
               srLabel: "İşlemler",
               isAlwaysVisible: true,
-              render: ({ saleId, state }) =>
-                saleId !== null && ["active", "pending"].includes(state) ? (
+              render: ({ canRemove, id, saleId, state }) =>
+                canRemove ? (
+                  <RowButton
+                    label="Sil"
+                    onClick={() =>
+                      void act(async () => {
+                        await call("plans.entitlement.remove", { right: id });
+                        gone("Hak silindi.", id);
+                      })
+                    }
+                  />
+                ) : saleId !== null && ["active", "pending"].includes(state) ? (
                   <RowButton
                     label="Paketi iptal et"
                     onClick={() => setDialog({ sale: saleId })}
@@ -207,8 +234,13 @@ const PlansTab = ({
           submitLabel="Paketi iptal et"
           onClose={close}
           onSubmit={async (reason) => {
-            await call("plans.package.cancel", { sale: dialog.sale, reason });
-            done("Paket iptal edildi.")();
+            const { right, used } = await call<{ right: string; used: number }>(
+              "plans.package.cancel",
+              { sale: dialog.sale, reason }
+            );
+            // What was used stays charged: such a package is over, not undone.
+            if (used === 0) gone("Paket iptal edildi.", right);
+            else done("Paket iptal edildi.")();
           }}
         />
       )}

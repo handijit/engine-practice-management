@@ -3,6 +3,7 @@ import { createStore } from "@handijitcom/data/sqlite";
 import { newId } from "@handijitcom/data";
 import { addDays, addMonths, endOfMonth } from "@handijitcom/date";
 import type {
+  Movement,
   EntitlementPackage,
   PackageId,
 } from "@handijitcom/domain-entitlement";
@@ -28,7 +29,7 @@ import { needFile } from "../client";
 import { day, id, reason } from "../input";
 import { itemTotal, stagesOf } from "../plans";
 import type { PlanItemRow, PlanRow, PracticePlans } from "../plans";
-import { ENTITLEMENT_SOURCES, kindOf, serviceOf } from "../rights";
+import { ENTITLEMENT_SOURCES, isByHand, kindOf, serviceOf } from "../rights";
 import type { PracticeRights } from "../rights";
 import { PRACTICE_TABLE } from "../schema";
 import { undoable } from "../undoable";
@@ -394,6 +395,8 @@ const plansModule = (
         .get(productId) as { name: string }
     ).name;
   /** Every right of a file, newest first, in the words of the services. */
+  const needRight = (rightId: string): EntitlementPackage =>
+    entitlement.packages.get(rightId as PackageId) as EntitlementPackage;
   const rightsOf = (clientId: string) =>
     entitlement.packages
       .list({ owner: ownerOf(clientId) })
@@ -417,6 +420,7 @@ const plansModule = (
         used: right.used,
         remaining: right.remaining,
         state: right.state,
+        canRemove: isByHand(right) && right.state !== "closed",
       }))
       .sort((a, b) => b.startsOn.localeCompare(a.startsOn));
 
@@ -724,6 +728,74 @@ const plansModule = (
           return { id: sourceId, count: parts.length };
         },
       }),
+      /** A right given by mistake: gone while nobody used it. */
+      "plans.entitlement.remove": operation({
+        input: z.object({ right: id }),
+        write: true,
+        run: ({ right: rightId }) => {
+          const right = needRight(rightId);
+          if (right.cancelled)
+            throw practiceError("WRONG_STATUS", "Bu hak zaten silinmiş.");
+          if (!isByHand(right))
+            throw practiceError(
+              "WRONG_STATUS",
+              right.sourceType === ENTITLEMENT_SOURCES.package
+                ? "Bu hak satılan paketin; paketi iptal edin."
+                : "Bu hak yazıldığı yerden geri alınır."
+            );
+          if (right.used > 0)
+            throw practiceError(
+              "BLOCKED",
+              `Bu haktan ${String(right.used)} seans kullanıldı; kullanılmış hak silinmez.`
+            );
+          if (right.closedOn !== null)
+            throw practiceError("WRONG_STATUS", "Bu hak kapatılmış; silinmez.");
+          entitlement.packages.cancel(right.id, {
+            version: right.version,
+            reason: "Yanlış yüklendi.",
+          });
+          return { id: right.id };
+        },
+      }),
+      /** "Geri al" of a right that was deleted and of a package cancelled unused: as it was, its charge too. */
+      "plans.entitlement.restore": operation({
+        input: z.object({ right: id }),
+        write: true,
+        run: ({ right: rightId }) => {
+          const right = needRight(rightId);
+          const isBack = entitlement.packages
+            .list({ owner: right.owner })
+            .some(
+              ({ sourceId, sourceType }) =>
+                sourceId === right.sourceId && sourceType === right.sourceType
+            );
+          if (isBack)
+            throw practiceError("WRONG_STATUS", "Bu hak zaten duruyor.");
+          // What was deleted holds nothing: its size is in the row that gave it.
+          const [given] = entitlement.ledger.list({
+            packageId: right.id,
+            kinds: ["grant"],
+          });
+          const { id: restored } = entitlement.packages.grant({
+            ownerType: right.owner.type,
+            ownerId: right.owner.id,
+            kind: right.kind,
+            unit: right.unit,
+            amount: (given as Movement).units,
+            startsOn: right.startsOn,
+            ...(right.expiresOn === null ? {} : { expiresOn: right.expiresOn }),
+            sourceType: right.sourceType as string,
+            sourceId: right.sourceId as string,
+            note: right.note ?? "",
+          });
+          if (right.sourceType === ENTITLEMENT_SOURCES.package)
+            hooks.events.emit({
+              type: "practice.package.restored",
+              saleId: right.sourceId as string,
+            });
+          return { id: restored };
+        },
+      }),
       "plans.entitlement.balance": operation({
         input: z.object({ client: id }),
         run: ({ client }) => {
@@ -802,9 +874,9 @@ const plansModule = (
           const found = data.db
             .prepare(
               `SELECT id FROM entitlement_package
-               WHERE source_type = ? AND source_id = ? AND deleted_at IS NULL`
+               WHERE source_key = ? AND deleted_at IS NULL`
             )
-            .get(ENTITLEMENT_SOURCES.package, sale) as
+            .get(`${ENTITLEMENT_SOURCES.package}|${sale}`) as
             { id: PackageId } | undefined;
           if (found === undefined)
             throw practiceError("NOT_FOUND", "Paket satışı bulunamadı.");
@@ -827,7 +899,11 @@ const plansModule = (
             granted: right.granted,
             reason: why,
           });
-          return { used: right.used + right.expired, granted: right.granted };
+          return {
+            right: right.id,
+            used: right.used + right.expired,
+            granted: right.granted,
+          };
         },
       }),
     }),

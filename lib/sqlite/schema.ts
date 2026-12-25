@@ -529,6 +529,20 @@ const LATER_TABLES = {
     },
     unique: [["goods_receipt_id", "rate"]],
   },
+  // billing: what each day wrote of a charge; a later change is its difference, on its own day
+  charge_day: {
+    columns: {
+      charge_id: ref("practice_charge"),
+      changed_on: day,
+      institution_account_id: optionalRef("party_account"),
+      quantity: signed("qty4"),
+      discount: signed("kurus"),
+      institution_share: signed("kurus"),
+      client_share: signed("kurus"),
+      total: signed("kurus"),
+    },
+    index: [["changed_on"], ["charge_id"]],
+  },
   // billing: whose debt an invoice is of, when it is made out to somebody else
   invoice_payer: {
     columns: {
@@ -557,10 +571,19 @@ const PRACTICE_TABLES: readonly TableDefinition[] = Object.freeze([
   ...LATER.tables.filter(({ name }) => name !== SCHEMA.table.setting.name),
 ]);
 
+/** What was charged before the days were kept: each charge whole on its own day. */
+const CHARGE_DAYS_SQL = `INSERT INTO practice_charge_day (id, version, created_at, updated_at,
+    charge_id, changed_on, institution_account_id, quantity, discount, institution_share,
+    client_share, total)
+  SELECT id, 1, created_at, created_at, id, charged_on, institution_account_id, quantity, discount,
+    institution_share, client_share, total
+  FROM practice_charge WHERE status = 'live' AND deleted_at IS NULL`;
+
 const SETTING_TABLE = PRACTICE_TABLE.setting;
 
 export type { PracticeTableName };
 export {
+  CHARGE_DAYS_SQL,
   ENGINE,
   PRACTICE_SCHEMA_V1_SQL,
   PRACTICE_SCHEMA_V2_SQL,

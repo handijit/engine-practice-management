@@ -1,5 +1,6 @@
 import { createStore } from "@handijitcom/data/sqlite";
 import { TREASURY_TABLES } from "@handijitcom/domain-treasury/sqlite";
+import { addDays } from "@handijitcom/date";
 import { describe, expect, it } from "vitest";
 
 import { DAY, openPractice, tl, versionOf } from "../support/practice";
@@ -173,6 +174,46 @@ describe("a collection", () => {
     expect(till.payments()).toMatchObject([{ payment_status: "taken_back" }]);
   });
 
+  it("is seen on its day and on the later day it was taken back", () => {
+    const till = openTill();
+    till.owe(300);
+    const { id } = till.collect(300, { method: "card" });
+    till.later(1);
+    till.call("billing.collect.reverse", { payment: id, reason: "Yanlış" });
+    const next = addDays(DAY, 1);
+    expect(
+      till
+        .payments()
+        .map((row) => [row["date"], row["kind"], row["payment_status"]])
+    ).toEqual([
+      [next, "refund", "live"],
+      [DAY, "collection", "taken_back"],
+    ]);
+    const [back] = till.payments() as [Row];
+    expect(till.payment(back.id)).toMatchObject({
+      kind: "refund",
+      number: null,
+      refundable: 0,
+      canTakeBack: false,
+    });
+    expect(
+      till.refusal("billing.collect.reverse", {
+        payment: back.id,
+        reason: "Yine",
+      })
+    ).toBe("Tahsilat bulunamadı.");
+    const daily = till
+      .call<{ rows: { values: Values }[] }>("dashboard.report.page", {
+        id: "daily",
+        request: { filters: { period: { from: DAY, to: next } } },
+      })
+      .rows.map(({ values }) => [values["date"], values["collected"]]);
+    expect(daily).toEqual([
+      [next, -tl(300)],
+      [DAY, tl(300)],
+    ]);
+  });
+
   it("prints its receipt, and what it is not", () => {
     const till = openTill();
     till.owe(300);
@@ -199,6 +240,23 @@ describe("a collection", () => {
 });
 
 describe("a refund", () => {
+  it("opens as the receipt it is", () => {
+    const till = openTill();
+    const { id } = till.collect(300);
+    const refund = till.call<Taken>("billing.refund", {
+      payment: id,
+      amount: tl(100),
+      method: "cash",
+      reason: "Fazla",
+    });
+    expect(till.payment(refund.id)).toMatchObject({
+      kind: "refund",
+      number: refund.number,
+      refundable: 0,
+      canTakeBack: false,
+    });
+  });
+
   it("opens again what the part given back had paid", () => {
     const till = openTill();
     const first = till.owe(300);
