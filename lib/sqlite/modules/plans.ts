@@ -698,7 +698,8 @@ const plansModule = (
               !monthly || (to as string) <= addMonths(from, 36),
             { message: "Aylık hak en çok üç yıl için yazılır.", path: ["to"] }
           ),
-        undo: "Hak yazıldı",
+        // Rights are a ledger: no step of the undo stack takes a row of it back.
+        write: true,
         run: ({ client, service, source, amount, from, to, monthly, note }) => {
           needFile(world, client);
           prices.resolve({ service, date: from });

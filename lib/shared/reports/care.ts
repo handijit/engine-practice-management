@@ -80,7 +80,12 @@ const planDecisions = (term: Term): ReportDefinition => ({
   sort: { key: "date", direction: "desc" },
 });
 
-/** The rights that were bought or given, how much of each is used, and until when (R11). */
+/**
+ * The rights that were bought or given, how much of each is used, and until when (R11), as they
+ * stood on the day asked for: what was sold, used or closed after it is not there yet, and what
+ * was taken back after it still is. A right written for an earlier day counts from that day. The
+ * rights of a file merged since are named by the file that stayed.
+ */
 const entitlements = (term: Term): ReportDefinition => ({
   id: "entitlements",
   group: "plans",
@@ -89,17 +94,22 @@ const entitlements = (term: Term): ReportDefinition => ({
     "Satılan ve verilen seans hakları; kullanılan, kalan ve süresi dolanlar.",
   keywords: "seans hak paket kalan biten süresi",
   source: ({ today }) => ({
-    sql: `WITH held AS (
+    sql: `WITH stood AS (
+        SELECT m.package_id AS package_id, m.kind AS kind, m.units AS units, m.extend_days AS extend_days
+        FROM entitlement_movement m JOIN entitlement_package k ON k.id = m.package_id
+        LEFT JOIN entitlement_movement r ON r.id = m.reversed_by
+        WHERE m.deleted_at IS NULL AND m.reverses_id IS NULL
+          AND (r.id IS NULL OR report_day(r.created_at) > ?1)
+          AND CASE m.kind WHEN 'grant' THEN MIN(m.occurred_on, k.starts_on) ELSE m.occurred_on END <= ?1),
+      held AS (
         SELECT k.id AS id, k.starts_on AS date, k.owner_id AS owner, k.kind AS kind,
           CASE WHEN k.expires_on IS NULL THEN NULL
-            ELSE date(k.expires_on, '+' || COALESCE(SUM(m.extend_days), 0) || ' days') END AS expires_on,
-          COALESCE(SUM(CASE WHEN m.kind = 'grant' THEN m.units END), 0) AS granted,
-          COALESCE(SUM(CASE WHEN m.kind IN ('consume', 'refund') THEN -m.units END), 0) AS used,
-          COALESCE(SUM(m.units), 0) AS remaining,
-          MAX(m.kind = 'close') AS is_closed
-        FROM entitlement_package k LEFT JOIN entitlement_movement m ON m.package_id = k.id
-          AND m.reversed_by IS NULL AND m.reverses_id IS NULL
-        WHERE k.deleted_at IS NULL AND k.owner_type = 'practice.client' GROUP BY k.id)
+            ELSE date(k.expires_on, '+' || SUM(m.extend_days) || ' days') END AS expires_on,
+          SUM(CASE WHEN m.kind = 'grant' THEN m.units ELSE 0 END) AS granted,
+          SUM(CASE WHEN m.kind IN ('consume', 'refund') THEN -m.units ELSE 0 END) AS used,
+          SUM(m.units) AS remaining, MAX(m.kind = 'close') AS is_closed
+        FROM entitlement_package k JOIN stood m ON m.package_id = k.id
+        WHERE k.owner_type = 'practice.client' GROUP BY k.id HAVING MAX(m.kind = 'grant'))
       SELECT h.id AS id, h.date AS date, ${clientNameSql("c")} AS client_name,
         c.display_name_sort AS client_sort, COALESCE(n.name, '') AS service, h.granted AS granted,
         h.used AS used, h.remaining AS remaining, h.expires_on AS expires_on,
