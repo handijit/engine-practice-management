@@ -15,6 +15,7 @@ import type { FieldDef, RecordServiceRow } from "@handijitcom/engine-kit";
 import type { PracticeAccounts } from "./account";
 import { needFile } from "./client";
 import { everyRow } from "./every-row";
+import { dayOf } from "./files";
 import type { PracticeWorld } from "./world";
 
 type Cell = DataTable["rows"][number][number];
@@ -190,7 +191,7 @@ const dossierTables = (
         ) as NonNullable<ReturnType<typeof services.forms.responses.get>>;
         return printAnswers(revision.fields, answers).map(
           ({ label, value }): Cell[] => [
-            new Date(`${filledAt.slice(0, 10)}T00:00:00Z`),
+            new Date(`${dayOf(filledAt) as string}T00:00:00Z`),
             templateName,
             label,
             value,

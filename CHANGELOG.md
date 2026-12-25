@@ -69,6 +69,8 @@ All notable changes to this package are documented here. The format follows
   end, a month to be counted), from Yardım either; app-kit says why.
 - "Kalan haklar" as of a day gone by gave today's rights: what was used, given back, sold or cancelled after the day
   is left out, and a right cancelled since is there. The rights of a file merged since are under the file that stayed.
+- A file's sheets give an encounter the hour it began (it was three hours early), and a form filled in between midnight
+  and three its own day; so does the list of scale results.
 - A share of what was invoiced counted a cancelled invoice, and a period that was agreed was not corrected for it.
 - A receipt on an 80 mm roll prints as long as its content (app-kit 8.18.1); it took 297 mm.
 - An account's statement prints its name, "Hesap dökümü", beside the letterhead (domain-party 1.16).

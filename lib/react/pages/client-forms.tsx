@@ -153,7 +153,7 @@ const FormsTab = ({
               {
                 key: "at",
                 label: "Tarih",
-                render: (row) => formatDay(row.at.slice(0, 10)),
+                render: (row) => formatDay(row.at),
               },
               {
                 key: "value",

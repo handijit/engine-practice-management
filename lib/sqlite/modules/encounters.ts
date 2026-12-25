@@ -17,6 +17,7 @@ import { z } from "zod";
 import { needFile, weightOf } from "../client";
 import { ENCOUNTER_TYPE } from "../encounters";
 import type { PracticeEncounters } from "../encounters";
+import { wallCell } from "../files";
 import { day, id, reason } from "../input";
 import { PRACTICE_TABLE } from "../schema";
 import { namesOf, staffNameOf } from "../names";
@@ -188,7 +189,7 @@ const encountersModule = (
            AND t.deleted_at IS NULL ORDER BY t.started_at`,
         clientId
       ).map((row) => [
-        new Date(row.at),
+        wallCell(row.at),
         row.kind,
         nameOfStaff(row.staff),
         row.complaint,

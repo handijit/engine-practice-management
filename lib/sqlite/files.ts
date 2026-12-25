@@ -17,6 +17,11 @@ const dayOf = (instant: unknown): string | null =>
   instant === null
     ? null
     : instantToZonedTime(Date.parse(instant as string)).date;
+/** An instant as a sheet's cell takes it: the company's day and hour, which it writes as UTC's. */
+const wallCell = (instant: string): Date => {
+  const { date, time } = instantToZonedTime(Date.parse(instant));
+  return new Date(`${date}T${time.slice(0, 5)}:00Z`);
+};
 
 /** The file fields a save gives, as `practice_client` columns. */
 const FILE_COLUMNS = {
@@ -87,4 +92,4 @@ const createFileNumbers = ({
   };
 };
 
-export { createFileNumbers, dayOf, fileColumns, lastVisitSql };
+export { createFileNumbers, dayOf, fileColumns, lastVisitSql, wallCell };
