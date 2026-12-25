@@ -418,7 +418,11 @@ const FollowupsPage = ({
         profile.clients === "animals"
           ? `${term("client")}, ${lower("owner")} ya da telefon`
           : "Ad ya da telefon",
-      add: { label: "Takip ekle", onClick: () => setDialog({ kind: "add" }) },
+      add: {
+        label: "Takip ekle",
+        isNew: true,
+        onClick: () => setDialog({ kind: "add" }),
+      },
       columns: [
         {
           key: "name",

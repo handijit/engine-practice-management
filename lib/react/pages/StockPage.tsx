@@ -69,6 +69,7 @@ const StockPage = ({
   };
   const receive = {
     label: "Mal kabul yaz",
+    isNew: true,
     onClick: () => navigation.navigate({ view: "receive-goods" }),
   };
   const products: readonly Column[] = [
@@ -210,6 +211,7 @@ const StockPage = ({
             placeholder: "Ürün, kişi ya da lot no",
             add: {
               label: "Kullanım yaz",
+              isNew: true,
               onClick: () => setShown({ kind: "usage" }),
             },
             columns: [

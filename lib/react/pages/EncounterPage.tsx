@@ -972,6 +972,7 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
                       isOpen ? (
                         <WriteButton
                           type="button"
+                          isNew
                           variant={UIVariant.SECONDARY}
                           onClick={after("fill")}
                         >

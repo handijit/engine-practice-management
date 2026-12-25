@@ -66,6 +66,7 @@ const FormsTab = ({
         toolbar={
           <WriteButton
             type="button"
+            isNew
             variant={UIVariant.SECONDARY}
             onClick={onFill}
           >

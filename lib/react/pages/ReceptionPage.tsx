@@ -338,6 +338,7 @@ const ReceptionPage = ({
       placeholder: `${term("client")} adı`,
       add: {
         label: `${term("client")} kabul et`,
+        isNew: true,
         onClick: () => setAdmitting(true),
       },
       columns: shows,

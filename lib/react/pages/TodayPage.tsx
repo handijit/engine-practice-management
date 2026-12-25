@@ -1,4 +1,4 @@
-import { formatDay, todayIso } from "@handijitcom/app-kit";
+import { formatDay, formatDebt, todayIso } from "@handijitcom/app-kit";
 import {
   readAll,
   loadTiles,
@@ -14,7 +14,7 @@ import {
 import type { HomeListItem } from "@handijitcom/app-kit/react";
 import { COMPANY_CHANNELS } from "@handijitcom/engine-kit";
 import { APPOINTMENT_STATUSES } from "@handijitcom/engine-practice-management";
-import { DataTable, formatMoney } from "@handijitcom/ui";
+import { DataTable } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
@@ -36,6 +36,7 @@ type Debtor = {
   readonly isInstitution: boolean;
   readonly name: string;
   readonly balance: number;
+  readonly overdueAmount: number;
   readonly overdueDays: number;
 };
 type OpenForm = {
@@ -194,7 +195,7 @@ const TodayPage = (): ReactElement => {
     ...(data?.late?.rows ?? []).map((row): HomeListItem => ({
       id: row.accountId,
       title: row.name,
-      meta: `${formatMoney(row.balance)} borç · ${String(row.overdueDays)} gün gecikti`,
+      meta: formatDebt(row),
       status: { label: "Vadesi geçti", tone: "danger" },
       onOpen: () => navigation.navigate(debtorRoute(row)),
     })),
@@ -303,6 +304,7 @@ const TodayPage = (): ReactElement => {
       <HomePage
         primaryAction={{
           label: "Randevu ver",
+          isNew: true,
           isWrite: true,
           onClick: () => setBooking(true),
         }}

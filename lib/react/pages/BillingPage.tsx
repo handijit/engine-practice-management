@@ -290,6 +290,7 @@ const BillingPage = ({
             placeholder: "Ad ya da telefon",
             add: {
               label: "Ücret yaz",
+              isNew: true,
               onClick: () => setShown({ kind: "add" }),
             },
             columns: [

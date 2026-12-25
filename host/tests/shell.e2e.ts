@@ -30,6 +30,20 @@ test("the shared parts work in the built host", async () => {
       page.getByRole("heading", { name: "Bugün" }).first()
     ).toBeVisible();
   });
+
+  await test.step("Ctrl+N opens a new record whose button is not called Yeni", async () => {
+    for (const [screen, button] of [
+      ["Bugün", "Randevu ver"],
+      ["Takip", "Takip ekle"],
+    ] as const) {
+      await menu(page, screen);
+      await page.getByRole("button", { name: button }).first().waitFor();
+      await page.keyboard.press("ControlOrMeta+n");
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+    }
+  });
   await app.close();
 });
 

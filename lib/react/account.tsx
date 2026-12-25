@@ -43,6 +43,7 @@ const firstRange = (): StatementRange => {
 const balanceOf = (state: AccountNow | null): AccountBalance => ({
   balance: state?.balance ?? 0,
   dueDate: state?.dueDate ?? null,
+  overdueAmount: state?.overdueAmount ?? 0,
   today: todayIso(),
 });
 
@@ -93,6 +94,7 @@ const AccountTab = ({
   const button = (label: string, kind: MoneyAct) => (
     <WriteButton
       type="button"
+      isNew={kind === "charge"}
       variant={UIVariant.SECONDARY}
       onClick={() => setShown({ kind })}
     >

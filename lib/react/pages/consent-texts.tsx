@@ -50,6 +50,7 @@ const ConsentTexts = (): ReactElement => {
         actions={
           <WriteButton
             type="button"
+            isNew
             variant={UIVariant.PRIMARY}
             onClick={() => setDialog("new")}
           >

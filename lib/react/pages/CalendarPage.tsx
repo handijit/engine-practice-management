@@ -264,6 +264,7 @@ const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
             </WriteButton>
             <WriteButton
               type="button"
+              isNew
               variant={UIVariant.PRIMARY}
               onClick={() =>
                 setBooking({ startsAt: day < today ? today : day })
@@ -519,6 +520,7 @@ const CalendarLists = ({
                 placeholder: "Ad",
                 add: {
                   label: "Bekleyen ekle",
+                  isNew: true,
                   onClick: () => setEditing("new"),
                 },
                 columns: [

@@ -62,14 +62,17 @@ describe("a client's account (S21)", () => {
     });
     call("billing.collect", { account, amount: tl(600), method: "cash" });
     const state = (): Values => call("party.account.state", { account });
-    expect(state()).toMatchObject({ balance: tl(800), overdue: 0 });
+    expect(state()).toMatchObject({ balance: tl(800), overdueAmount: 0 });
     expect(call("billing.charge.open", { charge })).toMatchObject({
       debts: [{ amount: tl(1000), open: tl(800) }],
     });
     later(10);
-    expect(state()).toMatchObject({ overdue: 0 });
+    expect(state()).toMatchObject({ overdueAmount: 0 });
     later(1);
-    expect(state()).toMatchObject({ overdue: tl(800), overdueDays: 1 });
+    expect(state()).toMatchObject({
+      overdueAmount: tl(800),
+      overdueDays: 1,
+    });
     const statement = call<{ html: string }>("outputs.render", {
       output: "account-statement",
       record: account,

@@ -13,7 +13,11 @@ All notable changes to this package are documented here. The format follows
 - "Hatırlatılacaklar" goes up to the next day the practice is open, by its hours and its closed days: on a Friday
   Monday's appointments are there too, each with its day. With no open day in 14 days it stays at tomorrow.
   `calendar.reminders.list` answers `from` and `to`.
-- Peers app-kit ^8.22.4, domain-dynamic-form ^1.9.0, domain-party ^1.23.4, domain-treasury ^3.16.1.
+- A debt that is late in part says how much of it is: on Bugün, in Borçlular and on the file's account.
+  `party.account.state` answers domain-party's `overdueAmount` in place of `overdue`.
+- Ctrl+N presses the open screen's new record button, also one not called "Yeni …": Randevu ver, Takip ekle, Ücret
+  yaz, Mal kabul yaz. A list tab's `add` takes `isNew`.
+- Peers app-kit ^8.23.0, domain-dynamic-form ^1.9.0, domain-party ^1.24.0, domain-treasury ^3.16.1.
 
 ## [1.2.0] - 2026-12-25
 

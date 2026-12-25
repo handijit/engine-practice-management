@@ -6,7 +6,8 @@ import type { PracticeWorld } from "./world";
 /** An account now (Güncel borç). */
 type AccountState = {
   readonly balance: number;
-  readonly overdue: number;
+  /** The part of the balance past its payment day. */
+  readonly overdueAmount: number;
   readonly dueDate: string | null;
   readonly overdueDays: number;
   readonly oldestOpenDate: string | null;
@@ -34,10 +35,7 @@ const createAccounts = ({
       const summary = ledger.accountSummary(accountId as AccountId, { today });
       return {
         balance: summary.balance,
-        overdue: ledger
-          .openDebts({ accountId: accountId as AccountId, today })
-          .filter((debt) => debt.overdue)
-          .reduce((sum, { movement }) => sum + movement.openAmount, 0),
+        overdueAmount: summary.overdueAmount,
         dueDate: summary.dueDate,
         overdueDays: summary.overdueDays,
         oldestOpenDate: summary.oldestOpenDate,

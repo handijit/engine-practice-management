@@ -274,6 +274,7 @@ const LabWorkPage = ({
             placeholder: `${term("client")}, laboratuvar ya da iş`,
             add: {
               label: "Laboratuvara gönder",
+              isNew: true,
               onClick: () => setSending(true),
             },
             columns,

@@ -132,6 +132,7 @@ const StatementPage = ({
             {waiting.length > 0 && (
               <WriteButton
                 type="button"
+                isNew={isInvoice}
                 variant={UIVariant.PRIMARY}
                 onClick={() => setWriting(true)}
               >

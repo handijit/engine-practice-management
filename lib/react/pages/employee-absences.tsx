@@ -236,6 +236,7 @@ const AbsencesTab = ({ staff }: { readonly staff: Named }): ReactElement => {
         toolbar={
           <WriteButton
             type="button"
+            isNew
             variant={UIVariant.SECONDARY}
             size={UISize.SMALL}
             onClick={() => setAdding(true)}

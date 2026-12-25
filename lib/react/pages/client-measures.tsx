@@ -186,6 +186,7 @@ const MeasureTable = ({
       toolbar={
         <WriteButton
           type="button"
+          isNew
           variant={UIVariant.SECONDARY}
           onClick={onEnter}
         >

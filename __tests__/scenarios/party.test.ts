@@ -604,7 +604,7 @@ describe("the account", () => {
     const { accountId } = clinic.file(ali.id);
     expect(
       clinic.call("party.account.state", { account: accountId })
-    ).toMatchObject({ balance: tl(400), overdue: 0 });
+    ).toMatchObject({ balance: tl(400), overdueAmount: 0 });
     expect(
       clinic.call("party.account.statement", { account: accountId })
     ).toMatchObject({ closing: tl(400) });

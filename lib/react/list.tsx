@@ -15,7 +15,12 @@ import type { Page, Row } from "./kit";
 import type { Route } from "./routes";
 
 type Input = Readonly<Record<string, unknown>>;
-type Add = { readonly label: string; readonly onClick: () => void };
+type Add = {
+  readonly label: string;
+  readonly onClick: () => void;
+  /** Ctrl+N presses it: it makes a new record, though its label does not begin with "Yeni". */
+  readonly isNew?: boolean;
+};
 
 /** A tab that lists rows, each opening what it is. */
 type ListTab<Item extends { readonly id: string } = Row> = {

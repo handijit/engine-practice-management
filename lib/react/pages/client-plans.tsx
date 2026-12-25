@@ -105,6 +105,7 @@ const PlansTab = ({
   const button = (label: string, next: "grant" | "plan" | "sell") => (
     <WriteButton
       type="button"
+      isNew={next === "plan"}
       variant={UIVariant.SECONDARY}
       onClick={() => setDialog(next)}
     >
