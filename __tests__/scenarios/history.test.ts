@@ -101,9 +101,12 @@ describe("an account", () => {
     });
     const state = (): Values =>
       clinic.call("party.account.state", { account: accountId });
-    expect(state()).toMatchObject({ overdue: 0 });
+    expect(state()).toMatchObject({ overdueAmount: 0 });
     clinic.later(3);
-    expect(state()).toMatchObject({ overdue: tl(400), dueDate: "2026-12-24" });
+    expect(state()).toMatchObject({
+      overdueAmount: tl(400),
+      dueDate: "2026-12-24",
+    });
     const asked = {
       output: "account-statement",
       record: accountId,

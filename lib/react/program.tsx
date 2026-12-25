@@ -386,7 +386,6 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
       glyph={glyph}
       bridge={bridge}
       initial={{ view: "today" }}
-      newRecordKey
       items={items}
       settings={SETTINGS_ITEM}
       search={

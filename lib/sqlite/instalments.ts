@@ -1,7 +1,7 @@
 import type { Kurus } from "@handijitcom/decimal";
 import { BILLING_SCHEDULE_RECORD_TYPES } from "@handijitcom/domain-billing-schedule";
 import type { PlanDetail } from "@handijitcom/domain-billing-schedule";
-import type { AccountId } from "@handijitcom/domain-party";
+import type { AccountId, MovementId } from "@handijitcom/domain-party";
 import type { Movement } from "@handijitcom/domain-treasury";
 import {
   practiceError,
@@ -224,19 +224,29 @@ const createInstalments = (
         if (share > 0) charges.plan(id, plan.id, share);
       const debts = data.db
         .prepare(
-          `SELECT a.party_movement_id AS debt FROM billingschedule_installment i
+          `SELECT a.party_movement_id AS debt, i.due_date AS dueOn, i.kind AS kind
+           FROM billingschedule_installment i
            JOIN billingschedule_accrual a ON a.id = i.accrual_id
-           WHERE i.plan_id = ? AND i.kind = 'down_payment' AND i.deleted_at IS NULL`
+           WHERE i.plan_id = ? AND i.deleted_at IS NULL ORDER BY i.seq`
         )
-        .get(plan.id) as { debt: string } | undefined;
+        .all(plan.id) as { debt: string; dueOn: string; kind: string }[];
+      // Its day is the one agreed on: past it the instalment is late, on the account and everywhere.
+      for (const { debt, dueOn } of debts)
+        // One an advance has paid already waits for no day.
+        if (
+          (ledger.get(debt as MovementId) as { openAmount: number })
+            .openAmount > 0
+        )
+          ledger.setDue({ movementId: debt as MovementId, dueOn });
+      const down = debts.find(({ kind }) => kind === "down_payment");
       const paid =
-        method === null || debts === undefined
+        method === null || down === undefined
           ? null
           : money.collect({
               account: plan.accountId,
               amount: terms.downPayment,
               method,
-              debts: [{ debt: debts.debt, amount: terms.downPayment }],
+              debts: [{ debt: down.debt, amount: terms.downPayment }],
               note: "Peşinat",
             });
       ledger.settle(plan.accountId);

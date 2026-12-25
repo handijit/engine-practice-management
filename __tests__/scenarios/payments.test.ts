@@ -411,6 +411,41 @@ describe("a payment plan", () => {
     expect(late.rows).toMatchObject([{ line: "3/5. taksit" }]);
   });
 
+  it("is late by the instalments past their day alone, on every screen and in the report", () => {
+    const till = openTill();
+    till.call("billing.plan.create", {
+      ...terms(till, { charges: [till.owe(9000)] }),
+      downPayment: 0,
+      count: 3,
+      method: null,
+    });
+    // Two days after the first of three.
+    till.later(33);
+    const late = {
+      balance: tl(9000),
+      overdueAmount: tl(3000),
+      overdueDays: 2,
+    };
+    expect(
+      till.call("party.account.state", { account: till.account })
+    ).toMatchObject(late);
+    expect(till.call("party.account.debtors", { overdue: true })).toMatchObject(
+      { total: 1, rows: [late] }
+    );
+    const { rows } = till.call<{ rows: { values: Values }[] }>(
+      "dashboard.report.page",
+      { id: "debtors", request: { filters: {} } }
+    );
+    expect(rows.map(({ values }) => values)).toMatchObject([
+      {
+        balance: tl(9000),
+        late_1: tl(3000),
+        not_due: tl(6000),
+        overdue_days: 2,
+      },
+    ]);
+  });
+
   it("divides what is owed; the client owes the same (S06)", () => {
     const till = openTill();
     const charge = till.owe(4000);
