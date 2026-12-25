@@ -84,6 +84,11 @@ describe("a person of the staff", () => {
     const branch = clinic.add("staff.skill", { name: "Ortodonti" });
     const card = clinic.employee("Dr. Ece", { skills: [branch.id] });
     expect(card["skills"]).toEqual([branch.id]);
+    // One no longer used stays in the list, where it can be taken back into use.
+    clinic.change("staff.skill", branch, { active: false });
+    expect(clinic.list("staff.skill").rows).toMatchObject([
+      { name: "Ortodonti", active: false },
+    ]);
   });
 });
 

@@ -41,12 +41,19 @@ const InstitutionsPage = ({
           panel: (
             <RecordListSettings<Row>
               record="coverage_rule"
+              fields={[
+                "institution",
+                "service",
+                "share_kind",
+                "rate",
+                "amount",
+              ]}
               label={term("coverageRule.plural")}
               addLabel={`Yeni ${lower("coverageRule")}`}
               emptyMessage={`Henüz ${lower("coverageRule")} yok.`}
               columns={[
                 {
-                  key: "institution",
+                  key: "name",
                   label: term("institution"),
                   isAlwaysVisible: true,
                   render: (row) => institutionOf(row["institution"]),

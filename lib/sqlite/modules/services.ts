@@ -373,7 +373,8 @@ const ruleRecord = ({ data }: PracticeWorld): RecordService =>
     joins: `JOIN party_account a ON a.id = t.institution_account_id
       JOIN party_contact c ON c.id = a.contact_id
       LEFT JOIN product_product p ON p.id = t.service_id`,
-    select: `t.institution_account_id AS institution, t.service_id AS service,
+    select: `c.name || CASE WHEN p.id IS NULL THEN '' ELSE ' · ' || p.name END AS name,
+      t.institution_account_id AS institution, t.service_id AS service,
       t.kind AS share_kind, CASE t.kind WHEN 'percent' THEN t.value END AS rate,
       CASE t.kind WHEN 'fixed' THEN t.value END AS amount`,
     search: "practice_fold(c.name || ' ' || COALESCE(p.name, ''))",

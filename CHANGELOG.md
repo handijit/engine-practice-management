@@ -71,6 +71,8 @@ All notable changes to this package are documented here. The format follows
   is left out, and a right cancelled since is there. The rights of a file merged since are under the file that stayed.
 - "Borçlular" as of a day gone by gave today's debts, aged by that day: a debt, a payment or a payment taken back since
   is not in it (domain-party 1.21). A charge cancelled as a mistake leaves its own day too.
+- A branch that is no longer used left the list for good; it stays there and can be taken back into use.
+- A rule of what an institution pays opened under an id; it is called by the institution and the service.
 - A file's sheets give an encounter the hour it began (it was three hours early), and a form filled in between midnight
   and three its own day; so does the list of scale results.
 - A share of what was invoiced counted a cancelled invoice, and a period that was agreed was not corrected for it.

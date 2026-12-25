@@ -226,6 +226,8 @@ const COVERAGE_RULE = defineRecord({
   channel: "services.coverage-rule",
   terms: { one: "coverageRule", many: "coverageRule.plural" },
   fields: {
+    // What a rule is called by: whose it is, and of which service.
+    name: { kind: "text", label: "Kural", readOnly: true },
     institution: { ...INSTITUTION_REF, required: true },
     service: {
       ...SERVICE_REF,
@@ -247,7 +249,7 @@ const COVERAGE_RULE = defineRecord({
     },
     amount: { kind: "number", label: "Tutar", scale: "kurus", min: 0 },
   } as FieldMap,
-  title: "institution",
+  title: "name",
   rules: shareIssues,
   list: {
     columns: [

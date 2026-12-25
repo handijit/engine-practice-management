@@ -127,7 +127,7 @@ const staffModule = (world: PracticeWorld): OperationTable => {
 
   return {
     ...bridge(EMPLOYEE, employeeRecord(world)),
-    ...bridge(SKILL, skillRecord(employee) as RecordService),
+    ...bridge(SKILL, skillRecord(employee, { all: true }) as RecordService),
     ...operationTable(operations, "staff", {
       "staff.handover.preview": operation({
         input: z.object({ staff: id, leftOn: day }),
