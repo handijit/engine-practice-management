@@ -16,7 +16,8 @@ All notable changes to this package are documented here. The format follows
 - A debt that is late in part says how much of it is: on Bugün, in Borçlular and on the file's account.
   `party.account.state` answers domain-party's `overdueAmount` in place of `overdue`.
 - An instalment past its day is late on Bugün, in Borçlular, in its report and on the file's account, by its own amount
-  alone; the payment plan had not told the account its days.
+  alone; the payment plan had not told the account its days. The plans of an older file get them once,
+  when it is opened (step 5); amounts, dates and what was reported stay.
 - Ctrl+N presses the open screen's new record button, also one not called "Yeni …": Randevu ver, Takip ekle, Ücret
   yaz, Mal kabul yaz. A list tab's `add` takes `isNew`.
 - Peers app-kit ^8.23.1, domain-dynamic-form ^1.9.0, domain-party ^1.24.0, domain-treasury ^3.16.1.

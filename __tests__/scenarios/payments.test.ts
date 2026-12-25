@@ -446,6 +446,47 @@ describe("a payment plan", () => {
     ]);
   });
 
+  it("gives the open plans of an older file their days once, and touches nothing else", () => {
+    const till = openTill();
+    const plan = (): string =>
+      till.call<{ id: string }>("billing.plan.create", {
+        ...terms(till, { charges: [till.owe(9000)] }),
+        downPayment: 0,
+        method: null,
+      }).id;
+    plan();
+    till.call("billing.plan.cancel", { plan: plan(), reason: "Vazgeçti" });
+    // Until step 5 no instalment had a day; the user had given the last one a day by hand.
+    const { raw } = till.engine().db;
+    const last = `(SELECT o.movement_id FROM party_open_item o ORDER BY o.due_date DESC LIMIT 1)`;
+    raw.exec(`DELETE FROM party_item_due WHERE movement_id <> ${last};
+      UPDATE party_item_due SET due_on = '2027-06-01';
+      UPDATE practice_schema SET version = 4`);
+    const kept = () => [
+      till.read("SELECT * FROM party_movement ORDER BY id"),
+      till.read("SELECT * FROM party_open_item ORDER BY movement_id"),
+      till.read("SELECT * FROM party_balance ORDER BY account_id"),
+    ];
+    const days = () =>
+      till
+        .read<{ due_on: string }>(
+          "SELECT due_on FROM party_item_due ORDER BY due_on"
+        )
+        .map((row) => row.due_on);
+    const before = kept();
+    expect(days()).toEqual(["2027-06-01"]);
+    till.restart();
+    expect(kept()).toEqual(before);
+    expect(days()).toEqual(["2027-01-22", "2027-02-22", "2027-06-01"]);
+    till.later(33);
+    expect(
+      till.call("party.account.state", { account: till.account })
+    ).toMatchObject({ overdueAmount: tl(3000), overdueDays: 2 });
+    till.engine().db.raw.exec("DELETE FROM party_item_due");
+    till.restart();
+    expect(days()).toEqual([]);
+  });
+
   it("divides what is owed; the client owes the same (S06)", () => {
     const till = openTill();
     const charge = till.owe(4000);

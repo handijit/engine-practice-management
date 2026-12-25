@@ -579,12 +579,27 @@ const CHARGE_DAYS_SQL = `INSERT INTO practice_charge_day (id, version, created_a
     institution_share, client_share, total
   FROM practice_charge WHERE status = 'live' AND deleted_at IS NULL`;
 
+/**
+ * The payment plans made before the account was told the days of their instalments: each one still
+ * open takes its own day. A debt given a day, or cleared of it, by the user keeps what it has.
+ */
+const INSTALMENT_DAYS_SQL = `INSERT INTO party_item_due (id, version, created_at, updated_at,
+    movement_id, account_id, due_on)
+  SELECT i.id, 1, i.created_at, i.updated_at, o.movement_id, o.account_id, i.due_date
+  FROM billingschedule_installment i
+  JOIN billingschedule_plan p ON p.id = i.plan_id AND p.status = 'active' AND p.deleted_at IS NULL
+  JOIN billingschedule_accrual a ON a.id = i.accrual_id AND a.deleted_at IS NULL
+  JOIN party_open_item o ON o.movement_id = a.party_movement_id AND o.side = 'debit'
+  WHERE i.deleted_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM party_item_due d WHERE d.movement_id = o.movement_id)`;
+
 const SETTING_TABLE = PRACTICE_TABLE.setting;
 
 export type { PracticeTableName };
 export {
   CHARGE_DAYS_SQL,
   ENGINE,
+  INSTALMENT_DAYS_SQL,
   PRACTICE_SCHEMA_V1_SQL,
   PRACTICE_SCHEMA_V2_SQL,
   PRACTICE_TABLE,
