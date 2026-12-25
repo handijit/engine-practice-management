@@ -1,5 +1,5 @@
 // The practice's daily tasks (ux/practice-management.md section 3) as clicks.
-import { addMonths, today } from "@handijitcom/date";
+import { addDays, addMonths, getIsoWeekday, today } from "@handijitcom/date";
 import type { QaPage } from "@handijitcom/qa";
 import type { Page } from "@playwright/test";
 
@@ -119,10 +119,15 @@ const DAILY_TASKS = [
     3,
     async (page) => {
       await page.getByRole("radio", { name: "Hafta" }).click();
-      // The week is drawn when its Sunday is: a box measured before is the day view's.
+      // From Friday on the day after is no working day: the visit of three days on is moved.
+      const weekday = getIsoWeekday(today());
+      const isWeekOver = weekday >= 5;
+      if (isWeekOver) await click(page, "Sonraki");
+      // The week is drawn when its Sunday is: a box measured before is another view's.
+      const sunday = addDays(today(), (isWeekOver ? 14 : 7) - weekday);
       await page
         .getByRole("main")
-        .getByText(/^Paz \d/u)
+        .getByText(new RegExp(`^Paz ${Number(sunday.slice(8))}$`, "u"))
         .first()
         .waitFor();
       const event = page

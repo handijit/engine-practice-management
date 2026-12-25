@@ -384,7 +384,7 @@ const givenPlanRoutes = [
   menuPage("Planlar", ["Sürüyor", "Hazırlanan", "Biten", "Tümü"], "Yeni plan"),
   {
     name: "Verilmiş plan",
-    open: listed("Planlar", /^Tümü/, /Dönem planı/),
+    open: listed("Planlar", /^Sürüyor/, /Dönem planı/),
     tabs: ["Hedefler", "Sürümler"],
     dialogs: [act("Yeni sürüm aç")],
   },

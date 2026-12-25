@@ -440,6 +440,12 @@ export const sampleOf =
         parent: long.id,
       });
       call("plans.give", { plan: id });
+      // Written again for the new term: the plan's page has its versions.
+      const { id: again } = call<{ id: string }>("plans.revise", {
+        plan: id,
+        reason: "Yeni dönemin hedefleri",
+      });
+      call("plans.give", { plan: again });
       write.plan(second, { title: "Hazırlanan plan", plan_kind: "iep" }, []);
     }
 
