@@ -3,7 +3,11 @@ import {
   ANIMAL_SPECIES,
   NEUTERED,
 } from "@handijitcom/engine-practice-management";
-import { column, defineSchema } from "@handijitcom/engine-kit/sqlite";
+import {
+  column,
+  defineSchema,
+  defineTables,
+} from "@handijitcom/engine-kit/sqlite";
 import type { SchemaTable } from "@handijitcom/engine-kit/sqlite";
 
 /** The engine's catalog short name and its tables' prefix (engine document section 1). */
@@ -509,7 +513,10 @@ const TABLES = {
 
 /** A table of the engine by its name without the prefix. */
 type PracticeTableName =
-  "setting" | keyof typeof LATER_TABLES | keyof typeof TABLES;
+  | "setting"
+  | keyof typeof DAY_TABLES
+  | keyof typeof LATER_TABLES
+  | keyof typeof TABLES;
 
 /**
  * The engine's tables (engine document section 3.1) as one migration step. Until the engine is
@@ -559,16 +566,64 @@ const PRACTICE_SCHEMA_V2_SQL = LATER.sql.slice(
   defineSchema(ENGINE.prefix, {}).sql.length
 );
 
+/** The tables of a later step: a past day keeps who did its work, and what of a plan was done. */
+const DAY_TABLES = {
+  charge_day: {
+    ...LATER_TABLES.charge_day,
+    columns: {
+      ...LATER_TABLES.charge_day.columns,
+      // Whose work it was that day; another's from the day it is said.
+      staff_id: optionalRef("employee_staff"),
+    },
+  },
+  // plans: what each day finished of a plan; what is opened again is taken off on its own day
+  plan_item_day: {
+    columns: {
+      plan_item_id: ref("practice_plan_item"),
+      changed_on: day,
+      service_id: ref("practice_service"),
+      staff_id: optionalRef("employee_staff"),
+      // The item's own words as they were that day (which tooth).
+      attributes_json: object,
+      quantity: signed(),
+      amount: signed("kurus"),
+    },
+    index: [["changed_on"], ["plan_item_id"]],
+  },
+} satisfies Readonly<Record<string, SchemaTable>>;
+const DAYS = defineTables(ENGINE.prefix, DAY_TABLES);
+const { plan_item_day } = DAY_TABLES;
+
+/** Who did what was charged before it was kept with the day: whoever the charge names now. */
+const DAY_STAFF_SQL = `ALTER TABLE practice_charge_day
+    ADD COLUMN staff_id ${DAY_TABLES.charge_day.columns.staff_id.sql.replaceAll("$", "staff_id")};
+  UPDATE practice_charge_day SET staff_id =
+    (SELECT c.staff_id FROM practice_charge c WHERE c.id = charge_id);
+  ${defineTables(ENGINE.prefix, { plan_item_day }).sql}
+  INSERT INTO practice_plan_item_day (id, version, created_at, updated_at, plan_item_id, changed_on,
+    service_id, staff_id, attributes_json, quantity, amount)
+  SELECT i.id, 1, i.updated_at, i.updated_at, i.id, i.done_on, i.service_id,
+    COALESCE((SELECT c.staff_id FROM practice_charge c WHERE c.source_type = 'practice.plan_item'
+      AND c.source_id = i.id AND c.status = 'live' AND c.deleted_at IS NULL), p.staff_id),
+    i.attributes_json, i.quantity, i.unit_price * i.quantity - i.discount
+  FROM practice_plan_item i JOIN practice_plan p ON p.id = i.plan_id
+  WHERE i.status = 'done' AND i.done_on IS NOT NULL AND i.deleted_at IS NULL`;
+
 /** The declarations of the tables by their short name, for the store. */
 const PRACTICE_TABLE: Readonly<Record<PracticeTableName, TableDefinition>> = {
   ...LATER.table,
+  ...DAYS.table,
   ...SCHEMA.table,
 };
 
 /** The declarations of the tables, for the undo stack, the sample and the backup. */
 const PRACTICE_TABLES: readonly TableDefinition[] = Object.freeze([
   ...SCHEMA.tables,
-  ...LATER.tables.filter(({ name }) => name !== SCHEMA.table.setting.name),
+  ...LATER.tables.filter(
+    ({ name }) =>
+      name !== SCHEMA.table.setting.name && name !== DAYS.table.charge_day.name
+  ),
+  ...DAYS.tables,
 ]);
 
 /** What was charged before the days were kept: each charge whole on its own day. */
@@ -598,6 +653,7 @@ const SETTING_TABLE = PRACTICE_TABLE.setting;
 export type { PracticeTableName };
 export {
   CHARGE_DAYS_SQL,
+  DAY_STAFF_SQL,
   ENGINE,
   INSTALMENT_DAYS_SQL,
   PRACTICE_SCHEMA_V1_SQL,

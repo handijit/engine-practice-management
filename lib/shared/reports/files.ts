@@ -17,7 +17,7 @@ const newClients = (term: Term): ReportDefinition => ({
   group: "party",
   title: `Yeni ${term("client.plural").toLocaleLowerCase("tr")}`,
   description:
-    "Açılan dosyalar, nereden geldikleri ve ön kayıttan aktife geçenler.",
+    "Açılan dosyalar ve nereden geldikleri; “Durum” ve “Kayıtlı” bugünkü hâli gösterir.",
   keywords: "yeni kaynak kanal ön kayıt aday dönüşüm",
   source: `SELECT f.id AS id, f.day AS date,
       f.file_no AS file_no, f.display_name AS name, f.display_name_sort AS name_sort,

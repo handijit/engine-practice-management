@@ -176,4 +176,49 @@ describe("a file of an earlier version", () => {
     raw.exec(CHARGE_DAYS_SQL);
     expect(rowsOf(clinic, "revenue")).toEqual(before);
   });
+
+  it("has the staff of each day, and what was finished of its plans", async () => {
+    const { DAY_STAFF_SQL } = await import("../../lib/sqlite/schema");
+    const clinic = openDesk();
+    const { add, call } = clinic;
+    const staff = clinic.employee("Dr. Elif Kaya");
+    clinic.owe();
+    const service = add("services.service", {
+      name: "Dolgu",
+      sale_price: 10_000_000,
+      vat_rate: 1000,
+      duration: 30,
+    });
+    const plan = add("plans.plan", {
+      client: clinic.client("Bora Can").id,
+      title: "Tedavi",
+      plan_kind: "treatment",
+      staff: staff.id,
+    });
+    const items = [1, 2].map((quantity) =>
+      add("plans.item", { plan: plan.id, service: service.id, quantity })
+    );
+    call("plans.present", { plan: plan.id });
+    call("plans.decide", {
+      plan: plan.id,
+      items: items.map(({ id }) => ({ item: id, decision: "accepted" })),
+    });
+    call("plans.item.advance", { item: items[0]?.id });
+    const { raw } = clinic.engine().db;
+    const kept = () => [
+      rowsOf(clinic, "revenue"),
+      raw
+        .prepare(
+          `SELECT plan_item_id, changed_on, service_id, staff_id, attributes_json, quantity, amount
+           FROM practice_plan_item_day`
+        )
+        .all(),
+    ];
+    const before = kept();
+    expect(before[1]).toMatchObject([{ staff_id: staff.id, amount: tl(1000) }]);
+    raw.exec(`DROP TABLE practice_plan_item_day;
+      ALTER TABLE practice_charge_day DROP COLUMN staff_id;`);
+    raw.exec(DAY_STAFF_SQL);
+    expect(kept()).toEqual(before);
+  });
 });

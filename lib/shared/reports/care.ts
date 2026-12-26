@@ -81,6 +81,22 @@ const planDecisions = (term: Term): ReportDefinition => ({
 });
 
 /**
+ * Whether a movement of a right had happened by the day ?1. A session is used when its encounter is
+ * closed; one entered for a day gone by is of that day, but for a closing that comes after a
+ * reopening. Only what was written since that day is looked at closer: a long history is not.
+ */
+const HAD_HAPPENED = `(CASE m.kind WHEN 'grant' THEN MIN(m.occurred_on, k.starts_on)
+      ELSE m.occurred_on END <= ?1
+    AND (m.kind <> 'consume' OR m.source_type <> 'practice.encounter' OR m.created_at < ?1
+      OR report_day(m.created_at) <= ?1
+      OR (EXISTS (SELECT 1 FROM practice_encounter e
+          WHERE e.id = substr(m.source_id, 1, instr(m.source_id, '|') - 1)
+            AND e.seen_on < report_day(e.created_at))
+        AND NOT EXISTS (SELECT 1 FROM entitlement_movement z WHERE z.source_type = m.source_type
+          AND z.source_id = m.source_id AND z.kind = 'consume' AND z.reversed_by IS NOT NULL
+          AND z.created_at < m.created_at))))`;
+
+/**
  * The rights that were bought or given, how much of each is used, and until when (R11), as they
  * stood on the day asked for: what was sold, used or closed after it is not there yet, and what
  * was taken back after it still is. A right written for an earlier day counts from that day. The
@@ -103,7 +119,7 @@ const entitlements = (term: Term): ReportDefinition => ({
         LEFT JOIN entitlement_movement r ON r.id = m.reversed_by
         WHERE m.deleted_at IS NULL AND m.reverses_id IS NULL
           AND (r.id IS NULL OR report_day(r.created_at) > ?1)
-          AND CASE m.kind WHEN 'grant' THEN MIN(m.occurred_on, k.starts_on) ELSE m.occurred_on END <= ?1),
+          AND ${HAD_HAPPENED}),
       held AS (
         SELECT k.id AS id, k.starts_on AS date, k.owner_id AS owner, k.kind AS kind,
           CASE WHEN k.expires_on IS NULL THEN NULL

@@ -31,6 +31,7 @@ import type {
 
 import {
   CHARGE_DAYS_SQL,
+  DAY_STAFF_SQL,
   ENGINE,
   INSTALMENT_DAYS_SQL,
   PRACTICE_SCHEMA_V1_SQL,
@@ -78,6 +79,7 @@ const PRACTICE_MODULE: EngineModule = defineEngineModule({
     },
     CHARGE_DAYS_SQL,
     INSTALMENT_DAYS_SQL,
+    DAY_STAFF_SQL,
   ],
 });
 

@@ -461,6 +461,9 @@ describe("a payment plan", () => {
     const last = `(SELECT o.movement_id FROM party_open_item o ORDER BY o.due_date DESC LIMIT 1)`;
     raw.exec(`DELETE FROM party_item_due WHERE movement_id <> ${last};
       UPDATE party_item_due SET due_on = '2027-06-01';
+      -- What step 6 made was not there yet.
+      DROP TABLE practice_plan_item_day;
+      ALTER TABLE practice_charge_day DROP COLUMN staff_id;
       UPDATE practice_schema SET version = 4`);
     const kept = () => [
       till.read("SELECT * FROM party_movement ORDER BY id"),

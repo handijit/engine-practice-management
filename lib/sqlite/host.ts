@@ -5,6 +5,7 @@ import {
   RECORDS,
 } from "@handijitcom/engine-practice-management";
 import type { RecordDefinition } from "@handijitcom/engine-kit";
+import { registerReportFunctions } from "@handijitcom/report/sqlite";
 import { createEngineDataHost } from "@handijitcom/engine-kit/sqlite";
 import type {
   EngineModule,
@@ -146,6 +147,8 @@ const createPracticeDataHost = ({
       ? {}
       : { sector: { modules: sector.modules } }),
     operations: (engine) => {
+      // `report_day`: the reports and the commission read a day out of an instant.
+      registerReportFunctions(engine.db.raw);
       const world = createWorld(engine, {
         program,
         stylesheet,

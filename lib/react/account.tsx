@@ -72,7 +72,10 @@ const AccountTab = ({
   );
   const statement = useLoad(
     () =>
-      call<{ rows: readonly StatementLine[] }>("party.account.statement", {
+      call<{
+        readonly opening: number;
+        readonly rows: readonly StatementLine[];
+      }>("party.account.statement", {
         account,
         ...range,
       }),
@@ -138,6 +141,7 @@ const AccountTab = ({
               : { onOpen: opens(line) as () => void }),
           },
         }))}
+        opening={statement.data?.opening}
         range={range}
         onRangeChange={setRange}
         onPrint={() => void print(item)}

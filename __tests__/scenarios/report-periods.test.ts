@@ -133,6 +133,12 @@ const openSample = (): Read => {
     sector: { sample: sampleOf({ clients: "people" }) },
   });
   practice.call("sample.load");
+  // Whoever works there was there in all the days asked for.
+  practice
+    .engine()
+    .db.raw.exec(
+      "UPDATE scheduling_resource SET created_at = '2026-01-01T00:00:00.000Z'"
+    );
   const db = practice.engine().data.db as unknown as Connection;
   return (id, days) => rowsOf(db, id, days);
 };

@@ -6,10 +6,7 @@ import { operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import type { ReportDefinition } from "@handijitcom/report";
 import { reportOutput } from "@handijitcom/report/print";
-import {
-  createReportOperations,
-  registerReportFunctions,
-} from "@handijitcom/report/sqlite";
+import { createReportOperations } from "@handijitcom/report/sqlite";
 
 import type { PracticeWorld } from "../world";
 
@@ -19,7 +16,6 @@ const dashboardModule = (
   /** The sector's own. */
   more: () => readonly ReportDefinition[]
 ): OperationTable => {
-  registerReportFunctions(db.raw);
   // The day of a report that only knows today's state.
   db.raw.function("practice_today", () => clock.today());
   // Read at every use: the file's kind of practice gives them their words.

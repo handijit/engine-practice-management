@@ -166,7 +166,10 @@ type PracticeEvent =
       readonly clientId: string;
       readonly staffId: string;
       readonly receptionId: string | null;
+      /** The day it was held: its prices, its policy and its rights are of that day. */
       readonly on: string;
+      /** The day its work is written on, what is owed and what was used. */
+      readonly chargedOn: string;
       readonly services: readonly {
         readonly service: string;
         readonly quantity: number;

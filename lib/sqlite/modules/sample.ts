@@ -29,6 +29,7 @@ const PARTS: readonly SamplePart[] = [
   ["practice_medication", "encounter_id"],
   ["practice_package", "product_id"],
   ["practice_plan_item", "plan_id"],
+  ["practice_plan_item_day", "plan_item_id"],
   ["practice_price_list", "price_list_id"],
   ["practice_service", "product_id"],
 ];

@@ -63,6 +63,8 @@ type ChargeInput = {
   readonly discount?: number | undefined;
   readonly source: ChargeSource;
   readonly staff?: string | null | undefined;
+  /** The day its price and its policy are of, when it is not the day it is written on. */
+  readonly pricedOn?: string | undefined;
   /** Who pays a part of it; default the policy in force that day. Null: nobody does. */
   readonly institution?: string | null | undefined;
   /** Whether the institution pays all of it (a session its report gave). Default its rule says. */
@@ -87,6 +89,8 @@ type PracticeCharges = {
       readonly institution?: string | null | undefined;
     }
   ) => void;
+  /** Says who did it: from today on, for a day gone by keeps whom it named. */
+  readonly reassign: (row: ChargeRow, staff: string) => void;
   /** What the client would owe of a line charged today. */
   readonly clientShareOf: (
     line: Pick<ChargeInput, "client" | "product"> & {
@@ -218,10 +222,11 @@ const createCharges = (
 
   /** Adds a charge to what a day wrote of it, or takes it from there. */
   const writeDay = (row: ChargeRow, sign: -1 | 1, on: string): void => {
-    const { institution_account_id: institution } = row;
+    const { institution_account_id: institution, staff_id: staff } = row;
     const [known] = days.list({
-      where: "charge_id = ? AND changed_on = ? AND institution_account_id IS ?",
-      params: [row.id, on, institution],
+      where:
+        "charge_id = ? AND changed_on = ? AND institution_account_id IS ? AND staff_id IS ?",
+      params: [row.id, on, institution, staff],
     });
     const sumOf = (column: (typeof DAY_SUMS)[number]): number =>
       ((known?.[column] ?? 0) as number) + sign * row[column];
@@ -233,6 +238,7 @@ const createCharges = (
         charge_id: row.id,
         changed_on: on,
         institution_account_id: institution,
+        staff_id: staff,
         ...sums,
       });
     else days.update(known["id"] as string, known["version"] as number, sums);
@@ -277,7 +283,8 @@ const createCharges = (
     discount = 0,
     source,
     staff = null,
-    institution = institutionOn(client, on),
+    pricedOn = on,
+    institution = institutionOn(client, pricedOn),
     isInstitutions = false,
     dueOn,
   }) => {
@@ -303,7 +310,8 @@ const createCharges = (
         isInstitutions,
         price:
           price ??
-          prices.resolve({ service: product, institution, date: on }).price,
+          prices.resolve({ service: product, institution, date: pricedOn })
+            .price,
       }),
     });
     writeDay(rowOf(row), 1, on);
@@ -352,6 +360,16 @@ const createCharges = (
     settle(changed);
   };
 
+  const reassign: PracticeCharges["reassign"] = (row, staff) => {
+    if (row.staff_id === staff) return;
+    writeDay(row, -1, clock.today());
+    writeDay(
+      rowOf(table.update(row.id, row.version, { staff_id: staff })),
+      1,
+      clock.today()
+    );
+  };
+
   return {
     get,
     ofSource: ({ type, id }) =>
@@ -361,6 +379,7 @@ const createCharges = (
       }) as unknown as ChargeRow[],
     post,
     change,
+    reassign,
     debtsOn,
     openShare,
     clientShareOf: ({ client, ...line }) =>

@@ -15,6 +15,7 @@ type Month = { readonly period: Period | null; readonly entries: Entry[] };
 /** The months of a clinic whose first day of work is 22 December 2026. */
 const DECEMBER = { startsOn: "2026-12-01", endsOn: "2026-12-31" };
 const JANUARY = { startsOn: "2027-01-01", endsOn: "2027-01-31" };
+const FEBRUARY = { startsOn: "2027-02-01", endsOn: "2027-02-28" };
 
 /** A clinic with a doctor who earns by one rule. */
 const openPayroll = (rule: Values) => {
@@ -459,5 +460,135 @@ describe("a session its package paid", () => {
     expect(clinic.compute(JANUARY)).toMatchObject([
       { deductionAmount: -tl(270), payableAmount: 0 },
     ]);
+  });
+});
+
+describe("a work that turns out to be somebody else's", () => {
+  /** The desk names one doctor; the next month another one sees them. */
+  const open = (rule: Values = {}) => {
+    const clinic = openPayroll(rule);
+    const { add, call, elif } = clinic;
+    const can = clinic.employee("Dr. Can Er");
+    add("commission.rule", {
+      name: "Diğer hekim",
+      employee: can.id,
+      ...(rule["method"] === "per_session" ? {} : { rate: 5000 }),
+      ...rule,
+    });
+    const visit = call<{ id: string }>("reception.admit", {
+      client: clinic.ayse.id,
+      staff: elif.id,
+      services: [{ service: clinic.exam.id }],
+    }).id;
+    return {
+      ...clinic,
+      seenByOther: () => {
+        const [encounter] = call<{ ids: string[] }>("encounters.open", {
+          client: clinic.ayse.id,
+          reception: visit,
+          staff: can.id,
+          kind: "Muayene",
+        }).ids;
+        call("encounters.close", {
+          encounter,
+          services: [{ service: clinic.exam.id }],
+        });
+      },
+      /** What a month says each earned, in lira. */
+      shares: (days: typeof DECEMBER) =>
+        Object.fromEntries(
+          clinic
+            .compute(days)
+            .map(({ staffId, payableAmount }) => [
+              staffId === can.id ? "Can" : "Elif",
+              payableAmount / 100,
+            ])
+        ),
+    };
+  };
+
+  it("leaves an agreed month, and gives and takes in the month it is said", () => {
+    const clinic = open();
+    expect(clinic.shares(DECEMBER)).toEqual({ Elif: 300 });
+    clinic.approve(DECEMBER);
+    const agreed = clinic.month(DECEMBER).entries;
+    clinic.later(14);
+    clinic.seenByOther();
+    clinic.owe(2000);
+    // Of 600 lira what December paid too much is kept back.
+    expect(clinic.shares(JANUARY)).toEqual({ Can: 500, Elif: 300 });
+    clinic.approve(JANUARY);
+    expect(clinic.month(DECEMBER).entries).toEqual(agreed);
+    expect(clinic.shares(FEBRUARY)).toEqual({});
+  });
+
+  it("says each month as it was, though none was agreed yet", () => {
+    const clinic = open();
+    clinic.later(14);
+    clinic.seenByOther();
+    expect(clinic.shares(DECEMBER)).toEqual({ Elif: 300 });
+    clinic.approve(DECEMBER);
+    expect(clinic.shares(JANUARY)).toEqual({ Can: 500, Elif: 0 });
+  });
+
+  it("pays nobody twice when the later month is agreed first", () => {
+    const clinic = open();
+    clinic.later(14);
+    clinic.seenByOther();
+    expect(clinic.shares(JANUARY)).toEqual({ Can: 500 });
+    clinic.approve(JANUARY);
+    expect(clinic.shares(DECEMBER)).toEqual({});
+  });
+
+  it("is only the last one's when that is said on the same day", () => {
+    const clinic = open();
+    clinic.seenByOther();
+    expect(clinic.shares(DECEMBER)).toEqual({ Can: 500 });
+  });
+
+  it("goes over whole where a session is paid by the piece", () => {
+    const clinic = open({ method: "per_session", amount: tl(200) });
+    expect(clinic.shares(DECEMBER)).toEqual({ Elif: 200 });
+    clinic.approve(DECEMBER);
+    clinic.later(14);
+    clinic.seenByOther();
+    clinic.owe(1000);
+    clinic.owe(1000);
+    expect(clinic.shares(JANUARY)).toEqual({ Can: 200, Elif: 200 });
+  });
+});
+
+describe("a session of a package", () => {
+  it("is of the month it is closed in, though it was held in one agreed since", () => {
+    const clinic = openPayroll({ method: "per_session", amount: tl(200) });
+    const { add, call } = clinic;
+    const pack = add("services.package", {
+      name: "Muayene paketi",
+      service: clinic.exam.id,
+      sessions: 3,
+      sale_price: 20_000_000,
+      vat_rate: 1000,
+      valid_days: 60,
+    });
+    call("plans.package.sell", { client: clinic.ayse.id, package: pack.id });
+    const open = (more: Values = {}) =>
+      call<{ ids: string[] }>("encounters.open", {
+        client: clinic.ayse.id,
+        staff: clinic.elif.id,
+        kind: "Muayene",
+        ...more,
+      }).ids[0];
+    const close = (encounter: string | undefined) =>
+      call("encounters.close", {
+        encounter,
+        services: [{ service: clinic.exam.id }],
+      });
+    const late = open();
+    close(open());
+    expect(clinic.pay(DECEMBER)).toBe(200);
+    clinic.approve(DECEMBER);
+    clinic.later(14);
+    close(late);
+    expect(clinic.pay(JANUARY)).toBe(200);
   });
 });

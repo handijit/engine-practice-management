@@ -1,3 +1,4 @@
+import { calendarHoursOnSql } from "@handijitcom/domain-scheduling";
 import { countedMovementSql, takesBackSql } from "@handijitcom/domain-treasury";
 import type { ReportDefinition } from "@handijitcom/report";
 
@@ -103,7 +104,16 @@ const daily = (term: Term): ReportDefinition => ({
   sort: { key: "date", direction: "desc" },
 });
 
-/** How full the staff, the rooms and the devices were against the open hours (R02). */
+/** The days the longest holding there is lasts, by domain-scheduling's index of the lengths. */
+const LONGEST_DAYS = `SELECT COALESCE(CAST((SELECT julianday(ends_at) - julianday(starts_at)
+  FROM scheduling_allocation ORDER BY julianday(ends_at) - julianday(starts_at) DESC LIMIT 1)
+  AS INTEGER), 0) + 1`;
+
+/**
+ * How full the staff, the rooms and the devices were against the open hours (R02), as those days
+ * were: by the hours of each day, a stay only by its hours within them, and with whoever was there
+ * then, though gone or come since.
+ */
 const occupancy = (term: Term): ReportDefinition => ({
   id: "occupancy",
   group: "calendar",
@@ -123,17 +133,17 @@ const occupancy = (term: Term): ReportDefinition => ({
       open AS (
         SELECT COALESCE(SUM((SELECT SUM((unixepoch('2000-01-01 ' || json_extract(h.value, '$.end'))
             - unixepoch('2000-01-01 ' || json_extract(h.value, '$.start'))) / 60)
-          FROM json_each(COALESCE(x.hours, json_extract(company.hours,
-            '$."' || ((CAST(strftime('%w', day.date) AS INTEGER) + 6) % 7 + 1) || '"'), '[]')) h)), 0) AS minutes
+          FROM json_each(COALESCE(x.hours, ${calendarHoursOnSql("company", "day.date")})) h)), 0) AS minutes
         FROM day JOIN company
         LEFT JOIN scheduling_calendar_exception x ON x.calendar_id = company.id
           AND x.date = day.date AND x.deleted_at IS NULL),
       busy AS (
-        SELECT a.resource_id AS resource, COUNT(*) AS times,
-          SUM((unixepoch(replace(a.ends_at, 'T', ' ')) - unixepoch(replace(a.starts_at, 'T', ' '))) / 60) AS minutes
-        FROM scheduling_allocation a, span
-        WHERE a.starts_at >= span.first AND a.starts_at < date(span.last, '+1 day')
-        GROUP BY a.resource_id)
+        SELECT a.resource_id AS resource, SUM(a.starts_at >= span.first) AS times,
+          SUM((unixepoch(MIN(replace(a.ends_at, 'T', ' '), date(span.last, '+1 day')))
+            - unixepoch(MAX(replace(a.starts_at, 'T', ' '), span.first))) / 60) AS minutes
+        FROM span JOIN scheduling_allocation a ON a.starts_at < date(span.last, '+1 day')
+          AND a.starts_at >= date(span.first, '-' || (${LONGEST_DAYS}) || ' days')
+        WHERE a.ends_at > span.first GROUP BY a.resource_id)
       SELECT r.id AS id, r.name AS name, r.name_sort AS name_sort,
         CASE WHEN r.subject_type = 'employee.staff' THEN '${term("staff")}'
           ELSE '${term("resource")}' END AS kind,
@@ -143,7 +153,8 @@ const occupancy = (term: Term): ReportDefinition => ({
         CASE WHEN open.minutes = 0 THEN 0
           ELSE COALESCE(busy.minutes, 0) * 10000 / open.minutes END AS filled
       FROM scheduling_resource r JOIN open LEFT JOIN busy ON busy.resource = r.id
-      WHERE r.deleted_at IS NULL`,
+      WHERE busy.resource IS NOT NULL OR (report_day(r.created_at) <= COALESCE(?2, '9999')
+        AND (r.deleted_at IS NULL OR report_day(r.deleted_at) > COALESCE(?2, '9999')))`,
     params: [...daysOf(values)],
   }),
   rowKey: "id",

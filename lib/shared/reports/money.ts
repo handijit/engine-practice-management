@@ -15,11 +15,11 @@ const revenue = (term: Term): ReportDefinition => ({
   keywords: "ciro gelir hizmet uzman ücret satış",
   source: `SELECT d.id AS id, d.changed_on AS date, ${clientNameSql("c")} AS client_name,
       c.display_name_sort AS client_sort, p.name AS service, COALESCE(e.name, '') AS staff,
-      x.staff_id AS staff_id, d.quantity AS quantity, d.discount AS discount,
+      d.staff_id AS staff_id, d.quantity AS quantity, d.discount AS discount,
       d.institution_share AS institution_share, d.client_share AS client_share, d.total AS total
     FROM practice_charge_day d JOIN practice_charge x ON x.id = d.charge_id JOIN practice_client c ON c.id = x.client_id
     JOIN product_product p ON p.id = x.product_id
-    LEFT JOIN employee_staff e ON e.id = x.staff_id
+    LEFT JOIN employee_staff e ON e.id = d.staff_id
     WHERE d.deleted_at IS NULL
       AND (d.quantity <> 0 OR d.discount <> 0 OR d.institution_share <> 0 OR d.total <> 0)`,
   rowKey: "id",
@@ -80,24 +80,28 @@ const institutions = (term: Term): ReportDefinition => ({
   id: "institutions",
   group: "billing",
   title: "Kurum alacağı",
-  description: "Kurumların payına düşen tutar ve ödenmemiş kalan.",
+  description: "Kurumların payına düşen tutar ve bugün hâlâ ödenmemiş olanı.",
   keywords: "kurum sigorta alacak anlaşmalı dönem",
   source: `SELECT d.id AS id, d.changed_on AS date, a.name AS institution,
       k.name_sort AS institution_sort, ${clientNameSql("c")} AS client_name,
       c.display_name_sort AS client_sort, p.name AS service, d.total AS total,
       d.institution_share AS share,
       -- What is still open is one amount, beside the first day of the charge.
-      CASE WHEN d.id = (SELECT f.id FROM practice_charge_day f WHERE f.charge_id = d.charge_id
+      CASE WHEN d.changed_on = (SELECT f.changed_on FROM practice_charge_day f WHERE f.charge_id = d.charge_id
           AND f.institution_account_id = d.institution_account_id AND f.institution_share <> 0
-        ORDER BY f.changed_on, f.id LIMIT 1) THEN COALESCE((SELECT SUM(o.open_amount) FROM party_movement m
+        ORDER BY f.changed_on LIMIT 1) THEN COALESCE((SELECT SUM(o.open_amount) FROM party_movement m
         JOIN party_open_item o ON o.movement_id = m.id WHERE m.source_type = 'practice.charge'
           AND m.source_id = x.id AND m.account_id = d.institution_account_id AND m.side = 'debit'), 0) ELSE 0 END AS open
-    FROM practice_charge_day d JOIN practice_charge x ON x.id = d.charge_id
+    -- Whose work it was is nothing to the institution: a day says one line of a charge.
+    FROM (SELECT MIN(id) AS id, charge_id, changed_on, institution_account_id, SUM(quantity) AS quantity,
+        SUM(discount) AS discount, SUM(institution_share) AS institution_share, SUM(total) AS total
+      FROM practice_charge_day WHERE deleted_at IS NULL AND institution_account_id IS NOT NULL
+      GROUP BY changed_on, charge_id, institution_account_id) d
+    JOIN practice_charge x ON x.id = d.charge_id
     JOIN party_account a ON a.id = d.institution_account_id
     JOIN party_contact k ON k.id = a.contact_id
     JOIN practice_client c ON c.id = x.client_id JOIN product_product p ON p.id = x.product_id
-    WHERE d.deleted_at IS NULL
-      AND (d.quantity <> 0 OR d.discount <> 0 OR d.institution_share <> 0 OR d.total <> 0)`,
+    WHERE d.quantity <> 0 OR d.discount <> 0 OR d.institution_share <> 0 OR d.total <> 0`,
   rowKey: "id",
   fields: ["institution_sort", "client_sort"],
   columns: [
@@ -125,7 +129,7 @@ const institutions = (term: Term): ReportDefinition => ({
     },
     {
       key: "open",
-      label: "Ödenmemiş",
+      label: "Bugün açık",
       kind: "money",
       total: "sum",
       sort: true,

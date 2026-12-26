@@ -49,10 +49,13 @@ type ChargeWork = Work & {
   readonly plan: string | null;
   readonly plannedShare: number;
   readonly externalOn: string | null;
+  /** Whether somebody else did it on other days. */
+  readonly isShared: boolean;
 };
 
 /** What approved periods counted of a work, one row for each period's fact of it. */
 type Counted = {
+  readonly staff: string;
   readonly source: string;
   /** What the period paid on, and what of it was not taken back since. */
   readonly counted: number;
@@ -109,7 +112,8 @@ const createCommission = ({
   );
   /**
    * Sessions a right paid for: nobody is charged for one, and whoever held it earns of its part of
-   * the package's price. A session of a report's right has no price; it is paid by the piece.
+   * the package's price. A session of a report's right has no price; it is paid by the piece. It is of the
+   * day it was closed, as a charge is; one entered for a day gone by is that day's.
    */
   const sessionsOf = db.prepare(
     `WITH touched (source) AS (
@@ -117,7 +121,10 @@ const createCommission = ({
          AND (occurred_on BETWEEN ?1 AND ?2 OR created_at >= ?3 OR updated_at >= ?3)
      )
      SELECT '${ENCOUNTER}' AS type, u.source_id AS id, e.staff_id AS staff,
-       substr(u.source_id, instr(u.source_id, '|') + 1) AS service, e.seen_on AS doneOn,
+       substr(u.source_id, instr(u.source_id, '|') + 1) AS service,
+       CASE WHEN e.seen_on < report_day(e.created_at) AND MAX(u.reversed_by IS NOT NULL) = 0 THEN e.seen_on
+         ELSE MAX(CASE WHEN u.reversed_by IS NULL THEN report_day(u.created_at) ELSE e.seen_on END)
+         END AS doneOn,
        SUM(CASE WHEN u.reversed_by IS NULL THEN -u.units ELSE 0 END) AS quantity,
        CAST(ROUND(SUM(CASE WHEN u.reversed_by IS NULL THEN -1.0 * u.units * COALESCE(c.total, 0) /
          (SELECT SUM(g.units) FROM entitlement_movement g WHERE g.package_id = u.package_id
@@ -171,6 +178,37 @@ const createCommission = ({
   const costOf = (work: Work): number =>
     hooks.workCost.reduce((sum, cost) => sum + cost(work.id), 0);
 
+  // --- Whose work it was ------------------------------------------------------------------------
+  /** Whoever the days of a charge name, whoever it names now, and whoever was paid for it. */
+  const staffOf = db.prepare(
+    `SELECT staff_id AS staff FROM practice_charge_day
+       WHERE charge_id = ?1 AND staff_id IS NOT NULL AND deleted_at IS NULL
+     UNION SELECT staff_id FROM practice_charge WHERE id = ?1
+     UNION SELECT l.staff_id FROM commission_line l JOIN commission_period p ON p.id = l.period_id
+       WHERE l.source_type = '${CHARGE}' AND l.source_id >= ?1 || '${AT}' AND l.source_id < ?1 || 'A'
+         AND l.kind = 'base' AND l.deleted_at IS NULL AND p.deleted_at IS NULL
+         AND p.status IN ('approved', 'paid')
+     ORDER BY 1`
+  );
+  const ownerOn = db.prepare(
+    `SELECT staff_id AS staff FROM practice_charge_day
+     WHERE charge_id = ? AND changed_on <= ? AND deleted_at IS NULL
+     GROUP BY staff_id HAVING SUM(quantity) > 0`
+  );
+  /** A charge is a work of each one it was ever of: another's from the day that was said. */
+  const worksOf = (charge: ChargeWork): ChargeWork[] => {
+    const staff = staffOf.all(charge.id) as { staff: string }[];
+    return staff.map((one) => ({
+      ...charge,
+      ...one,
+      isShared: staff.length > 1,
+    }));
+  };
+  const isTheirs = ({ id, isShared, staff }: ChargeWork, day: string) =>
+    !isShared ||
+    (ownerOn.get(id, day) as { staff: string | null } | undefined)?.staff ===
+      staff;
+
   const standing = (work: Work, basis: string, day: string): Standing => {
     // A session was paid with its package.
     if (work.type === ENCOUNTER)
@@ -178,7 +216,7 @@ const createCommission = ({
         ? { amount: work.total, isDue: work.quantity > 0 }
         : NOTHING;
     const charge = work as ChargeWork;
-    if (charge.status !== "live") return NOTHING;
+    if (charge.status !== "live" || !isTheirs(charge, day)) return NOTHING;
     if (basis === "collected") {
       const amount = collected(charge, day);
       return { amount, isDue: amount >= charge.total };
@@ -202,7 +240,7 @@ const createCommission = ({
 
   // --- What approved periods paid already -------------------------------------------------------
   const countedOf = db.prepare(
-    `SELECT l.source_id AS source, l.base_amount AS counted, p.ends_on AS endsOn,
+    `SELECT l.staff_id AS staff, l.source_id AS source, l.base_amount AS counted, p.ends_on AS endsOn,
        l.base_amount + COALESCE((SELECT SUM(b.base_amount) FROM commission_line b
          JOIN commission_period q ON q.id = b.period_id AND q.status IN ('approved', 'paid')
          WHERE b.ref_type = l.source_type AND b.ref_id = l.source_id AND b.kind = 'clawback'
@@ -224,6 +262,11 @@ const createCommission = ({
        ORDER BY ends_on DESC LIMIT 1), ?1)) AS since`
   );
 
+  const agreedAfter = db.prepare(
+    `SELECT MAX(ends_on) AS later FROM commission_period WHERE ends_on > ?
+       AND status IN ('approved', 'paid') AND deleted_at IS NULL`
+  );
+
   const facts = (
     { startsOn, endsOn }: PeriodDays,
     rules: RuleReader
@@ -231,8 +274,11 @@ const createCommission = ({
     const before = addDays(startsOn, -1);
     // What changed since the last agreement is this period's to say, however early it was agreed.
     const { since } = agreedBefore.get(startsOn) as { since: string };
+    const { later } = agreedAfter.get(endsOn) as { later: string | null };
     const works = [
-      ...(chargesOf.all(startsOn, endsOn, since) as ChargeWork[]),
+      ...(chargesOf.all(startsOn, endsOn, since) as ChargeWork[]).flatMap(
+        worksOf
+      ),
       ...(sessionsOf.all(startsOn, endsOn, since) as Work[]),
     ];
     const added: WorkFact[] = [];
@@ -257,7 +303,7 @@ const createCommission = ({
       const basis = rule?.basis ?? "charged";
       const now = standing(work, basis, endsOn);
       const counted = countedOf.all(work.type, work.id) as Counted[];
-      const paid = counted.filter((row) => row.paid > 0);
+      const paid = counted.filter((row) => row.paid > 0 && row.staff === staff);
       const isFixed = rule?.method === "per_session";
       /** Takes back what is too much of what was paid on, the latest first. */
       const takeBack = (tooMuch: number | null): void => {
@@ -279,6 +325,13 @@ const createCommission = ({
       if (paid.length === 0) {
         // Never counted: what these days brought. What came before them is a period's of its own.
         const earlier = standing(work, basis, before);
+        // A later month was agreed first, and it was somebody else's work by then.
+        if (
+          later !== null &&
+          "isShared" in work &&
+          !isTheirs(work as ChargeWork, later)
+        )
+          continue;
         if (isFixed ? now.isDue && !earlier.isDue : now.amount > earlier.amount)
           added.push({
             ...fact,

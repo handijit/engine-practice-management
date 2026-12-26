@@ -6,6 +6,38 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-26
+
+### Fixed
+
+- What a report says of a day gone by stays as it was, whatever is done after it:
+  - The work of an encounter is written on the day it is closed (income, debt, what was used); an encounter left open
+    until another day wrote it on its first day. One entered for an earlier day is still that day's. Opened again on a
+    later day and closed, both the taking back and the new writing are that day's.
+    `practice.encounter.closed` carries `chargedOn` beside `on`, the day it was held: prices, the policy and the rights
+    are of `on`.
+  - The fee for not coming, or for giving up too late, is of the day it is said, not of the appointment's.
+  - "Doluluk ve iş yükü" reads the hours each day had (`calendarHoursOnSql`), counts a stay on each of its days by that
+    day's hours, and keeps a person or a room that is gone since; one that came later is not in the days before.
+  - "Kalan haklar" counts a session from the day its encounter was closed, and so does the commission of a session a
+    package paid for: one closed after its month was agreed was paid to nobody.
+  - Work that turns out to be somebody else's stays the first one's on the days before: "Yapılan iş ve ciro" takes it
+    from the first and gives it to the second on the day it is said, and the commission does the same in that day's
+    month; an agreed month does not change. Said on the same day, only the last one is named.
+- The account's statement on the screen opens with what was owed before its range, as the printed one does.
+
+### Added
+
+- `practice_plan_item_day`: what each day finished of a plan (service, staff, the item's own words, quantity, amount);
+  an item opened again is taken off on the day that is said. `practice_charge_day` keeps `staff_id`. One new migration
+  step fills both from what the file has.
+
+### Changed
+
+- "Yeni danışanlar" says that "Durum" and "Kayıtlı" are as of today.
+- "Kurum alacağı": the column of what is still unpaid is called "Bugün açık".
+- Peers app-kit ^8.25.0, domain-scheduling ^1.6.0.
+
 ## [1.2.2] - 2026-12-26
 
 ### Fixed

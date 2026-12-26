@@ -122,6 +122,7 @@ const createPlans = ({
   const plans = createStore(data, PRACTICE_TABLE.plan);
   const items = createStore(data, PRACTICE_TABLE.plan_item);
   const goals = createStore(data, PRACTICE_TABLE.goal);
+  const days = createStore(data, PRACTICE_TABLE.plan_item_day);
 
   const plan = (id: string): PlanRow => {
     const row = plans.get(id);
@@ -308,6 +309,40 @@ const createPlans = ({
     return next;
   };
 
+  /** Adds an item to what today finished, or takes off today what was finished before. */
+  const writeDay = (work: Row, sign: -1 | 1): void => {
+    const changed_on = clock.today();
+    const said = Object.fromEntries(
+      DAY_COLUMNS.map((column) => [column, work[column]])
+    );
+    const [known] = days.list({
+      where: `changed_on = ? AND ${DAY_COLUMNS.map((column) => `${column} IS ?`).join(" AND ")}`,
+      params: [
+        changed_on,
+        ...DAY_COLUMNS.map((column) => work[column]),
+      ] as never,
+    });
+    const sumOf = (column: "amount" | "quantity"): number =>
+      ((known?.[column] ?? 0) as number) + sign * (work[column] as number);
+    const sums = { quantity: sumOf("quantity"), amount: sumOf("amount") };
+    if (known !== undefined)
+      days.update(known["id"] as string, known["version"] as number, sums);
+    else
+      days.insert({
+        ...said,
+        changed_on,
+        attributes_json: JSON.parse(work["attributes_json"] as string) as Row,
+        ...sums,
+      });
+  };
+  /** What stands as done of an item, as the day that finished it said it. */
+  const lastDone = data.db.prepare(
+    `SELECT plan_item_id, service_id, staff_id, attributes_json, SUM(quantity) AS quantity,
+       SUM(amount) AS amount
+     FROM practice_plan_item_day WHERE plan_item_id = ? AND deleted_at IS NULL
+     GROUP BY service_id, staff_id, attributes_json HAVING SUM(quantity) > 0`
+  );
+
   const advance: PracticePlans["advance"] = (itemId, staffId = null) => {
     const chosen = item(itemId);
     const row = needCurrent(chosen.plan_id);
@@ -325,14 +360,27 @@ const createPlans = ({
     });
     // A revision still being prepared is presented first; its items say nothing of it yet.
     if (row.status !== "draft") settle(row.id);
-    if (isDone)
+    const doneBy = staffId ?? row.staff_id;
+    if (isDone) {
+      writeDay(
+        {
+          plan_item_id: itemId,
+          service_id: chosen.service_id,
+          staff_id: doneBy,
+          attributes_json: chosen.attributes_json,
+          quantity: chosen.quantity,
+          amount: itemTotal(chosen),
+        },
+        1
+      );
       hooks.events.emit({
         type: "practice.plan_item.done",
         itemId,
         clientId: row.client_id,
-        staffId: staffId ?? row.staff_id,
+        staffId: doneBy,
         on: clock.today(),
       });
+    }
     return item(itemId);
   };
 
@@ -348,12 +396,14 @@ const createPlans = ({
       done_on: null,
     });
     if (row.status !== "draft") settle(row.id);
-    if (chosen.status === "done")
+    if (chosen.status === "done") {
+      for (const work of lastDone.all(itemId) as Row[]) writeDay(work, -1);
       hooks.events.emit({
         type: "practice.plan_item.undone",
         itemId,
         clientId: row.client_id,
       });
+    }
     return item(itemId);
   };
 
@@ -388,6 +438,13 @@ const ITEM_COLUMNS = [
   "reason",
   "remind_on",
   "sort_order",
+] as const;
+/** What a day says of a finished item, beside how much of it. */
+const DAY_COLUMNS = [
+  "plan_item_id",
+  "service_id",
+  "staff_id",
+  "attributes_json",
 ] as const;
 const GOAL_COLUMNS = [
   "plan_id",

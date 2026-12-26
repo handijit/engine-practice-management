@@ -124,15 +124,22 @@ const billingModule = (
   // --- The work writes its charge -------------------------------------------------------------
   hooks.events.on(
     "practice.encounter.closed",
-    ({ clientId, encounterId, on, receptionId, services: done, staffId }) => {
+    ({
+      chargedOn,
+      clientId,
+      encounterId,
+      on,
+      receptionId,
+      services: done,
+      staffId,
+    }) => {
       // Whoever saw the client did what the desk charged.
       if (receptionId !== null)
         for (const row of charges.ofSource({
           type: RECEPTION,
           id: receptionId,
         }))
-          if (row.staff_id !== staffId)
-            table.update(row.id, row.version, { staff_id: staffId });
+          charges.reassign(row, staffId);
       for (const {
         charged,
         covered,
@@ -145,7 +152,8 @@ const billingModule = (
         const work = {
           client: clientId,
           product: service,
-          on,
+          on: chargedOn,
+          pricedOn: on,
           price,
           source: { type: encounter, id: encounterId },
           staff: staffId,
@@ -179,8 +187,7 @@ const billingModule = (
       const [agreed] = charges.ofSource(source);
       if (agreed !== undefined) {
         // Who did it is known only now.
-        if (staffId !== null && staffId !== agreed.staff_id)
-          table.update(agreed.id, agreed.version, { staff_id: staffId });
+        if (staffId !== null) charges.reassign(agreed, staffId);
         return;
       }
       const item = plans.item(itemId);
@@ -287,8 +294,7 @@ const billingModule = (
   const fee = (
     setting: "calendar.lateCancelFee" | "calendar.noShowFee",
     appointmentId: string,
-    clientIds: readonly string[],
-    on: string
+    clientIds: readonly string[]
   ): void => {
     const price = settings.read(setting) as number;
     if (price === 0) return;
@@ -304,7 +310,8 @@ const billingModule = (
       charges.post({
         client,
         product: service,
-        on,
+        // Owed since it was said, whatever day the hour was.
+        on: clock.today(),
         price,
         source,
         institution: null,
@@ -313,15 +320,15 @@ const billingModule = (
   };
   hooks.events.on(
     "practice.appointment.cancelled",
-    ({ appointmentId, cancelClass, clientIds, on }) => {
+    ({ appointmentId, cancelClass, clientIds }) => {
       if (cancelClass === "late")
-        fee("calendar.lateCancelFee", appointmentId, clientIds, on);
+        fee("calendar.lateCancelFee", appointmentId, clientIds);
     }
   );
   hooks.events.on(
     "practice.appointment.no_show",
-    ({ appointmentId, clientId, on }) => {
-      fee("calendar.noShowFee", appointmentId, [clientId], on);
+    ({ appointmentId, clientId }) => {
+      fee("calendar.noShowFee", appointmentId, [clientId]);
     }
   );
   hooks.events.on(

@@ -51,6 +51,7 @@ type KeptService = {
 type EncounterRow = {
   readonly id: string;
   readonly version: number;
+  readonly created_at: string;
   readonly client_id: string;
   readonly group_id: string | null;
   readonly staff_id: string;
@@ -398,6 +399,18 @@ const createEncounters = (
       }[]
     ).map(({ name }) => name);
 
+  /**
+   * The day a closing writes its work on: today, for a day gone by keeps what it said. An encounter
+   * entered for an earlier day is that day's; closed once more, it is today's too, as what its
+   * reopening took back was.
+   */
+  const chargedOnOf = (row: EncounterRow): string => {
+    const enteredOn = instantToZonedTime(new Date(row.created_at)).date;
+    return row.seen_on < enteredOn && servicesOf(row).length === 0
+      ? row.seen_on
+      : clock.today();
+  };
+
   const close: PracticeEncounters["close"] = (
     id,
     { services: done, supplies, nextControlOn, next = null }
@@ -410,6 +423,7 @@ const createEncounters = (
         `Kapatmadan önce doldurun: ${missing.join(", ")}.`
       );
     const on = row.seen_on;
+    const chargedOn = chargedOnOf(row);
     if (nextControlOn != null && nextControlOn <= on)
       throw practiceError(
         "INVALID",
@@ -493,6 +507,7 @@ const createEncounters = (
       staffId: row.staff_id,
       receptionId: row.reception_id,
       on,
+      chargedOn,
       services: kept,
       supplies:
         supplies?.map(({ product, quantity, lot = null, price = null }) => ({

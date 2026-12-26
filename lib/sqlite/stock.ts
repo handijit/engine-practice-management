@@ -294,7 +294,14 @@ const createPracticeStock = ({
 
   hooks.events.on(
     "practice.encounter.closed",
-    ({ clientId, encounterId, on, services: done, staffId, supplies }) => {
+    ({
+      chargedOn,
+      clientId,
+      encounterId,
+      services: done,
+      staffId,
+      supplies,
+    }) => {
       const used: readonly Supply[] =
         supplies ??
         [...neededFor(done)].map(([product, quantity]) => ({
@@ -307,7 +314,7 @@ const createPracticeStock = ({
           client: clientId,
           encounter: encounterId,
           staff: staffId,
-          on,
+          on: chargedOn,
           isAtClose: true,
         });
     }
