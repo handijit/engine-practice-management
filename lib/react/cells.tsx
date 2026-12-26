@@ -38,11 +38,18 @@ type RecordTableProps<Item extends Listed> = Omit<
   readonly canEdit?: (row: Item, key: string) => boolean;
 };
 
-/** The name a row carries of the record it points at. */
+/**
+ * The name of the record a row points at: the one just chosen, the one the row carries
+ * (`staff_name`), else what the column itself says (a product's kind, named from its list).
+ * Nothing only when nothing is chosen.
+ */
 const nameOf =
-  (key: string) =>
-  (row: Listed): string =>
-    typeof row[`${key}_name`] === "string" ? String(row[`${key}_name`]) : "";
+  <Item extends Listed>({ key, render }: DataTableColumn<Item>) =>
+  (row: Item): string => {
+    const { [`${key}__display`]: chosen, [`${key}_name`]: carried } = row;
+    const name = chosen === undefined ? (carried ?? render?.(row, 0)) : chosen;
+    return typeof name === "string" && name !== "–" ? name : "";
+  };
 
 /**
  * A table of the engine's records, edited where it stands (TASARIM section 6): a column whose key
@@ -98,7 +105,7 @@ const RecordTable = <Item extends Listed>({
             ? slot.render(slot.row)
             : edit.draw(
                 // A cell that opens is a button: the name in it is no link of its own.
-                isReference ? { ...slot, render: nameOf(key) } : slot
+                isReference ? { ...slot, render: nameOf(column) } : slot
               ),
       },
     };

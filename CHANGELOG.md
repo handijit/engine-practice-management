@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-26
+
+### Fixed
+
+- Stok: a product's "Tür" is said in the list again; it read "Seçin" though the product had one. A cell that points
+  at another record says the name its column says when the row does not carry it.
+
 ## [1.2.1] - 2026-12-26
 
 ### Changed

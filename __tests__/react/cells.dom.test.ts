@@ -20,6 +20,33 @@ const open = (kind: HostKind = "people") => {
   return { practice, program };
 };
 const tabs = (): HTMLElement[] => screen.queryAllByRole("tab");
+/**
+ * Choices drawn as "Seçin" though their record holds one: opened, the field says the name it has.
+ * Only a cell with nothing chosen may ask for a choice.
+ */
+const nameless = async (): Promise<string[]> => {
+  const found: string[] = [];
+  const asking = [
+    ...document.querySelectorAll<HTMLElement>('td [data-ui-cell-stop="open"]'),
+  ].filter((cell) => cell.textContent === "Seçin");
+  for (const cell of asking) {
+    fireEvent.click(cell);
+    await settle();
+    const field =
+      cell.parentElement?.querySelector<HTMLElement>('[role="combobox"]');
+    const [column = ""] = (cell.getAttribute("aria-labelledby") ?? "").split(
+      " "
+    );
+    const place = `${cell.closest("table")?.getAttribute("aria-label") ?? ""}: ${
+      document.getElementById(column)?.textContent ?? ""
+    }`;
+    if (field?.textContent !== "Seçin")
+      found.push(`${place} (${field?.textContent ?? "no field"})`);
+    if (field) fireEvent.keyDown(field, { key: "Escape" });
+    await settle();
+  }
+  return found;
+};
 const heading = (): string | null | undefined =>
   screen.queryAllByRole("heading")[0]?.textContent;
 
@@ -30,10 +57,12 @@ test.each(["people", "animals", "plans"] as const)(
     practice.call("sample.load");
     await openProgram(practice, program);
     const found = new Set<string>();
+    const unsaid = new Set<string>();
     const tables = new Set<string>();
     const read = async (): Promise<void> => {
       await settle();
       for (const one of undeclaredCells()) found.add(one);
+      for (const one of await nameless()) unsaid.add(one);
       for (const one of screen.queryAllByRole("table"))
         tables.add(one.getAttribute("aria-label") ?? "");
     };
@@ -68,6 +97,7 @@ test.each(["people", "animals", "plans"] as const)(
     // The sample fills the lists: the walk is not over empty pages.
     expect(tables.size).toBeGreaterThan(20);
     expect([...found]).toEqual([]);
+    expect([...unsaid]).toEqual([]);
   },
   180_000
 );
@@ -97,6 +127,39 @@ test("writes a cell as the record's form does, and refuses what the form refuses
   await settle();
   expect(kept()).toBe(before);
   expect(document.activeElement?.getAttribute("aria-invalid")).toBe("true");
+});
+
+test("says a product's kind in the list, and only a choice in the cell changes it", async () => {
+  const { practice, program } = open();
+  const [first, second] = practice.list("catalog.group").rows;
+  practice.add("catalog.product", { name: "Eldiven", group: first?.id });
+  const kinds = () =>
+    practice.list("catalog.product").rows.map((row) => row["group"]);
+  const cell = async (): Promise<HTMLElement> => {
+    const row = (await screen.findByText("Eldiven")).closest("tr");
+    return row?.querySelector(
+      '[data-ui-cell-stop="open"]'
+    ) as unknown as HTMLElement;
+  };
+  await openProgram(practice, program);
+  await goTo("Stok");
+  expect((await cell()).textContent).toBe(first?.["name"]);
+  // Opened and left, it is as it was.
+  fireEvent.click(await cell());
+  await settle();
+  const field = screen.getAllByRole("combobox").at(-1) as HTMLElement;
+  expect(field.textContent).toBe(first?.["name"]);
+  fireEvent.keyDown(field, { key: "Tab" });
+  await settle();
+  expect(kinds()).toEqual([first?.id]);
+  fireEvent.click(await cell());
+  await settle();
+  fireEvent.click(
+    await screen.findByRole("option", { name: String(second?.["name"]) })
+  );
+  await settle();
+  expect(kinds()).toEqual([second?.id]);
+  expect((await cell()).textContent).toBe(second?.["name"]);
 });
 
 test("receives a product from its page, with the VAT of the paper at the end", async () => {
