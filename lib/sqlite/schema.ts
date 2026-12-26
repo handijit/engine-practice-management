@@ -609,6 +609,25 @@ const DAY_STAFF_SQL = `ALTER TABLE practice_charge_day
   FROM practice_plan_item i JOIN practice_plan p ON p.id = i.plan_id
   WHERE i.status = 'done' AND i.done_on IS NOT NULL AND i.deleted_at IS NULL`;
 
+/**
+ * What a month's commission looks for by its day or by when it was written, the packages' tables
+ * too: without these every opening of the month reads the whole file.
+ */
+const COMMISSION_INDEX_SQL = `
+  CREATE INDEX practice_charge_updated_idx ON practice_charge (updated_at);
+  CREATE INDEX practice_charge_origin_idx ON practice_charge (source_type, source_id);
+  CREATE INDEX practice_lab_order_item_idx ON practice_lab_order (plan_item_id) WHERE plan_item_id IS NOT NULL;
+  CREATE INDEX practice_allocation_day_idx ON party_allocation (date);
+  CREATE INDEX practice_allocation_written_idx ON party_allocation (created_at);
+  CREATE INDEX practice_document_final_idx ON commercialdocument_document (finalized_at)
+    WHERE finalized_at IS NOT NULL;
+  CREATE INDEX practice_document_undone_day_idx ON commercialdocument_event (date)
+    WHERE kind IN ('cancelled', 'rejected');
+  CREATE INDEX practice_document_undone_idx ON commercialdocument_event (created_at)
+    WHERE kind IN ('cancelled', 'rejected');
+  CREATE INDEX practice_right_day_idx ON entitlement_movement (occurred_on);
+  CREATE INDEX practice_right_written_idx ON entitlement_movement (updated_at);`;
+
 /** The declarations of the tables by their short name, for the store. */
 const PRACTICE_TABLE: Readonly<Record<PracticeTableName, TableDefinition>> = {
   ...LATER.table,
@@ -653,6 +672,7 @@ const SETTING_TABLE = PRACTICE_TABLE.setting;
 export type { PracticeTableName };
 export {
   CHARGE_DAYS_SQL,
+  COMMISSION_INDEX_SQL,
   DAY_STAFF_SQL,
   ENGINE,
   INSTALMENT_DAYS_SQL,

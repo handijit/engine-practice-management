@@ -79,33 +79,47 @@ const createCommission = ({
   const { commission, treasury } = services;
 
   // --- The works a period may say something new of ---------------------------------------------
+  // Read from the days outwards (CROSS JOIN, `+`): a file of many years is not gone through for a
+  // month of it. The indexes are COMMISSION_INDEX_SQL's.
   const chargesOf = db.prepare(
     `WITH touched (id) AS (
        SELECT id FROM practice_charge WHERE charged_on BETWEEN ?1 AND ?2
-       UNION SELECT id FROM practice_charge WHERE updated_at >= ?3
-       UNION SELECT c.id FROM practice_plan_item i JOIN practice_charge c
+       UNION ALL SELECT id FROM practice_charge WHERE updated_at >= ?3
+       UNION ALL SELECT c.id FROM practice_plan_item i CROSS JOIN practice_charge c
          ON c.source_type = '${PLAN_ITEM}' AND c.source_id = i.id WHERE i.done_on BETWEEN ?1 AND ?2
-       UNION SELECT m.source_id FROM party_allocation a JOIN party_movement m ON m.id = a.debit_id
-         WHERE m.source_type = '${CHARGE}' AND (a.date BETWEEN ?1 AND ?2 OR a.created_at >= ?3)
-       UNION SELECT c.id FROM party_allocation a JOIN party_movement m ON m.id = a.debit_id
-         JOIN billingschedule_accrual b ON b.id = m.source_id
-         JOIN practice_charge c ON c.plan_id = b.plan_id
-         WHERE m.source_type = '${ACCRUAL_TYPE}' AND (a.date BETWEEN ?1 AND ?2 OR a.created_at >= ?3)
-       UNION SELECT l.origin_id FROM commercialdocument_document d
-         JOIN commercialdocument_line l ON l.document_id = d.id
-         WHERE l.origin_type = '${CHARGE}' AND l.deleted_at IS NULL AND d.type IN ('${INVOICE}', '${RETURN}')
-           AND (d.date BETWEEN ?1 AND ?2 OR d.finalized_at >= ?3)
-       UNION SELECT l.origin_id FROM commercialdocument_event v
-         JOIN commercialdocument_line l ON l.document_id = v.document_id
-         WHERE l.origin_type = '${CHARGE}' AND l.deleted_at IS NULL AND v.kind IN ('cancelled', 'rejected')
-           AND (v.date BETWEEN ?1 AND ?2 OR v.created_at >= ?3)
+       UNION ALL SELECT m.source_id FROM party_allocation a CROSS JOIN party_movement m ON m.id = a.debit_id
+         WHERE +m.source_type = '${CHARGE}' AND (a.date BETWEEN ?1 AND ?2 OR a.created_at >= ?3)
+       UNION ALL SELECT c.id FROM party_allocation a CROSS JOIN party_movement m ON m.id = a.debit_id
+         CROSS JOIN billingschedule_accrual b ON b.id = m.source_id
+         CROSS JOIN practice_charge c ON c.plan_id = b.plan_id
+         WHERE +m.source_type = '${ACCRUAL_TYPE}' AND (a.date BETWEEN ?1 AND ?2 OR a.created_at >= ?3)
+       ${["d.date BETWEEN ?1 AND ?2", "d.finalized_at >= ?3"]
+         .map(
+           (
+             day
+           ) => `UNION ALL SELECT l.origin_id FROM commercialdocument_document d
+         CROSS JOIN commercialdocument_line l ON l.document_id = d.id
+         WHERE ${day} AND d.deleted_at IS NULL AND +d.type IN ('${INVOICE}', '${RETURN}')
+           AND +l.origin_type = '${CHARGE}' AND l.deleted_at IS NULL`
+         )
+         .join(" ")}
+       ${["v.date BETWEEN ?1 AND ?2", "v.created_at >= ?3"]
+         .map(
+           (
+             day
+           ) => `UNION ALL SELECT l.origin_id FROM commercialdocument_event v
+         CROSS JOIN commercialdocument_line l ON l.document_id = v.document_id
+         WHERE ${day} AND v.kind IN ('cancelled', 'rejected')
+           AND +l.origin_type = '${CHARGE}' AND l.deleted_at IS NULL`
+         )
+         .join(" ")}
      )
      SELECT '${CHARGE}' AS type, c.id AS id, c.staff_id AS staff, c.product_id AS service,
        CASE WHEN i.id IS NULL THEN c.charged_on ELSE i.done_on END AS doneOn,
        c.quantity / 10000 AS quantity, c.total AS total, c.status AS status,
        c.client_share AS clientShare, c.plan_id AS plan, c.planned_share AS plannedShare,
        CASE WHEN c.external_no = '' THEN NULL ELSE c.external_date END AS externalOn
-     FROM touched t JOIN practice_charge c ON c.id = t.id
+     FROM (SELECT DISTINCT id FROM touched) t CROSS JOIN practice_charge c ON c.id = t.id
      LEFT JOIN practice_plan_item i ON c.source_type = '${PLAN_ITEM}' AND i.id = c.source_id
      WHERE c.staff_id IS NOT NULL AND c.deleted_at IS NULL AND c.charged_on <= ?2
      ORDER BY c.charged_on, c.id`
@@ -117,8 +131,8 @@ const createCommission = ({
    */
   const sessionsOf = db.prepare(
     `WITH touched (source) AS (
-       SELECT source_id FROM entitlement_movement WHERE source_type = '${ENCOUNTER}'
-         AND (occurred_on BETWEEN ?1 AND ?2 OR created_at >= ?3 OR updated_at >= ?3)
+       SELECT source_id FROM entitlement_movement WHERE +source_type = '${ENCOUNTER}'
+         AND (occurred_on BETWEEN ?1 AND ?2 OR updated_at >= ?3)
      )
      SELECT '${ENCOUNTER}' AS type, u.source_id AS id, e.staff_id AS staff,
        substr(u.source_id, instr(u.source_id, '|') + 1) AS service,
@@ -130,7 +144,7 @@ const createCommission = ({
          (SELECT SUM(g.units) FROM entitlement_movement g WHERE g.package_id = u.package_id
             AND g.kind IN ('grant', 'close') AND g.reversed_by IS NULL AND g.reverses_id IS NULL)
          ELSE 0 END)) AS INTEGER) AS total
-     FROM touched t JOIN entitlement_movement u ON u.source_type = '${ENCOUNTER}'
+     FROM (SELECT DISTINCT source FROM touched) t CROSS JOIN entitlement_movement u ON u.source_type = '${ENCOUNTER}'
        AND u.source_id = t.source AND u.kind = 'consume' AND u.reverses_id IS NULL
      JOIN entitlement_package p ON p.id = u.package_id
      JOIN practice_encounter e ON e.id = substr(u.source_id, 1, instr(u.source_id, '|') - 1)

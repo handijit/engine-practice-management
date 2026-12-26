@@ -9,7 +9,6 @@ const asPage = (page: QaPage): Page => page as unknown as Page;
 const dialog = (page: Page) => page.getByRole("dialog").last();
 const field = (page: Page, name: string | RegExp) =>
   page.getByRole("textbox", { name }).first();
-const next = (page: Page) => click(page, "İleri");
 /** Searches a record in the open dialog and takes the first one found. */
 const pick = async (page: Page, name: string, text: string) => {
   const box = dialog(page).getByRole("combobox", { name }).first();
@@ -165,11 +164,10 @@ const DAILY_TASKS = [
   task(
     "G6 Gün sonu",
     "Kasa",
-    4,
+    3,
     async (page) => {
       await click(page, "Gün sonu yap");
       await page.getByRole("main").getByRole("textbox").first().fill("1000");
-      await next(page);
     },
     "Fark"
   ),

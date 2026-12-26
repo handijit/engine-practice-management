@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { StatementSync } from "node:sqlite";
+
+import { describe, expect, it, vi } from "vitest";
 
 import { openPractice, tl } from "../support/practice";
 import type { Row, Values } from "../support/practice";
@@ -590,5 +592,63 @@ describe("a session of a package", () => {
     clinic.later(14);
     close(late);
     expect(clinic.pay(JANUARY)).toBe(200);
+  });
+});
+
+describe("a month of a file of many years", () => {
+  it("is found by its days, never by reading the whole file", () => {
+    const clinic = openPayroll({ basis: "less_cost" });
+    clinic.owe(1000);
+    const { raw } = clinic.engine().db;
+    const asked = new Set<string>();
+    // What a statement asks is read off it as it runs.
+    const statement = StatementSync.prototype as unknown as Record<
+      "all" | "get",
+      (this: StatementSync, ...values: unknown[]) => unknown
+    >;
+    for (const name of ["all", "get"] as const) {
+      const real = statement[name];
+      vi.spyOn(statement, name).mockImplementation(function (
+        this: StatementSync,
+        ...values
+      ) {
+        asked.add(this.sourceSQL);
+        return real.apply(this, values);
+      });
+    }
+    for (const basis of ["charged", "less_cost", "collected", "invoiced"]) {
+      raw.prepare("UPDATE commission_rule SET basis = ?").run(basis);
+      clinic.month(DECEMBER);
+      clinic.compute(DECEMBER);
+    }
+    vi.restoreAllMocks();
+    const plans = [...asked]
+      .filter((sql) =>
+        /practice_charge|commission_line|entitlement_movement|party_allocation|commercialdocument_line/u.test(
+          sql
+        )
+      )
+      .map((sql) => ({
+        sql,
+        scans: (
+          raw.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as { detail: string }[]
+        )
+          .map(({ detail }) => detail)
+          // A kind alone, or every day until one, is the whole file too; `t`, `touched` and `asked` are the
+          // month's own works, already found.
+          .filter((detail) =>
+            /^SCAN (?!t$|touched$|asked )|\((?:\w*type=\?|charged_on<\?)\)/u.test(
+              detail
+            )
+          ),
+      }));
+    expect(plans.some(({ sql }) => sql.includes("touched (id)"))).toBe(true);
+    expect(plans.some(({ sql }) => sql.includes("touched (source)"))).toBe(
+      true
+    );
+    expect(plans.some(({ sql }) => sql.includes("practice_lab_order"))).toBe(
+      true
+    );
+    expect(plans.filter(({ scans }) => scans.length > 0)).toEqual([]);
   });
 });

@@ -3,6 +3,7 @@ import { TREASURY_TABLES } from "@handijitcom/domain-treasury/sqlite";
 import { addDays } from "@handijitcom/date";
 import { describe, expect, it } from "vitest";
 
+import { COMMISSION_INDEX_SQL } from "../../lib/sqlite/schema";
 import { DAY, openPractice, tl, versionOf } from "../support/practice";
 import type { Row, Values } from "../support/practice";
 
@@ -461,7 +462,8 @@ describe("a payment plan", () => {
     const last = `(SELECT o.movement_id FROM party_open_item o ORDER BY o.due_date DESC LIMIT 1)`;
     raw.exec(`DELETE FROM party_item_due WHERE movement_id <> ${last};
       UPDATE party_item_due SET due_on = '2027-06-01';
-      -- What step 6 made was not there yet.
+      -- What steps 6 and 7 made was not there yet.
+      ${[...COMMISSION_INDEX_SQL.matchAll(/INDEX (\w+)/gu)].map(([, name]) => `DROP INDEX ${String(name)};`).join(" ")}
       DROP TABLE practice_plan_item_day;
       ALTER TABLE practice_charge_day DROP COLUMN staff_id;
       UPDATE practice_schema SET version = 4`);

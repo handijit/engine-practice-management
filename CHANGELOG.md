@@ -6,6 +6,21 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.5] - 2026-12-26
+
+### Fixed
+
+- A month's commission opens without reading the whole file: what it may say something new of (charges, works of a plan,
+  collections, invoices and their cancelling, sessions of a package, laboratory costs) is found by its day or by when it
+  was written. What is paid is as it was. Migration step 7 adds the indexes, on the packages' tables too, under the
+  engine's own names.
+
+### Changed
+
+- "Gün sonu" is one screen (domain-treasury 3.18.0): the count, the difference and its reason stand together, and
+  "Kasayı kapat" closes the day.
+- Peers domain-commission ^1.6.1 and domain-treasury ^3.18.0.
+
 ## [1.2.4] - 2026-12-26
 
 ### Changed
