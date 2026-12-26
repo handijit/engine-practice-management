@@ -468,7 +468,11 @@ it("opens every report at once, whatever is asked of it", () => {
   const someone = `Kişi ${String(CLIENTS - 1)}`;
   /** The filters that leave few rows of a report, or none. */
   const FEW: Readonly<Record<string, readonly Values[]>> = {
-    "cash-day": [{ method: "wire_transfer" }, { account: someone }],
+    "cash-day": [
+      { method: "wire_transfer" },
+      { account: someone },
+      { account: "Kimse Yok" },
+    ],
     revenue: [{ staff: seldom }, { staff: never }],
     debtors: [{ search: someone }, { overdue_only: true }],
     commissions: [{ staff: seldom }, { staff: never }],
@@ -480,6 +484,11 @@ it("opens every report at once, whatever is asked of it", () => {
     lots: [{ state: "soon" }, { state: "expired" }],
     labwork: [{ status: "cancelled" }, { status: "sent" }],
     consents: [{ state: "refused" }, { state: "withdrawn" }],
+  };
+  /** A search that leaves nobody out: as long as every day there is. */
+  const WIDE: Readonly<Record<string, Values>> = {
+    "cash-day": { account: "Kişi" },
+    measurements: { search: "Kişi" },
   };
   const slow: string[] = [];
   const empty: string[] = [];
@@ -503,10 +512,45 @@ it("opens every report at once, whatever is asked of it", () => {
     const line = `${report.id} (${grouping ?? "satır satır"}, ${name}): ${middle.toFixed(0)} ms, ${String(page.total)}`;
     if (process.env["REPORT_TIMES"] !== undefined)
       appendFileSync(process.env["REPORT_TIMES"], `${line}\n`);
-    if (middle > (name === "her gün" ? HISTORY_MS : PAGE_MS)) slow.push(line);
+    if (
+      middle >
+      (name === "her gün" || name.endsWith("herkesi bulan arama")
+        ? HISTORY_MS
+        : PAGE_MS)
+    )
+      slow.push(line);
     if (name === "her gün" && page.rows.length === 0) empty.push(line);
   };
-  for (const report of practiceReports(String)) {
+  const reports = practiceReports(String);
+  // A search begins from who is searched for: it finds what reading every row finds.
+  const { db } = clinic.engine().data;
+  {
+    const { source } = reports.find(
+      ({ id }) => id === "measurements"
+    ) as Definition;
+    const rows = (asked: Values, words: readonly string[]): string => {
+      const { params = [], sql } =
+        typeof source === "string" ? { sql: source } : source(asked as never);
+      return JSON.stringify(
+        db
+          .prepare(
+            `SELECT * FROM (${sql}) r WHERE ${words.map(() => `(' ' || r.search) LIKE ?`).join(" AND ")} ORDER BY r.id`
+          )
+          .all(...params, ...words.map((word) => `% ${word}%`))
+      );
+    };
+    for (const words of [
+      someone.toLowerCase().replace("ş", "s").replace("ı", "i").split(" "),
+      ["kisi", "1"],
+      ["ayse"],
+      ["kimse", "yok"],
+    ]) {
+      const every = rows({}, words);
+      expect(every === "[]").toBe(words[0] === "kimse");
+      expect(rows({ search: words.join(" ") }, words) === every).toBe(true);
+    }
+  }
+  for (const report of reports) {
     const first = initialValues(report, DAY) as Values;
     const always = Object.fromEntries(
       Object.entries(first).map(([key, value]) => [
@@ -517,9 +561,15 @@ it("opens every report at once, whatever is asked of it", () => {
       ])
     );
     const groupings = [null, ...(report.groupings ?? []).map(({ key }) => key)];
+    const wide = WIDE[report.id];
     for (const grouping of groupings) {
       ask(report, grouping, "kendi süresi", first);
       ask(report, grouping, "her gün", always);
+      if (wide !== undefined)
+        ask(report, grouping, "her gün, herkesi bulan arama", {
+          ...always,
+          ...wide,
+        });
       for (const few of FEW[report.id] ?? []) {
         const [value] = Object.values(few);
         ask(report, grouping, `kendi süresi, ${String(value)}`, {

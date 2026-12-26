@@ -11,7 +11,7 @@ const DROPPED =
   /on(?:Click|Select|Print|Export|RowActivate|Open)(?:=\{|: )(?:\([^)]*\)|\w+) =>\s*(?:\{\s*(?:event\.stopPropagation\(\);\s*)?)?void (?=\w)/g;
 /** A handler that drops its promise before it reaches the button. */
 const NAMED =
-  /const (\w+) = \([^)]*\): void =>\s*(?:\{\s*)?void (?!0\b)(?=\w)/g;
+  /const (\w+) = \([^)]*\): void =>\s*(?:\{\s*)?(?:\/\/[^\n]*\s*)?void (?!0\b)(?=\w)/g;
 /** What opens a record from a link or a row, or answers a drag: no button. */
 const NO_BUTTON = [
   "pages/BillingPage.tsx: openAccount",

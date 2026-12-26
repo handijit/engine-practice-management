@@ -201,9 +201,9 @@ const invoicesModule = (
           document.eDocumentNumber === null,
       }),
       filters: {
-        "no-e-document": (row, value) =>
-          (row as unknown as Record<string, unknown>)["lacks_e_document"] ===
-          value,
+        "no-e-document": {
+          query: (value) => ({ lacksEDocument: value === true }),
+        },
       },
     }),
     "restore"

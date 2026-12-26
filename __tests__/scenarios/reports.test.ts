@@ -332,3 +332,35 @@ describe("the work's reports", () => {
     ]);
   });
 });
+
+describe("the measurements' report", () => {
+  it("finds one person's by their words, and everybody's when nobody is searched for (R12)", () => {
+    const clinic = openClinic();
+    const weight = clinic.add("forms.measure-type", {
+      name: "Kilo",
+      code: "kilo",
+    }).id;
+    for (const { id } of [clinic.ayse, clinic.bora])
+      for (const on of ["2026-12-21", "2026-12-22"])
+        clinic.call("forms.measure.save", {
+          client: id,
+          on,
+          items: [{ type: weight, value: 700_000 }],
+        });
+    const found = (search?: string) =>
+      page(clinic, "measurements", {
+        filters: search === undefined ? {} : { search },
+      }).map(({ date, name }) => `${String(date)} ${String(name)}`);
+
+    expect(found()).toHaveLength(4);
+    // Every word starts one of the person's, in any order; the newest comes first.
+    for (const search of ["Ayşe Demir", "demir ay", "AYSE"])
+      expect(found(search)).toEqual([
+        "2026-12-22 Ayşe Demir",
+        "2026-12-21 Ayşe Demir",
+      ]);
+    expect(found("Ayşe Can")).toEqual([]);
+    // Signs alone are no word: nothing is searched for.
+    expect(found("–")).toHaveLength(4);
+  });
+});

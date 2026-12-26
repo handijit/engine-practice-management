@@ -5,6 +5,7 @@ import { documentRecordService } from "@handijitcom/domain-commercial-document/s
 import type { RecordService } from "@handijitcom/engine-kit";
 import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import type { QUOTE_DECISIONS } from "@handijitcom/engine-practice-management";
 import {
   practiceError,
   PRACTICE_RECORD_TYPES,
@@ -19,6 +20,16 @@ import type { PracticeWorld } from "../world";
 
 const QUOTE_TYPE = "quote";
 const { plan: PLAN_TYPE } = PRACTICE_RECORD_TYPES;
+
+type Decision = (typeof QUOTE_DECISIONS)[number]["value"];
+/** What the documents call each decision (`decisionOf`, the other way round). */
+const OUTCOME_OF = {
+  waiting: "waiting",
+  accepted: "accepted",
+  rejected: "rejected",
+  replaced: "lost",
+  expired: "expired",
+} as const satisfies Readonly<Record<Decision, string>>;
 
 /** Opens the quotes' own number series in a new file. */
 const ensureQuoteSeries = ({
@@ -88,24 +99,24 @@ const quotesModule = (
   const record = {
     ...documentRecordService(documents, {
       types: [QUOTE_TYPE],
+      origin: { type: PLAN_TYPE, field: "plan", filter: "plan" },
       row: (document) => {
         const plan = planOf(document);
         return {
           client: plan.client_id,
-          plan: plan.id,
           revision: plan.revision,
           decision: decisionOf(document),
         };
       },
       filters: {
-        plan: (row, value) =>
-          (value as readonly string[]).includes(
-            (row as unknown as Record<string, string>)["plan"] as string
-          ),
-        decision: (row, value) =>
-          (value as readonly string[]).includes(
-            (row as unknown as Record<string, string>)["decision"] as string
-          ),
+        decision: {
+          query: (value) => ({
+            outcome: (value as readonly string[]).map(
+              (decision) => OUTCOME_OF[decision as Decision]
+            ),
+            asOf: clock.today(),
+          }),
+        },
       },
     }),
     save: refuse,

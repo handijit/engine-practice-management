@@ -48,6 +48,7 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
   const [cancelling, setCancelling] = useState<Invoice | null>(null);
   const list: Route = { view: "billing", tab: "invoices" };
   const openParty = (account: string): void =>
+    // eslint-disable-next-line handijit/no-dropped-press -- it only goes to a page and writes nothing: a second press goes to the same one
     void act(async () => {
       const { page } = await call<{ page: Route | null }>(
         "party.account.holder",

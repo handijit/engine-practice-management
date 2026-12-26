@@ -1,6 +1,7 @@
 import { clientNameSql, clientSearchSql } from "../client-sql";
 import type { ReportDefinition } from "@handijitcom/report";
 
+import { searchedSql } from "./common";
 import type { Term } from "./common";
 
 /**
@@ -117,13 +118,24 @@ const measurements = (term: Term): ReportDefinition => ({
   title: "Ölçüm gelişimi",
   description: "Ölçülen değerler ve yanlarında yazılan referans aralığı.",
   keywords: "ölçüm tahlil referans gelişim",
-  source: `SELECT m.id AS id, m.measured_on AS date, ${clientNameSql("f")} AS name,
-      f.display_name_sort AS name_sort, ${clientSearchSql("f")} AS search, t.name AS measure,
-      t.name_sort AS measure_sort, m.qualifier AS qualifier, m.value AS value, t.unit AS unit,
-      m.ref_low AS ref_low, m.ref_high AS ref_high
-    FROM practice_measurement m JOIN practice_measure_type t ON t.id = m.measure_type_id
-    JOIN practice_client f ON f.id = m.client_id AND f.deleted_at IS NULL
-    WHERE m.deleted_at IS NULL`,
+  source: ({ search }) => {
+    const found = searchedSql(clientSearchSql("f"), search);
+    return {
+      sql: `SELECT m.id AS id, m.measured_on AS date, ${clientNameSql("f")} AS name,
+          f.display_name_sort AS name_sort, ${clientSearchSql("f")} AS search, t.name AS measure,
+          t.name_sort AS measure_sort, m.qualifier AS qualifier, m.value AS value, t.unit AS unit,
+          m.ref_low AS ref_low, m.ref_high AS ref_high
+        FROM ${
+          // The few who are searched for lead to their measurements.
+          found === null
+            ? "practice_measurement m JOIN practice_client f ON f.id = m.client_id"
+            : "practice_client f CROSS JOIN practice_measurement m ON m.client_id = f.id"
+        } AND f.deleted_at IS NULL
+        JOIN practice_measure_type t ON t.id = m.measure_type_id
+        WHERE m.deleted_at IS NULL${found === null ? "" : ` AND ${found.sql}`}`,
+      params: found?.params ?? [],
+    };
+  },
   rowKey: "id",
   columns: [
     { key: "date", label: "Gün", kind: "date", sort: true },

@@ -86,7 +86,10 @@ const RecordTable = <Item extends Listed>({
         render: (row, index) => {
           const name = render?.(row, index);
           return typeof name === "string" && name !== "" && name !== "–" ? (
-            <RecordLink onOpen={() => void onRowActivate(row, index)}>
+            <RecordLink
+              // eslint-disable-next-line handijit/no-dropped-press -- it only goes to a page and writes nothing: a second press goes to the same one
+              onOpen={() => void onRowActivate(row, index)}
+            >
               {name}
             </RecordLink>
           ) : (

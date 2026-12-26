@@ -6,6 +6,15 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.9] - 2026-12-27
+
+### Fixed
+
+- The invoices without an e-document, and the quotes of a plan or by what was decided, are listed as fast after years
+  of work: the documents are asked for them, not every paper read one by one. What is listed is as it was. Needs
+  `@handijitcom/domain-commercial-document` 2.27.0.
+- The measurements of one person come at once however many years are asked for: they begin from who is searched for.
+
 ## [1.2.8] - 2026-12-26
 
 ### Fixed
