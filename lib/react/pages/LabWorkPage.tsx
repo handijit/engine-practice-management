@@ -81,8 +81,8 @@ const LabWorkDrawer = ({
   const isFitting =
     work?.status === "returned" &&
     work.visit?.["appointment_status"] === "planned";
-  const confirm = (): void =>
-    void act(async () => {
+  const confirm = (): Promise<void> =>
+    act(async () => {
       await call("calendar.confirm", { appointment: work?.trial });
       changed();
       toast.success("Prova randevusu onaylandı.");
@@ -105,7 +105,7 @@ const LabWorkDrawer = ({
                 {
                   label: "İş formunu yazdır",
                   isWrite: false,
-                  onClick: () => void print({ output: "lab-form", record: id }),
+                  onClick: () => print({ output: "lab-form", record: id }),
                 },
                 ...(isAway ? [shows("edit", "Düzenle")] : []),
                 ...(work.status === "returned"

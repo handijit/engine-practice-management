@@ -198,7 +198,7 @@ const PlansTab = ({
                   <RowButton
                     label="Sil"
                     onClick={() =>
-                      void act(async () => {
+                      act(async () => {
                         await call("plans.entitlement.remove", { right: id });
                         gone("Hak silindi.", id);
                       })

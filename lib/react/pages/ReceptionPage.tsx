@@ -125,8 +125,8 @@ const ReceptionDrawer = ({
     load.reload();
     onChanged();
   };
-  const run = (channel: string): void =>
-    void act(async () => {
+  const run = (channel: string): Promise<void> =>
+    act(async () => {
       await call(channel, { visit: id });
       changed();
     });
@@ -139,7 +139,7 @@ const ReceptionDrawer = ({
     onClick: () =>
       row !== null && textOf(row, "staff") === null
         ? setShown("assign")
-        : void act(() => openEncounter({ reception: id })),
+        : act(() => openEncounter({ reception: id })),
   };
   const primary = isHere ? see : debt === null ? undefined : collect;
   return (
@@ -154,7 +154,7 @@ const ReceptionDrawer = ({
           {
             label: "Sıra fişini yazdır",
             isWrite: false,
-            onClick: () => void print({ output: "queue-slip", record: id }),
+            onClick: () => print({ output: "queue-slip", record: id }),
           },
           ...(typeof row?.["client_share"] === "number"
             ? [
@@ -162,7 +162,7 @@ const ReceptionDrawer = ({
                   label: "Ücretli fişi yazdır",
                   isWrite: false,
                   onClick: () =>
-                    void print({
+                    print({
                       output: "queue-slip",
                       record: id,
                       params: { withCharges: true },
@@ -313,7 +313,7 @@ const ReceptionPage = ({
       <RowButton
         label={label}
         onClick={() =>
-          void act(async () => {
+          act(async () => {
             await call(channel, { visit: row.id });
             again();
           })

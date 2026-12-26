@@ -238,7 +238,8 @@ const RowButton = ({
   isWrite = true,
 }: {
   readonly label: string;
-  readonly onClick: () => void;
+  /** The promise of its work: the button is at work until then. */
+  readonly onClick: () => void | Promise<void>;
   readonly isWrite?: boolean;
 }): ReactElement => (
   <WriteButton
@@ -248,7 +249,7 @@ const RowButton = ({
     size={UISize.XSMALL}
     onClick={(event) => {
       event.stopPropagation();
-      onClick();
+      return onClick();
     }}
   >
     {label}

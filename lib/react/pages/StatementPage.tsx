@@ -10,7 +10,6 @@ import {
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import {
-  Button,
   Checkbox,
   DataTable,
   DateRange,
@@ -115,20 +114,22 @@ const StatementPage = ({
       actions={
         rows.length === 0 ? undefined : (
           <div className="hd-practice-actions">
-            <Button
+            <WriteButton
+              isWrite={false}
               type="button"
               variant={UIVariant.SECONDARY}
-              onClick={() => void excel(paper)}
+              onClick={() => excel(paper)}
             >
               Excel&apos;e aktar
-            </Button>
-            <Button
+            </WriteButton>
+            <WriteButton
+              isWrite={false}
               type="button"
               variant={UIVariant.SECONDARY}
-              onClick={() => void print(paper)}
+              onClick={() => print(paper)}
             >
               Yazdır
-            </Button>
+            </WriteButton>
             {waiting.length > 0 && (
               <WriteButton
                 type="button"

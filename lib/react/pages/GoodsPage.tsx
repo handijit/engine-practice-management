@@ -386,7 +386,7 @@ const ReceiveGoodsPage = ({
           <WriteButton
             type="button"
             isLoading={save.isSaving}
-            onClick={() => void submit()}
+            onClick={() => submit()}
           >
             Stoğa al
           </WriteButton>

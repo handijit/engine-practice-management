@@ -721,8 +721,8 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
     return true;
   };
   /** The next act stands on what is kept, not on what is only typed. */
-  const after = (next: Dialog) => (): void =>
-    void keep().then((isKept) => {
+  const after = (next: Dialog) => (): Promise<void> =>
+    keep().then((isKept) => {
       if (isKept) setDialog(next);
     });
   const foot = isOpen ? (
@@ -735,7 +735,7 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
           disabled={!isDirty}
           isLoading={save.isSaving}
           onClick={() =>
-            void keep().then((isKept) => {
+            keep().then((isKept) => {
               if (isKept) toast.success("Kaydedildi.");
             })
           }
@@ -747,15 +747,15 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
   ) : null;
   const action = (
     label: string,
-    onSelect: () => void,
+    onSelect: RecordAction["onSelect"],
     more: Partial<RecordAction> = {}
   ): RecordAction => ({ id: label, label, isWrite: true, onSelect, ...more });
   const paper = (label: string, output: string): RecordAction =>
     action(
       label,
       () =>
-        void keep().then((isKept) => {
-          if (isKept) void print({ output, record: id });
+        keep().then(async (isKept) => {
+          if (isKept) await print({ output, record: id });
         }),
       { isWrite: false }
     );
@@ -771,12 +771,10 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
           ...(encounter.status === "cancelled"
             ? []
             : (slots.encounterActions ?? []).map((each) =>
-                action(
-                  each.label,
-                  () =>
-                    void keep().then((isKept) => {
-                      if (isKept) setSectorDialog(each.id);
-                    })
+                action(each.label, () =>
+                  keep().then((isKept) => {
+                    if (isKept) setSectorDialog(each.id);
+                  })
                 )
               )),
           ...(isOpen
@@ -789,7 +787,7 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
                       action(
                         `${capital(term("findings.acc"))} gruptaki herkese yaz`,
                         () =>
-                          void act(async () => {
+                          act(async () => {
                             if (!(await keep())) return;
                             await call("encounters.shared.save", {
                               encounter: id,

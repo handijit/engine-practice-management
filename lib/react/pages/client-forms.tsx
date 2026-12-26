@@ -10,7 +10,7 @@ import {
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import type { ResponseRow } from "@handijitcom/domain-dynamic-form";
-import { Button, DataTable, StatusBadge, UIVariant } from "@handijitcom/ui";
+import { DataTable, StatusBadge, UIVariant } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 
 import { closed } from "../cells";
@@ -116,15 +116,16 @@ const FormsTab = ({
         <TableCard
           title="Puanlar"
           toolbar={
-            <Button
+            <WriteButton
+              isWrite={false}
               type="button"
               variant={UIVariant.SECONDARY}
               onClick={() =>
-                void print({ output: "scale-summary", record: client.id })
+                print({ output: "scale-summary", record: client.id })
               }
             >
               Ölçek özetini yazdır
-            </Button>
+            </WriteButton>
           }
         >
           <DataTable<ScoreLine>

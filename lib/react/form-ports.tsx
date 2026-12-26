@@ -94,7 +94,7 @@ const PhotoControl = ({
             type="button"
             variant={UIVariant.SECONDARY}
             disabled={isDisabled || ids.length >= field.maxCount}
-            onClick={() => void add()}
+            onClick={() => add()}
           >
             Fotoğraf ekle
           </WriteButton>
@@ -198,7 +198,7 @@ const SignatureControl = ({
         type="button"
         variant={UIVariant.SECONDARY}
         disabled={isDisabled || image === null || signer.trim() === ""}
-        onClick={() => void keep()}
+        onClick={() => keep()}
       >
         İmzayı forma ekle
       </WriteButton>

@@ -285,7 +285,7 @@ const AbsencesTab = ({ staff }: { readonly staff: Named }): ReactElement => {
                 <RowButton
                   label="Sil"
                   onClick={() =>
-                    void act(async () => {
+                    act(async () => {
                       await call("staff.absence.remove", {
                         id: row.id,
                         version: row.version,

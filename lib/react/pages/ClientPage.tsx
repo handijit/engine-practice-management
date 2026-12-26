@@ -143,15 +143,15 @@ const ClientPage = ({
             onClick: () => setDialog("book"),
           };
   /** With whom: today's appointment says; else the file's own, or it is asked for. */
-  const see = (): void => {
+  const see = (): void | Promise<void> => {
     const [visit] = opened?.appointments ?? [];
     if (visit !== undefined && visit.startsAt.slice(0, 10) === todayIso())
-      void act(() => openEncounter({ appointment: visit.id }));
-    else if (client?.primary_staff == null) setDialog("open");
-    else
-      void act(() =>
+      return act(() => openEncounter({ appointment: visit.id }));
+    if (client?.primary_staff != null)
+      return act(() =>
         openEncounter({ client: id, staff: client.primary_staff })
       );
+    setDialog("open");
   };
   /** The sector's tabs that stand after one of the engine's; undefined: after the plans. */
   const sectorTabs = (place: "summary" | "encounters" | undefined) =>
@@ -204,7 +204,7 @@ const ClientPage = ({
                       label: "Aktif yap",
                       isWrite: true,
                       onClick: () =>
-                        void act(async () => {
+                        act(async () => {
                           await call("party.activate", { client: id });
                           toast.success(`${client.name} aktif oldu.`);
                           changed();
@@ -221,7 +221,7 @@ const ClientPage = ({
           {
             id: "print",
             label: "Dosya dökümünü yazdır",
-            onSelect: () => void print(card),
+            onSelect: () => print(card),
           },
           opens("edit", "Bilgileri düzenle"),
           ...(isAnimal
@@ -243,7 +243,7 @@ const ClientPage = ({
           {
             id: "excel",
             label: "Dosyayı Excel'e aktar",
-            onSelect: () => void excel(card),
+            onSelect: () => excel(card),
           },
           opens("merge", "Aynı kaydı birleştir"),
           ...(merged === null

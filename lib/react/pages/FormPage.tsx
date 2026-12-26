@@ -89,14 +89,14 @@ const Filling = ({
           type="button"
           variant={UIVariant.SECONDARY}
           isLoading={save.isSaving && doing === "draft"}
-          onClick={() => void keep(false)}
+          onClick={() => keep(false)}
         >
           Yarım kaydet
         </WriteButton>
         <WriteButton
           type="button"
           isLoading={save.isSaving && doing === "complete"}
-          onClick={() => void keep(true)}
+          onClick={() => keep(true)}
         >
           Tamamla
         </WriteButton>
@@ -154,7 +154,7 @@ const FormPage = ({ id }: { readonly id: string }): ReactElement => {
           {
             id: "print",
             label: "Yazdır",
-            onSelect: () => void print({ output: "form", record: id }),
+            onSelect: () => print({ output: "form", record: id }),
           },
           isCompleted
             ? {

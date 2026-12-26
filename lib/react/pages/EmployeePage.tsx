@@ -131,7 +131,7 @@ const EmployeePage = ({ id }: { readonly id: string }): ReactElement => {
                         id: "minutes",
                         label: "Devir tutanağını yazdır",
                         onSelect: () =>
-                          void print({
+                          print({
                             output: "handover",
                             record: id,
                             params: { leftOn },
@@ -147,7 +147,7 @@ const EmployeePage = ({ id }: { readonly id: string }): ReactElement => {
                       label: "Yeniden çalışıyor",
                       isWrite: true,
                       onSelect: () =>
-                        void act(async () => {
+                        act(async () => {
                           await call("staff.return", { staff: id });
                           toast.success(`${person.name} yeniden çalışıyor.`);
                           changed();

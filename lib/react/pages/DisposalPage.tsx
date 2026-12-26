@@ -94,7 +94,7 @@ const DisposalPage = ({ id }: { readonly id: string }): ReactElement => {
         {
           id: "print",
           label: "Yazdır",
-          onSelect: () => void print({ output: "disposal-report", record: id }),
+          onSelect: () => print({ output: "disposal-report", record: id }),
         },
       ]}
       isLoading={load.isLoading && run === null}

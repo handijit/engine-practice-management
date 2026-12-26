@@ -6,6 +6,18 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.6] - 2026-12-26
+
+### Fixed
+
+- A button that writes or prints by the press alone says it is at work until the answer and takes no second press: the
+  steps and the other actions of an encounter, a visit, a client, a plan, a laboratory work and an invoice, the rows of
+  the reception and of the records, and the printing of the calendar, a statement, a consent and a form.
+
+### Changed
+
+- Peer app-kit ^8.25.1.
+
 ## [1.2.5] - 2026-12-26
 
 ### Fixed

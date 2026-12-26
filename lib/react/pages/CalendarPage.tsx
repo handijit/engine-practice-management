@@ -240,13 +240,14 @@ const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
         actions={
           <>
             {isDay && (
-              <Button
+              <WriteButton
+                isWrite={false}
                 type="button"
                 variant={UIVariant.SECONDARY}
-                onClick={() => void print({ output: "day-list", record: day })}
+                onClick={() => print({ output: "day-list", record: day })}
               >
                 Gün listesini yazdır
-              </Button>
+              </WriteButton>
             )}
             <Button
               type="button"
@@ -566,7 +567,7 @@ const CalendarLists = ({
                           <RowButton
                             label="Vazgeçti"
                             onClick={() =>
-                              void act(async () => {
+                              act(async () => {
                                 await call("calendar.waitlist.close", {
                                   waitlist: row.id,
                                 });

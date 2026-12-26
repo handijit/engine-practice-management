@@ -360,7 +360,7 @@ const PrivacyPage = ({
                 type="button"
                 variant={UIVariant.SECONDARY}
                 onClick={() =>
-                  void act(async () => {
+                  act(async () => {
                     await call("retention.resume");
                     reload();
                   })

@@ -118,7 +118,11 @@ const TemplatePage = ({ id }: { readonly id: string }): ReactElement => {
         }
       },
     });
-  const small = (label: string, onClick: () => void, isDisabled = false) => (
+  const small = (
+    label: string,
+    onClick: () => void | Promise<void>,
+    isDisabled = false
+  ) => (
     <WriteButton
       type="button"
       variant={UIVariant.SECONDARY}
@@ -126,7 +130,7 @@ const TemplatePage = ({ id }: { readonly id: string }): ReactElement => {
       disabled={isDisabled}
       onClick={(event) => {
         event.stopPropagation();
-        onClick();
+        return onClick();
       }}
     >
       {label}
@@ -171,7 +175,7 @@ const TemplatePage = ({ id }: { readonly id: string }): ReactElement => {
                 {
                   id: "print",
                   label: "Boş formu yazdır",
-                  onSelect: () => void print({ output: "form", record: id }),
+                  onSelect: () => print({ output: "form", record: id }),
                 },
               ]),
           {
@@ -273,17 +277,15 @@ const TemplatePage = ({ id }: { readonly id: string }): ReactElement => {
                         srLabel: "İşlemler",
                         isPrintHidden: true,
                         render: (row) =>
-                          small(
-                            "Çıkar",
-                            () =>
-                              void act(async () => {
-                                await saveProfile({
-                                  scores: data?.profile.scores.filter(
-                                    (each) => each !== row
-                                  ) as Score[],
-                                });
-                                load.reload();
-                              })
+                          small("Çıkar", () =>
+                            act(async () => {
+                              await saveProfile({
+                                scores: data?.profile.scores.filter(
+                                  (each) => each !== row
+                                ) as Score[],
+                              });
+                              load.reload();
+                            })
                           ),
                       },
                     ]}

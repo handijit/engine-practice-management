@@ -245,7 +245,7 @@ const ConsentDialog = ({
                     {...props}
                     type="button"
                     variant={UIVariant.SECONDARY}
-                    onClick={() => void add()}
+                    onClick={() => add()}
                   >
                     {scan === null ? "Dosya seç" : "Başka dosya seç"}
                   </WriteButton>{" "}
@@ -416,7 +416,7 @@ const PrintTextDialog = ({
           marks.flatMap((mark) => unfilled(mark, blanks[mark] ?? ""))
         );
         if (!isFilled) return;
-        void print({
+        await print({
           output: topic.kind,
           record: client.id,
           params: {

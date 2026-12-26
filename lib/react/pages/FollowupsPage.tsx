@@ -360,7 +360,7 @@ const FollowupsPage = ({
         <RowButton
           label="Yeniden aç"
           onClick={() =>
-            void act(async () => {
+            act(async () => {
               await call("followups.reopen", {
                 id: row.id,
                 version: row.version,

@@ -193,8 +193,8 @@ const PlanPage = ({
     close();
     load.reload();
   };
-  const run = (channel: string, input: object, said?: string): void =>
-    void act(async () => {
+  const run = (channel: string, input: object, said?: string): Promise<void> =>
+    act(async () => {
       await call(channel, input);
       load.reload();
       if (said !== undefined) toast.success(said);
@@ -204,7 +204,7 @@ const PlanPage = ({
     name: plan?.client_name ?? "",
   };
   /** Shown without a paper; a quote presents the plan itself. */
-  const present = (): void =>
+  const present = (): Promise<void> =>
     run("plans.present", { plan: id }, `${term("plan")} sunuldu.`);
   /** Agreed to at the desk: no quote and no list of answers in between. */
   const agree = {
@@ -428,7 +428,7 @@ const PlanPage = ({
                 {
                   id: "print",
                   label: "Planı yazdır",
-                  onSelect: () => void print({ output, record: id }),
+                  onSelect: () => print({ output, record: id }),
                 },
                 ...(isOld
                   ? []

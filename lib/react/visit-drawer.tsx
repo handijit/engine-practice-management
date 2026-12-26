@@ -90,18 +90,18 @@ const VisitDrawer = ({
     load.reload();
     onChanged();
   };
-  const run = (channel: string, more: object = {}): void =>
-    void act(async () => {
+  const run = (channel: string, more: object = {}): Promise<void> =>
+    act(async () => {
       await call(channel, { appointment: id, ...more });
       changed();
     });
   /** Marks who did not come; a program with a list of reasons asks why. */
-  const missed = (client: string | null): void =>
+  const missed = (client: string | null): void | Promise<void> =>
     profile.lists.absenceReasons.length > 0
       ? setShown({ kind: "absence", client })
       : run("calendar.noShow", client === null ? {} : { client });
-  const encounter = (): void =>
-    void act(() => openEncounter({ appointment: id }));
+  const encounter = (): Promise<void> =>
+    act(() => openEncounter({ appointment: id }));
   const close = (): void => setShown(null);
   const placeName = (kind: string): string => {
     const known = RESOURCE_KINDS.find(({ value }) => value === kind);
@@ -177,18 +177,18 @@ const VisitDrawer = ({
           {
             label: "Mesaj yaz",
             isWrite: false,
-            onClick: () => void act(() => write(now)),
+            onClick: () => act(() => write(now)),
           },
         ]),
     {
       label: "Randevuyu yazdır",
       isWrite: false,
-      onClick: () => void print({ output: "appointment-card", record: id }),
+      onClick: () => print({ output: "appointment-card", record: id }),
     },
     ...papers.map(({ label, output }) => ({
       label,
       isWrite: false,
-      onClick: () => void print({ output, record: id }),
+      onClick: () => print({ output, record: id }),
     })),
     ...(now.group === null && isWaiting(now.status) && now.isStarted
       ? [{ label: "Gelmedi", onClick: () => missed(null) }]

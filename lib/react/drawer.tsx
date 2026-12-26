@@ -40,7 +40,8 @@ const Facts = ({
 
 type DrawerAct = {
   readonly label: string;
-  readonly onClick: () => void;
+  /** The promise of its work: the button is at work until then. */
+  readonly onClick: () => void | Promise<void>;
   /** Default true; a printout or a way to a page writes nothing. */
   readonly isWrite?: boolean;
   readonly isDanger?: boolean;

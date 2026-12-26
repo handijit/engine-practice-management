@@ -271,12 +271,13 @@ const ConsentsTab = ({
               isPrintHidden: true,
               render: (row) =>
                 ["withdrawn", "lapsed"].includes(row.state) ? null : (
-                  <Button
+                  <WriteButton
+                    isWrite={false}
                     type="button"
                     variant={UIVariant.SECONDARY}
                     size={UISize.XSMALL}
                     onClick={() =>
-                      void print({
+                      print({
                         output: kindOf(row.notice),
                         record: client.id,
                         params: { record: row.id },
@@ -284,7 +285,7 @@ const ConsentsTab = ({
                     }
                   >
                     Yazdır
-                  </Button>
+                  </WriteButton>
                 ),
             },
           ])}

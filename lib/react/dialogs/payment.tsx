@@ -68,7 +68,7 @@ const PaymentDrawer = ({
             : {
                 label: "Makbuzu yazdır",
                 isWrite: false,
-                onClick: () => void print({ output: "receipt", record: id }),
+                onClick: () => print({ output: "receipt", record: id }),
               }
         }
         acts={
