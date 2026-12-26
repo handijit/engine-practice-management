@@ -47,7 +47,7 @@ const CommissionMonthPage = ({
   readonly month?: string;
 }): ReactElement => {
   const navigation = useNavigation<Route>();
-  // Counting a month writes it; one already counted can still be looked at.
+  // A month is opened to be approved; one already counted can still be looked at.
   const isReadOnly = useReadOnly() !== null;
   return isReadOnly && month === undefined ? (
     <CommissionPage />

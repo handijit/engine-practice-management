@@ -6,6 +6,17 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.4] - 2026-12-26
+
+### Changed
+
+- "İşlem rıza formu" is one screen: the texts open under the service once it is chosen. What is printed, what it asks
+  for and what it refuses are as they were. Another service brings its own texts alone: what was written for the one
+  before, its estimated cost and its texts while the next ones are read are neither shown nor printed.
+- "Ayın hakedişini hesapla" is one screen (domain-commission 1.6.0): the month's shares are shown at once and written
+  only by "Hakedişi onayla".
+- Peer domain-commission ^1.6.0.
+
 ## [1.2.3] - 2026-12-26
 
 ### Fixed

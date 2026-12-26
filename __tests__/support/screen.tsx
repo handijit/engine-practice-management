@@ -49,6 +49,9 @@ const channels = (answer: (channel: string) => unknown): object =>
     }
   );
 
+/** What the screen asked of the window, in its order: a paper to print is among it. */
+const asked: { readonly channel: string; readonly input: unknown }[] = [];
+
 /** The program open over a real file, on its first page. */
 const openProgram = async (
   practice: Pick<Practice, "answer" | "call">,
@@ -57,9 +60,11 @@ const openProgram = async (
   license: "active" | "expired" = "active"
 ): Promise<void> => {
   practice.call("shell.firstRun.done");
+  asked.length = 0;
   const bridge = {
     on: () => () => undefined,
     invoke: (channel: string, input?: unknown): Promise<unknown> => {
+      asked.push({ channel, input });
       if (channel === "program:invoke") {
         const asked = input as { channel: string; input?: unknown };
         return Promise.resolve(practice.answer(asked.channel, asked.input));
@@ -81,14 +86,14 @@ const openProgram = async (
   };
   Object.assign(window, {
     desktop: {
-      invoke: channels(
-        (channel) => () =>
-          Promise.resolve(
-            channel === "license:get-state"
-              ? { ...LICENSE, status: license }
-              : (WINDOW[channel] ?? null)
-          )
-      ),
+      invoke: channels((channel) => (input?: unknown) => {
+        asked.push({ channel, input });
+        return Promise.resolve(
+          channel === "license:get-state"
+            ? { ...LICENSE, status: license }
+            : (WINDOW[channel] ?? null)
+        );
+      }),
       on: channels(() => () => () => undefined),
     },
   });
@@ -120,4 +125,4 @@ const type = async (name: RegExp, value: string): Promise<void> => {
   fireEvent.keyDown(box, { key: "Enter" });
 };
 
-export { click, goTo, openProgram, settle, type };
+export { asked, click, goTo, openProgram, settle, type };
