@@ -63,9 +63,7 @@ const Commissions = ({
       texts={TEXTS}
       moduleTexts={COMMISSION_WORDS}
       onOpenPerson={(id) => open("employee", id)?.()}
-      onPrint={(record) =>
-        void print({ output: "commission-statement", record })
-      }
+      onPrint={(record) => print({ output: "commission-statement", record })}
     >
       {children}
     </CommissionProvider>

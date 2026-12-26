@@ -658,7 +658,7 @@ const PlanPage = ({
                       getRowKey={(row) => row.id}
                       emptyMessage="Verilmiş teklif yok."
                       onRowActivate={(row) =>
-                        void print({ output: "quote", record: row.id })
+                        print({ output: "quote", record: row.id })
                       }
                       columns={closed("final", [
                         { ...text("number", "No"), isAlwaysVisible: true },

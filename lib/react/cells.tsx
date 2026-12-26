@@ -86,7 +86,7 @@ const RecordTable = <Item extends Listed>({
         render: (row, index) => {
           const name = render?.(row, index);
           return typeof name === "string" && name !== "" && name !== "–" ? (
-            <RecordLink onOpen={() => onRowActivate(row, index)}>
+            <RecordLink onOpen={() => void onRowActivate(row, index)}>
               {name}
             </RecordLink>
           ) : (

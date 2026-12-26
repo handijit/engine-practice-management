@@ -144,8 +144,8 @@ const AccountTab = ({
         opening={statement.data?.opening}
         range={range}
         onRangeChange={setRange}
-        onPrint={() => void print(item)}
-        onExport={() => void excel(item)}
+        onPrint={() => print(item)}
+        onExport={() => excel(item)}
         isLoading={statement.isLoading && statement.data === null}
         error={statement.error}
         onRetry={statement.reload}

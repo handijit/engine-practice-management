@@ -44,7 +44,7 @@ const DayEndsPage = (): ReactElement => {
             label: "Gün sonu yap",
             onClick: () => navigation.navigate({ view: "day-end" }),
           },
-          onOpen: ({ id }) => void print({ output: "cash-close", record: id }),
+          onOpen: ({ id }) => print({ output: "cash-close", record: id }),
           columns: [
             {
               key: "day",

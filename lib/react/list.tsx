@@ -39,7 +39,7 @@ type ListTab<Item extends { readonly id: string } = Row> = {
   /** The page's primary on this tab. */
   readonly add?: Add;
   readonly columns: readonly DataTableColumn<Item>[];
-  readonly onOpen?: (row: Item) => void;
+  readonly onOpen?: (row: Item) => void | Promise<void>;
   /** What a row's own state keeps closed, though its field is open. */
   readonly canEdit?: (row: Item, key: string) => boolean;
   /** Why the cells of a list that is no record's are not edited; counted by the program. */

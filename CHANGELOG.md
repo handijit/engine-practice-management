@@ -6,6 +6,18 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.7] - 2026-12-26
+
+### Fixed
+
+- A row that prints or reads before it opens (a day end, a quote of a plan, a published consent text), "Aramadan kapat"
+  of a follow-up's menu, the account statement's print and Excel and a commission's print are at work until the answer
+  and take no second press. A consent text that cannot be read says why.
+
+### Changed
+
+- Peers app-kit ^8.25.2, ui ^4.26.1, domain-commission ^1.6.2 and domain-commercial-document ^2.26.1.
+
 ## [1.2.6] - 2026-12-26
 
 ### Fixed

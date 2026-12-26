@@ -347,7 +347,7 @@ const FollowupsPage = ({
       id: "close",
       label: "Aramadan kapat",
       onSelect: () =>
-        void act(async () => {
+        act(async () => {
           await call("followups.close", { id: row.id, version: row.version });
           toast.success("Takip kapatıldı.");
           changed();

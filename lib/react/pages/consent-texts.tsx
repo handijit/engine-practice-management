@@ -15,7 +15,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { closed } from "../cells";
-import { LIST_LIMIT, useEngine } from "../kit";
+import { act, LIST_LIMIT, useEngine } from "../kit";
 import type { Page, Row } from "../kit";
 
 type TextRow = Row & {
@@ -38,8 +38,10 @@ const ConsentTexts = (): ReactElement => {
     ]);
     return { texts: texts.rows, drafts };
   }, []);
-  const open = async (row: TextRow): Promise<void> =>
-    setDialog(await call<TextRow>("consent.notice:get", row.id));
+  const open = (row: TextRow): Promise<void> =>
+    act(async () =>
+      setDialog(await call<TextRow>("consent.notice:get", row.id))
+    );
   const close = (): void => setDialog(null);
   const { drafts = [], texts = [] } = load.data ?? {};
   const isPublished = (each: TextRow | ConsentDraft): each is TextRow =>
@@ -112,7 +114,7 @@ const ConsentTexts = (): ReactElement => {
               label="Yayınlanan metinler"
               rows={[...texts]}
               getRowKey={(row) => row.id}
-              onRowActivate={(row) => void open(row)}
+              onRowActivate={open}
               emptyMessage="Yayınlanmış metin yok."
               columns={closed("page", [
                 {
