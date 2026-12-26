@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.8] - 2026-12-26
+
+### Fixed
+
+- "Gün sonu yap" opens as fast after years of work as in the first month: what is unpaid is asked of the open debts and
+  what was paid by card of the days since the last count, not of every charge and every payment. What it says is as it
+  was.
+
 ## [1.2.7] - 2026-12-26
 
 ### Fixed

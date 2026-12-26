@@ -117,27 +117,31 @@ const treasuryModule = (world: PracticeWorld): OperationTable => {
         )
         .get(till) as { at: string | null }
     ).at ?? "";
-  /** What the work written since then left unpaid. */
+  /** What the work written since then left unpaid: asked of the open debts, not of every charge. */
   const unpaidSince = (at: string): number =>
     (
       data.db
         .prepare(
-          `SELECT COALESCE(SUM(o.open_amount), 0) AS amount FROM practice_charge c
-           JOIN party_movement m ON m.source_type = 'practice.charge' AND m.source_id = c.id
-             AND m.side = 'debit' AND m.account_id = c.payer_account_id
-           JOIN party_open_item o ON o.movement_id = m.id
-           WHERE c.created_at > ? AND c.status = 'live' AND c.deleted_at IS NULL`
+          `SELECT COALESCE(SUM(o.open_amount), 0) AS amount FROM party_open_item o
+           CROSS JOIN party_movement m ON m.id = o.movement_id AND m.source_type = 'practice.charge'
+           CROSS JOIN practice_charge c ON c.id = m.source_id AND c.payer_account_id = m.account_id
+           WHERE o.side = 'debit' AND c.created_at > ? AND c.status = 'live'
+             AND c.deleted_at IS NULL`
         )
         .get(at) as { amount: number }
     ).amount;
-  /** What people paid by card since then, less what went back to a card. */
+  /**
+   * What people paid by card since then, less what went back to a card. Such a movement carries the
+   * day it is written on, so the days before the count (UTC's, never after ours) are not read.
+   */
   const cardSince = (at: string): number =>
     (
       data.db
         .prepare(
-          `SELECT COALESCE(SUM(m.amount), 0) AS amount FROM treasury_movement m
-           JOIN treasury_account a ON a.id = m.account_id AND a.kind = 'pos'
-           WHERE m.created_at > ? AND m.party_account_id IS NOT NULL`
+          `SELECT COALESCE(SUM(m.amount), 0) AS amount FROM treasury_account a
+           CROSS JOIN treasury_movement m ON m.account_id = a.id
+             AND m.date >= substr(?1, 1, 10) AND m.created_at > ?1
+           WHERE a.kind = 'pos' AND +m.party_account_id IS NOT NULL`
         )
         .get(at) as { amount: number }
     ).amount;
