@@ -17,6 +17,7 @@ import type { FormRead } from "@handijitcom/app-kit/react";
 import { CLIENT_STATUSES } from "@handijitcom/engine-practice-management";
 import type { PracticeProgramDefinition } from "@handijitcom/engine-practice-management";
 import {
+  Alert,
   Combobox,
   Field,
   Input,
@@ -135,6 +136,18 @@ const useLoadOf = <Value,>(
     data: load.data?.key === key ? load.data.value : null,
   };
 };
+
+/** What is wrong with a list of choices, said under it: a list is no field of its own. */
+const ListProblem = ({
+  text,
+}: {
+  readonly text: string | undefined;
+}): ReactElement | null =>
+  text === undefined ? null : (
+    <Alert tone="danger" variant="inline">
+      {text}
+    </Alert>
+  );
 
 /**
  * A line whose card is read when it is added: until it stands in the form it is one of the form's
@@ -372,6 +385,7 @@ export {
   capital,
   labelOf,
   LIST_LIMIT,
+  ListProblem,
   MoneyField,
   RecordChoice,
   RowButton,

@@ -1,4 +1,8 @@
-import { clientNameSql } from "@handijitcom/engine-practice-management";
+import type { ProductDetail, ProductId } from "@handijitcom/domain-product";
+import {
+  clientNameSql,
+  practiceError,
+} from "@handijitcom/engine-practice-management";
 import { formatPhone } from "@handijitcom/tr";
 
 import type { PracticeWorld } from "./world";
@@ -39,17 +43,37 @@ const fileNameOf = (
       .get(clientId) as { name: string }
   ).name;
 
-/** A person of the staff by their name; null for nobody. The one whose card is gone has none. */
+/** A person of the staff by their name, the one whose card was removed too; null for nobody. */
 const staffNameOf = (
-  { services }: Pick<PracticeWorld, "services">,
+  { data }: Pick<PracticeWorld, "data">,
   staffId: string | null
 ): string | null =>
-  staffId === null
-    ? null
-    : (services.employee.staff.get(staffId as never)?.name ?? null);
+  (
+    data.db
+      .prepare("SELECT name FROM employee_staff WHERE id = ?")
+      .get(staffId) as { name: string } | undefined
+  )?.name ?? null;
+
+/** The card a charge, a quote or an invoice line is written from; a removed one is named. */
+const cardOf = (
+  { data, services }: Pick<PracticeWorld, "data" | "services">,
+  productId: string
+): ProductDetail => {
+  const card = services.products.products.get(productId as ProductId);
+  if (card !== null) return card;
+  const gone = data.db
+    .prepare("SELECT name FROM product_product WHERE id = ?")
+    .get(productId) as { name: string } | undefined;
+  throw practiceError(
+    "NOT_FOUND",
+    gone === undefined
+      ? "Hizmet ya da ürün bulunamadı."
+      : `“${gone.name}” silinmiş; önce Silinenler'den geri getirin.`
+  );
+};
 
 /** A phone as it is read; nothing where there is none. */
 const phoneText = (phone: string | null | undefined): string =>
   formatPhone(phone ?? "") ?? phone ?? "";
 
-export { fileNameOf, namesOf, phoneText, staffNameOf };
+export { cardOf, fileNameOf, namesOf, phoneText, staffNameOf };

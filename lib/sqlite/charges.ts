@@ -3,7 +3,6 @@ import { createStore } from "@handijitcom/data/sqlite";
 import { addDays } from "@handijitcom/date";
 import { rescale } from "@handijitcom/decimal";
 import type { AccountId, OpenDebt } from "@handijitcom/domain-party";
-import type { ProductId } from "@handijitcom/domain-product";
 import {
   practiceError,
   PRACTICE_RECORD_TYPES,
@@ -11,6 +10,7 @@ import {
 
 import { needFile } from "./client";
 import type { PracticePrices } from "./modules/services";
+import { cardOf } from "./names";
 import { PRACTICE_TABLE } from "./schema";
 import type { PracticeWorld } from "./world";
 
@@ -289,9 +289,7 @@ const createCharges = (
     dueOn,
   }) => {
     const file = needFile(world, client);
-    const card = services.products.products.get(product as ProductId);
-    if (card === null)
-      throw practiceError("NOT_FOUND", "Hizmet ya da ürün bulunamadı.");
+    const card = cardOf(world, product);
     const row = table.insert({
       client_id: client,
       payer_account_id: file.account_id,

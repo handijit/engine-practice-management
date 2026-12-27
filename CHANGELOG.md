@@ -6,6 +6,26 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.11] - 2026-12-27
+
+### Fixed
+
+- "Geri al" of an import no longer takes away a person of the staff who has been named since: in a file, an encounter, a
+  charge, a plan or an appointment. They stay, with the reason "Sil" gives, and those nobody named go. Every record that
+  is read from a file is held by the same uses in both.
+- A file where such a person is gone already opens under their name: the encounter, the charge, the plan and the
+  appointment say who it was.
+- A service that a planned appointment, an open item of a plan or the waiting list still needs is not removed: its
+  charge could not be written when the work was done. The same holds for a laboratory whose work has not come back, and
+  for a person of the staff with an appointment. What was removed before is named where it is needed, with where to bring
+  it back from: "“Dolgu” silinmiş; önce Silinenler'den geri getirin."
+- A file that was in a group or a couple which is removed can be removed. The group comes back only with everyone in it:
+  the one whose file is gone is named.
+- An import of many rows is taken back quickly in a large file too: what names a record is found by an index. The file gets
+  the indexes when it is opened; no record changes.
+- "Ödeme planını yap", "Taslağı hazırla" and an invoice's return say it when nothing is chosen; the press did nothing. A
+  down payment larger than the debt is said on its field, no longer as a read to be tried again.
+
 ## [1.2.10] - 2026-12-27
 
 ### Fixed

@@ -347,6 +347,30 @@ test("makes a payment plan only of what is owed and shown", async () => {
   expect(screen.getAllByRole("row")).toHaveLength(6);
 });
 
+test("says what a payment plan lacks, and offers no second try of it", async () => {
+  const at = clinic();
+  const client = at.client("Ela Demir");
+  charge(at, client, at.service("Muayene"));
+  await at.show(() => (
+    <InstalmentPlanDialog
+      client={{ id: client.id, name: "Ela Demir" }}
+      onClose={none}
+      onDone={none}
+    />
+  ));
+  fireEvent.change(screen.getByLabelText(/^Peşinat/u), {
+    target: { value: "99999999" },
+  });
+  await settle();
+  expect(screen.queryByRole("button", { name: "Yeniden dene" })).toBeNull();
+  await press("Ödeme planını yap");
+  expect(text()).toContain("Peşinat toplam borçtan küçük olmalı.");
+  fireEvent.click(screen.getByRole("checkbox"));
+  await settle();
+  await press("Ödeme planını yap");
+  expect(text()).toContain("Ödeme planına girecek borcu seçin.");
+});
+
 /** Two institutions, each with a share of its own person's charge. */
 const institutions = () => {
   const at = clinic();

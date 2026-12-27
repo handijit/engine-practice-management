@@ -1,7 +1,6 @@
 import { createStore } from "@handijitcom/data/sqlite";
 import type { Kurus, Price4, Qty4 } from "@handijitcom/decimal";
 import { rescale } from "@handijitcom/decimal";
-import type { ProductDetail } from "@handijitcom/domain-product";
 import { SALES_INVOICE_TYPES } from "@handijitcom/domain-commercial-document";
 import type {
   CommercialDocument,
@@ -14,6 +13,7 @@ import {
 } from "@handijitcom/engine-practice-management";
 
 import type { ChargeRow, PracticeCharges } from "./charges";
+import { cardOf } from "./names";
 import { PRACTICE_TABLE } from "./schema";
 import type { PracticeWorld } from "./world";
 
@@ -70,7 +70,7 @@ const createInvoices = (
   { clock, data, services }: Pick<PracticeWorld, "clock" | "data" | "services">,
   charges: PracticeCharges
 ): PracticeInvoices => {
-  const { billingSchedule, documents, invoices, party, products } = services;
+  const { billingSchedule, documents, invoices, party } = services;
   const nameOf = data.db.prepare(
     "SELECT display_name AS name FROM practice_client WHERE id = ?"
   );
@@ -114,9 +114,7 @@ const createInvoices = (
   };
 
   const lineOf = (row: ChargeRow, account: string): LineInput => {
-    const card = products.products.get(
-      row.product_id as never
-    ) as ProductDetail;
+    const card = cardOf({ data, services }, row.product_id);
     const part = partOf(row, account);
     const isWhole = part === row.total;
     // An institution's invoice says whose work each line is.

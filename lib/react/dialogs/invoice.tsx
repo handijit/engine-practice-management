@@ -15,7 +15,14 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { RecordChoice, unfilled, useEngine, useLoadOf, useSave } from "../kit";
+import {
+  ListProblem,
+  RecordChoice,
+  unfilled,
+  useEngine,
+  useLoadOf,
+  useSave,
+} from "../kit";
 import type { Named } from "../kit";
 import type { Route } from "../routes";
 
@@ -148,6 +155,7 @@ const InvoiceDraftDialog = ({
               />
             ))
           )}
+          <ListProblem text={save.fieldError("charges")} />
         </FormGridItem>
       </FormGrid>
     </WriteFormDialog>
@@ -224,6 +232,7 @@ const InvoiceReturnDialog = ({
               }
             />
           ))}
+          <ListProblem text={save.fieldError("charges")} />
         </FormGridItem>
         <FormGridItem span={12}>
           <Field label="Neden" isRequired error={save.fieldError("reason")}>

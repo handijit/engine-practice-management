@@ -7,7 +7,7 @@ import {
   practiceError,
   SKILL,
 } from "@handijitcom/engine-practice-management";
-import type { RecordService } from "@handijitcom/engine-kit";
+import type { RecordService, RecordServiceRow } from "@handijitcom/engine-kit";
 import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
@@ -15,7 +15,7 @@ import { z } from "zod";
 import { handoverReason } from "../handover";
 import type { StaffWork } from "../hooks";
 import { day, id } from "../input";
-import { PRACTICE_TABLE, PRACTICE_TABLES } from "../schema";
+import { PRACTICE_TABLE } from "../schema";
 import type { PracticeWorld } from "../world";
 
 type HoursRow = {
@@ -24,19 +24,10 @@ type HoursRow = {
   readonly end: string;
 };
 
-/** The engine's columns that name a person of the staff: they leave, they are not removed. */
-const MENTIONS = PRACTICE_TABLES.flatMap(({ columns, name }) =>
-  Object.entries(columns).flatMap(([column, { references }]) =>
-    references === "employee_staff"
-      ? [`SELECT 1 FROM ${name} WHERE ${column} = ? AND deleted_at IS NULL`]
-      : []
-  )
-);
-
 /** A person's card, and their column in the calendar with its hours. */
 const employeeRecord = ({
   data,
-  services: { employee, party, plan },
+  services: { employee, isStaffUsed, party, plan },
 }: PracticeWorld): RecordService => {
   const record = staffRecord(data, employee, {
     contacts: party.contacts,
@@ -66,24 +57,31 @@ const employeeRecord = ({
       },
     },
   });
+  /** "Sil" and an import taken back are stopped by the same uses. */
+  const letGo = (previous: RecordServiceRow): void => {
+    if (isStaffUsed(previous.id))
+      throw practiceError(
+        "BLOCKED",
+        "Dosyalarda adı geçen kişi silinmez; “İşten ayrıldı” deyin."
+      );
+    plan.save({
+      personId: previous.id,
+      name: previous["name"] as string,
+      status: "broken",
+    });
+  };
   return {
     ...record,
     remove: (item, previous) => {
-      if (
-        MENTIONS.some(
-          (sql) => data.db.prepare(sql).get(previous.id) !== undefined
-        )
-      )
-        throw practiceError(
-          "BLOCKED",
-          "Dosyalarda adı geçen kişi silinmez; “İşten ayrıldı” deyin."
-        );
-      plan.save({
-        personId: previous.id,
-        name: previous["name"] as string,
-        status: "broken",
-      });
+      letGo(previous);
       record.remove(item);
+    },
+    undoInsert: (item, previous) => {
+      letGo(previous);
+      (record.undoInsert as NonNullable<RecordService["undoInsert"]>)(
+        item,
+        previous
+      );
     },
     restore: (item) => {
       const row = (record.restore as NonNullable<RecordService["restore"]>)(

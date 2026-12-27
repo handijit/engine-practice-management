@@ -94,6 +94,8 @@ type PracticeServices = {
   readonly mergeFiles: (fromId: string, toId: string) => void;
   /** Whether a live row of the engine names the file. */
   readonly isFileUsed: (clientId: string) => boolean;
+  /** Whether a live row of the engine, of the sector or of the calendar names one of the staff. */
+  readonly isStaffUsed: (staffId: string) => boolean;
   /** Writes a card's name on the files that carry it, after the card changed. */
   readonly syncNames: (contactId: string) => void;
   /** Tells the services a second card's decisions moved; the privacy service sets it. */
@@ -114,10 +116,27 @@ const createServices = (
   /** The company's VAT rate as it is now, for a card and a group without one. */
   companyRate: () => Pct2 | null
 ): PracticeServices => {
-  const clientReferences = referencesTo(PRACTICE_TABLE.client.name, [
-    ...PRACTICE_TABLES,
-    ...sectorTables,
-  ]);
+  const ownTables = [...PRACTICE_TABLES, ...sectorTables];
+  const isNamedIn = (
+    references: ReturnType<typeof referencesTo>,
+    id: string
+  ): boolean =>
+    references.some(
+      ({ table, column }) =>
+        data.db
+          .prepare(
+            `SELECT 1 FROM ${table} t WHERE t.${column} = ? AND t.deleted_at IS NULL${
+              // A removed group keeps its members' rows for its way back; they hold nobody.
+              table === PRACTICE_TABLE.client_group_member.name
+                ? ` AND EXISTS (SELECT 1 FROM ${PRACTICE_TABLE.client_group.name} g
+                    WHERE g.id = t.group_id AND g.deleted_at IS NULL)`
+                : ""
+            } LIMIT 1`
+          )
+          .get(id) !== undefined
+    );
+  const clientReferences = referencesTo(PRACTICE_TABLE.client.name, ownTables);
+  const staffReferences = referencesTo("employee_staff", ownTables);
   const onEvent = events.emit;
   const clients = createStore(data, PRACTICE_TABLE.client);
   const members = createStore(data, PRACTICE_TABLE.client_group_member);
@@ -428,15 +447,17 @@ const createServices = (
     commission,
     clientOf,
     mergeFiles,
-    isFileUsed: (clientId) =>
-      clientReferences.some(
-        ({ table, column }) =>
-          data.db
-            .prepare(
-              `SELECT 1 FROM ${table} WHERE ${column} = ? AND deleted_at IS NULL LIMIT 1`
-            )
-            .get(clientId) !== undefined
-      ),
+    isFileUsed: (clientId) => isNamedIn(clientReferences, clientId),
+    isStaffUsed: (staffId) =>
+      isNamedIn(staffReferences, staffId) ||
+      // The calendar keeps no holding of an appointment that is gone.
+      data.db
+        .prepare(
+          `SELECT 1 FROM scheduling_allocation h
+           JOIN scheduling_resource r ON r.id = h.resource_id
+           WHERE r.subject_type = '${PRACTICE_RECORD_TYPES.staff}' AND r.subject_id = ? LIMIT 1`
+        )
+        .get(staffId) !== undefined,
     syncNames,
     onContactMerge,
   };

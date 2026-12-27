@@ -4,6 +4,7 @@ import { percentOf, rescale } from "@handijitcom/decimal";
 import type { ProductId } from "@handijitcom/domain-product";
 import { productRecord } from "@handijitcom/domain-product/sqlite";
 import {
+  clientNameSql,
   COVERAGE_RULE,
   PACKAGE,
   practiceError,
@@ -23,6 +24,7 @@ import { hasFile } from "@handijitcom/domain-attachment";
 import type { AttachmentDocument } from "@handijitcom/domain-attachment";
 import { z } from "zod";
 
+import { VISIT_JOINS } from "../calendar";
 import { needFile } from "../client";
 import { day, id } from "../input";
 import { PRACTICE_TABLE } from "../schema";
@@ -220,6 +222,22 @@ const serviceRecord = (world: PracticeWorld): RecordService =>
         JOIN party_account a ON a.id = r.institution_account_id
         JOIN party_contact c ON c.id = a.contact_id
         WHERE r.service_id = ? AND r.deleted_at IS NULL LIMIT 1`,
+      // Work that is still to be done with it: its charge is written from the card.
+      `SELECT ${clientNameSql("c")} AS name FROM practice_plan_item i
+        JOIN practice_plan p ON p.id = i.plan_id AND p.deleted_at IS NULL
+        JOIN practice_client c ON c.id = p.client_id
+        WHERE i.service_id = ? AND i.deleted_at IS NULL
+          AND i.status NOT IN ('declined', 'done', 'cancelled') LIMIT 1`,
+      `SELECT COALESCE(${clientNameSql("c")}, g.name) AS name FROM practice_appointment t
+        ${VISIT_JOINS}
+        LEFT JOIN practice_client c ON c.id = t.client_id
+        LEFT JOIN practice_client_group g ON g.id = t.group_id
+        WHERE t.service_id = ? AND t.deleted_at IS NULL
+          AND COALESCE(s.status, n.status) IN ('booked', 'planned', 'arrived') LIMIT 1`,
+      `SELECT ${clientNameSql("c")} AS name FROM practice_waitlist w
+        JOIN practice_client c ON c.id = w.client_id
+        WHERE w.service_id = ? AND w.deleted_at IS NULL
+          AND w.status IN ('open', 'offered') LIMIT 1`,
     ],
   });
 

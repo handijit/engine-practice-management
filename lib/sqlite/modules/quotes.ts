@@ -1,5 +1,4 @@
 import type { Kurus, Price4, Qty4 } from "@handijitcom/decimal";
-import type { ProductDetail } from "@handijitcom/domain-product";
 import type { CommercialDocument } from "@handijitcom/domain-commercial-document";
 import { documentRecordService } from "@handijitcom/domain-commercial-document/sqlite";
 import type { RecordService } from "@handijitcom/engine-kit";
@@ -15,6 +14,7 @@ import { z } from "zod";
 
 import { needFile } from "../client";
 import { day, id, noteOf, optionalText } from "../input";
+import { cardOf } from "../names";
 import type { PracticePlans } from "../plans";
 import type { PracticeWorld } from "../world";
 
@@ -61,7 +61,7 @@ const quotesModule = (
   plans: PracticePlans
 ): OperationTable => {
   const { bridge, clock, hooks, operations, outputs, services } = world;
-  const { documents, products } = services;
+  const { documents } = services;
 
   const need = (quote: string): CommercialDocument => {
     const document = documents.get(quote);
@@ -163,9 +163,7 @@ const quotesModule = (
             origin: { type: PLAN_TYPE, id: planId },
             note: noteOf(note),
             lines: items.map((item) => {
-              const card = products.products.get(
-                item.service_id as never
-              ) as ProductDetail;
+              const card = cardOf(world, item.service_id);
               return {
                 item: { type: "product.product", id: item.service_id },
                 description: nameOnPaper(card.name, item.attributes_json),

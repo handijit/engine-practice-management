@@ -628,6 +628,30 @@ const COMMISSION_INDEX_SQL = `
   CREATE INDEX practice_right_day_idx ON entitlement_movement (occurred_on);
   CREATE INDEX practice_right_written_idx ON entitlement_movement (updated_at);`;
 
+/**
+ * What a removal, and an import taken back row by row, looks for: whether a row names the person,
+ * the service or the measure. The tables a clinic writes in every day are not read whole for it.
+ */
+const MENTION_INDEX_SQL = (
+  [
+    ["client", "primary_staff_id"],
+    ["charge", "staff_id"],
+    ["charge_day", "staff_id"],
+    ["plan_item_day", "staff_id"],
+    ["usage", "staff_id"],
+    ["reception", "staff_id"],
+    ["plan_item", "service_id"],
+    ["appointment", "service_id"],
+    ["measurement", "measure_type_id"],
+    ["lab_order", "lab_account_id"],
+  ] as const
+)
+  .map(
+    ([table, column]) =>
+      `CREATE INDEX practice_${table}_${column.replace(/_id$/u, "")}_idx ON practice_${table} (${column}) WHERE deleted_at IS NULL;`
+  )
+  .join("\n");
+
 /** The declarations of the tables by their short name, for the store. */
 const PRACTICE_TABLE: Readonly<Record<PracticeTableName, TableDefinition>> = {
   ...LATER.table,
@@ -676,6 +700,7 @@ export {
   DAY_STAFF_SQL,
   ENGINE,
   INSTALMENT_DAYS_SQL,
+  MENTION_INDEX_SQL,
   PRACTICE_SCHEMA_V1_SQL,
   PRACTICE_SCHEMA_V2_SQL,
   PRACTICE_TABLE,

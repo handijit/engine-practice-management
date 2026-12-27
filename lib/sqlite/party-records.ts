@@ -531,6 +531,18 @@ const institutionRecord = ({
             "BLOCKED",
             "Fiyat listesi ya da katkı payı kuralı olan kurum silinmez; önce onları kaldırın."
           );
+        if (
+          data.db
+            .prepare(
+              `SELECT 1 FROM practice_lab_order WHERE lab_account_id = ?
+                 AND status IN ('sent', 'rework') AND deleted_at IS NULL`
+            )
+            .get(accountId) !== undefined
+        )
+          throw practiceError(
+            "BLOCKED",
+            "Gönderilen işi dönmemiş laboratuvar silinmez; önce işi teslim alın ya da iptal edin."
+          );
       },
     },
   });
@@ -586,7 +598,7 @@ const groupRecord = ({ clock, data }: PracticeWorld): RecordService => {
   const members = createStore(data, PRACTICE_TABLE.client_group_member);
   const membersOf = (groupId: string) =>
     members.list({ where: "group_id = ?", params: [groupId] });
-  return tableRecord(data, {
+  const record = tableRecord(data, {
     table: PRACTICE_TABLE.client_group,
     select: `t.name AS name, t.kind AS group_kind,
       (SELECT COUNT(*) FROM practice_client_group_member m
@@ -635,6 +647,24 @@ const groupRecord = ({ clock, data }: PracticeWorld): RecordService => {
         });
     },
   });
+  return {
+    ...record,
+    restore: (item) => {
+      const gone = data.db
+        .prepare(
+          `SELECT c.display_name AS name FROM practice_client_group_member m
+           JOIN practice_client c ON c.id = m.client_id AND c.deleted_at IS NOT NULL
+           WHERE m.group_id = ? AND m.deleted_at IS NULL LIMIT 1`
+        )
+        .get(item.id) as { name: string } | undefined;
+      if (gone !== undefined)
+        throw practiceError(
+          "CONFLICT",
+          `“${gone.name}” silinmiş; önce onun dosyasını geri getirin.`
+        );
+      return (record.restore as NonNullable<RecordService["restore"]>)(item);
+    },
+  };
 };
 
 export {

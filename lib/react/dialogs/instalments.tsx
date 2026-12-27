@@ -1,4 +1,4 @@
-import { formatDay, todayIso } from "@handijitcom/app-kit";
+import { formatDay, ProgramRefusalError, todayIso } from "@handijitcom/app-kit";
 import {
   readAll,
   ReasonDialog,
@@ -24,7 +24,14 @@ import { useState } from "react";
 
 import { closed } from "../cells";
 import { DetailDrawer, Facts } from "../drawer";
-import { MoneyField, unfilled, useEngine, useLoadOf, useSave } from "../kit";
+import {
+  ListProblem,
+  MoneyField,
+  unfilled,
+  useEngine,
+  useLoadOf,
+  useSave,
+} from "../kit";
 import type { Named, Row } from "../kit";
 import { CollectFor, METHOD_OF, MethodField } from "./collect";
 
@@ -244,7 +251,15 @@ const InstalmentPlanDialog = ({
         ? call<{
             readonly total: number;
             readonly lines: readonly Omit<Line, "id" | "open">[];
-          }>("billing.plan.preview", terms)
+          }>("billing.plan.preview", terms).catch((cause: unknown) => {
+            // Terms that cannot be are no failed read: the save says it, on its field.
+            if (
+              cause instanceof ProgramRefusalError &&
+              cause.code === "INVALID"
+            )
+              return null;
+            throw cause;
+          })
         : Promise.resolve(null),
     JSON.stringify(terms)
   );
@@ -306,6 +321,7 @@ const InstalmentPlanDialog = ({
                 />
               ))
             )}
+            <ListProblem text={save.fieldError("charges")} />
           </FormGridItem>
         )}
         <FormGridItem span={6}>
