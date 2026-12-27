@@ -18,6 +18,7 @@ import {
 } from "@handijitcom/engine-practice-management";
 import type { RecordService } from "@handijitcom/engine-kit";
 import {
+  inClause,
   operation,
   operationTable,
   tableRecord,
@@ -186,7 +187,15 @@ const itemRecord = (
     filters: {
       plan: "t.plan_id",
       client: "l.client_id",
-      status: "t.status",
+      // The postponed are few and found by their index; the open ones are many, and those of a
+      // client are found by the client's plans.
+      status: (value) =>
+        inClause(
+          Array.isArray(value) && value.includes("postponed")
+            ? "t.status"
+            : "+t.status",
+          value
+        ),
     },
     write: ({ value, previous }) => {
       const planId = (previous?.["plan"] ?? value("plan")) as string;

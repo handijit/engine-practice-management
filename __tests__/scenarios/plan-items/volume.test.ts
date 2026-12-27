@@ -57,6 +57,5 @@ it("reads the open items of one client's plans at once", () => {
       return performance.now() - from;
     })
     .sort((a, b) => a - b)[1] as number;
-  console.info(`plans.item by client: ${took.toFixed(1)} ms`);
   expect(took).toBeLessThan(SCREEN_MS);
 }, 600_000);
