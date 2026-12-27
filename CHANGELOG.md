@@ -28,7 +28,7 @@ All notable changes to this package are documented here. The format follows
 
 ### Changed
 
-- Peers app-kit ^8.27.0 and domain-employee ^1.8.1.
+- Peers app-kit ^8.27.0, domain-employee ^1.8.1 and domain-treasury ^3.18.3.
 
 ## [1.2.9] - 2026-12-27
 
