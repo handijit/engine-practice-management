@@ -216,7 +216,8 @@ describe("a file of an earlier version", () => {
     ];
     const before = kept();
     expect(before[1]).toMatchObject([{ staff_id: staff.id, amount: tl(1000) }]);
-    raw.exec(`DROP TABLE practice_plan_item_day;
+    raw.exec(`DROP INDEX practice_charge_day_staff_idx;
+      DROP TABLE practice_plan_item_day;
       ALTER TABLE practice_charge_day DROP COLUMN staff_id;`);
     raw.exec(DAY_STAFF_SQL);
     expect(kept()).toEqual(before);

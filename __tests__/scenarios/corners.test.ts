@@ -39,7 +39,7 @@ describe("a record that is not there", () => {
 });
 
 describe("a file", () => {
-  it("without a phone opens, and one whose specialist's card is gone says none", () => {
+  it("without a phone opens, and one whose specialist's card is gone says who it was", () => {
     const clinic = openPractice();
     const doctor = clinic.employee("Dr. Ayşe Tan");
     const client = clinic.client("Zeynep", {
@@ -56,7 +56,9 @@ describe("a file", () => {
       "UPDATE employee_staff SET deleted_at = '2026-12-22T00:00:00.000Z' WHERE id = ?",
       doctor.id
     );
-    expect(clinic.file(client.id)).toMatchObject({ primaryStaff: null });
+    expect(clinic.file(client.id)).toMatchObject({
+      primaryStaff: "Dr. Ayşe Tan",
+    });
     expect(words(clinic, "client-card", client.id)).toContain("Zeynep");
   });
 
