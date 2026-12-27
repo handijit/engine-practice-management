@@ -6,6 +6,30 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.10] - 2026-12-27
+
+### Fixed
+
+- "Bitir" writes the work of a planned appointment again. The window that ends an encounter could not read the items of
+  the client's plan and did not say so: the encounter ended without its service and without a charge, and the item
+  stayed open in the plan. Now the items of the plan are listed, the one the appointment was given for comes ticked,
+  its charge is written and the plan goes on. Encounters that ended before are left as they are: the item is marked
+  "Yapıldı" on the plan's page, which writes its charge.
+- Nothing is saved with what was read for the choice before. When the client, the payer, the service, the product, the
+  package or the institution is changed, the window waits for what belongs to the new one, by the button, by Enter and
+  by ⌘↵ alike; a read that failed is said there, with "Yeniden dene". This holds in admission, booking, ending an
+  encounter, the sale of a package and of goods, payment plans, invoices, stock use and disposal, laboratory works,
+  consents, measurements, forms, merging, new files, goods received and the account statement.
+- An appointment is admitted only under the file it was given to; another file is refused with the reason.
+- A price typed for one product or package is not carried over to the next, and a disposal is confirmed again when its
+  method is changed.
+- The note of an encounter stays on the screen while it is read again after "Kaydet", and what is typed meanwhile is
+  kept.
+
+### Changed
+
+- Peers app-kit ^8.27.0 and domain-employee ^1.8.1.
+
 ## [1.2.9] - 2026-12-27
 
 ### Fixed

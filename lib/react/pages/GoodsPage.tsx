@@ -39,7 +39,7 @@ import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
 
 import { closed } from "../cells";
-import { RecordChoice, useEngine, useOpen, useSave } from "../kit";
+import { RecordChoice, useAdding, useEngine, useOpen, useSave } from "../kit";
 import type { Named, Row } from "../kit";
 import type { Route } from "../routes";
 import { QTY, quantityText } from "../stock";
@@ -332,12 +332,13 @@ const ReceiveGoodsPage = ({
     ]);
     setNextKey(nextKey + 1);
   };
+  const adding = useAdding();
   /** Once: the line of the product it was opened from, taken away, does not come back. */
   const isAsked = useRef(false);
   useEffect(() => {
     if (product === undefined || isAsked.current) return;
     isAsked.current = true;
-    void add(product);
+    void adding.add(() => add(product));
   });
   const paper = paperOf(on, lines, corrections);
   const { total } = goodsSums(paper);
@@ -386,6 +387,7 @@ const ReceiveGoodsPage = ({
           <WriteButton
             type="button"
             isLoading={save.isSaving}
+            reads={[adding.read]}
             onClick={() => submit()}
           >
             Stoğa al
@@ -468,7 +470,7 @@ const ReceiveGoodsPage = ({
           value={null}
           placeholder="Ad ya da barkod"
           onChange={(chosen) => {
-            if (chosen !== null) void add(chosen.id);
+            if (chosen !== null) void adding.add(() => add(chosen.id));
           }}
         />
         <DataTable<NewLine>

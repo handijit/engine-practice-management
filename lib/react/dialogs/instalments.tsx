@@ -24,7 +24,7 @@ import { useState } from "react";
 
 import { closed } from "../cells";
 import { DetailDrawer, Facts } from "../drawer";
-import { MoneyField, unfilled, useEngine, useSave } from "../kit";
+import { MoneyField, unfilled, useEngine, useLoadOf, useSave } from "../kit";
 import type { Named, Row } from "../kit";
 import { CollectFor, METHOD_OF, MethodField } from "./collect";
 
@@ -238,7 +238,7 @@ const InstalmentPlanDialog = ({
   };
   const isAsked =
     charges.length + planItems.length > 0 && terms.count > 0 && firstDue !== "";
-  const preview = useLoad(
+  const preview = useLoadOf(
     () =>
       isAsked
         ? call<{
@@ -246,7 +246,7 @@ const InstalmentPlanDialog = ({
             readonly lines: readonly Omit<Line, "id" | "open">[];
           }>("billing.plan.preview", terms)
         : Promise.resolve(null),
-    [JSON.stringify(terms)]
+    JSON.stringify(terms)
   );
   return (
     <WriteFormDialog
@@ -257,6 +257,7 @@ const InstalmentPlanDialog = ({
       isSubmitting={save.isSaving}
       isDirty={left.length > 0 || downPayment !== null || count !== "3"}
       error={save.error}
+      reads={[owed, preview]}
       onSubmit={async () => {
         const isDone = await save.run(
           () =>

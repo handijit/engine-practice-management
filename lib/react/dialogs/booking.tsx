@@ -1,6 +1,7 @@
 import { todayIso } from "@handijitcom/app-kit";
 import { useLoad } from "@handijitcom/app-kit/program-react";
 import { WholeNumberInput, WriteFormDialog } from "@handijitcom/app-kit/react";
+import type { FormRead } from "@handijitcom/app-kit/react";
 import { addDays, daysBetween } from "@handijitcom/date";
 import {
   APPOINTMENT_KINDS,
@@ -75,6 +76,8 @@ type Choice = { readonly id: string; readonly name: string };
 const useHolders = (): {
   readonly staff: readonly Choice[];
   readonly places: readonly Choice[];
+  /** The read itself, for the form that chooses among them. */
+  readonly load: FormRead;
 } => {
   const { call, profile } = useEngine();
   const load = useLoad(async () => {
@@ -100,7 +103,7 @@ const useHolders = (): {
         }),
     };
   }, []);
-  return load.data ?? { staff: [], places: [] };
+  return { ...(load.data ?? { staff: [], places: [] }), load };
 };
 
 /** One of a few, or "Fark etmez". */
@@ -185,6 +188,14 @@ const BookingDialog = ({
   const { call, print, term } = useEngine();
   const { accepts, visit } = ask;
   const today = todayIso();
+  // What it answers is one person's: the hour is not given to another in its place.
+  const isTheirs =
+    visit !== undefined ||
+    ask.group != null ||
+    (ask.client != null &&
+      [ask.followup, ask.waitlist, ask.planItem, accepts].some(
+        (each) => each !== undefined
+      ));
   const isGroup = (visit?.group ?? ask.group?.id ?? null) !== null;
   const [client, setClient] = useState<Named | null>(
     visit === undefined
@@ -377,13 +388,19 @@ const BookingDialog = ({
       isSubmitting={save.isSaving}
       isDirty={client !== null && service !== null && time !== ""}
       error={save.code === "CONFLICT" ? null : save.error}
+      reads={[
+        usual,
+        holders.load,
+        // Whoever is free then is taken from the hours; one who was chosen needs none of them.
+        ...(holds.staff === null ? [suggestion] : []),
+      ]}
       onSubmit={submit}
       size="standard"
       testId="booking-dialog"
     >
       <FormGrid>
         <FormGridItem span={6}>
-          {visit === undefined && ask.group == null ? (
+          {!isTheirs ? (
             <RecordChoice
               channel="party.dossier"
               label={who}

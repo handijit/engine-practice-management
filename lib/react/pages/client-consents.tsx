@@ -106,6 +106,7 @@ const ConsentsTab = ({
     <WriteButton
       type="button"
       isWrite={kind !== "print"}
+      reads={[load]}
       variant={UIVariant.SECONDARY}
       size={UISize.XSMALL}
       onClick={() => setDoing({ kind, topic })}

@@ -149,10 +149,15 @@ const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
   const from = range[0]?.date ?? day;
   const to = range.at(-1)?.date ?? day;
   const load = useLoad(
-    () => call<Board>("calendar.board", { from, to, axis }),
+    async () => ({
+      ...(await call<Board>("calendar.board", { from, to, axis })),
+      axis,
+    }),
     [from, to, axis]
   );
   const { data } = load;
+  /** What the drawn columns are: the ones asked for may still be on their way. */
+  const drawn = data?.axis ?? axis;
   const isDay = view === "day";
   const columns = data?.columns ?? [];
   const seen = new Set<string>();
@@ -211,7 +216,7 @@ const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
       startsAt: change.start,
       ...(target === undefined
         ? {}
-        : axis === "staff"
+        : drawn === "staff"
           ? { staff: target.staff }
           : {
               resources: [
@@ -341,7 +346,7 @@ const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
                     startsAt: slot.start,
                     ...(held === undefined
                       ? {}
-                      : axis === "staff"
+                      : drawn === "staff"
                         ? { staff: held.staff }
                         : { place: held.id }),
                   });

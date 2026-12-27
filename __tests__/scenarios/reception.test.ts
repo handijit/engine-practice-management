@@ -60,6 +60,27 @@ const openDesk = () => {
 };
 
 describe("the desk", () => {
+  it("takes an appointment in only under the file it was given to", () => {
+    const desk = openDesk();
+    const { id: appointment } = desk.call<{ id: string }>("calendar.book", {
+      client: desk.ayse.id,
+      service: desk.exam.id,
+      staff: desk.doctor.id,
+      startsAt: "2026-12-22T14:00",
+    });
+    expect(
+      desk.refusal("reception.admit", {
+        client: desk.bora.id,
+        staff: desk.doctor.id,
+        appointment,
+        services: [],
+      })
+    ).toBe("Bu randevu seçtiğiniz dosyanın değil; dosyayı yeniden seçin.");
+    expect(desk.visits()).toEqual([]);
+    desk.admit({ appointment, services: [] });
+    expect(desk.visits()).toMatchObject([{ client: desk.ayse.id }]);
+  });
+
   it("gives a number, charges what they came for, and the work is not charged again", () => {
     const desk = openDesk();
     const { call } = desk;

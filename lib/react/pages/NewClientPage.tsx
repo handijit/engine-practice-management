@@ -114,13 +114,15 @@ const useTold = () => {
   const notice = load.data;
   return {
     isDirty: isTold,
+    /** Until it is known whether there is a text to give, no file is opened. */
+    load,
     /** What the file is opened with; null while nobody was told. */
     toSave: () =>
       isTold && notice !== null ? { notice: notice.id, channel } : null,
     content: (
       <FormGrid>
         <FormGridItem span={12}>
-          {load.isLoading ? null : notice === null ? (
+          {load.isLoading || load.error !== null ? null : notice === null ? (
             <Alert tone="warning" title="Aydınlatma metniniz yayınlanmamış">
               KVKK › Metinler sekmesinde hazır metni tamamlayıp yayınlayın.
               Kaydı şimdi bitirebilir, bilgilendirmeyi sonra dosyanın Rıza
@@ -252,6 +254,7 @@ const NewPerson = (): ReactElement => {
       }
       onCancel={() => navigation.navigate({ view: "clients" })}
       saveLabel="Dosyayı aç"
+      reads={[told.load, same]}
       testId="new-client"
       hasMoreProblem={
         missing ||
@@ -333,6 +336,7 @@ const NewAnimal = (): ReactElement => {
       }
       onCancel={() => navigation.navigate({ view: "clients" })}
       saveLabel="Dosyayı aç"
+      reads={[told.load]}
       testId="new-client"
       hasMoreProblem={
         hasProblemIn(owner, OWNER_MORE) || hasProblemIn(animal, ANIMAL_MORE)

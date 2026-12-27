@@ -15,7 +15,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { RecordChoice, unfilled, useEngine, useSave } from "../kit";
+import { RecordChoice, unfilled, useEngine, useLoadOf, useSave } from "../kit";
 import type { Named } from "../kit";
 import type { Route } from "../routes";
 
@@ -50,15 +50,15 @@ const InvoiceDraftDialog = ({
   const [chosen, setChosen] = useState(given);
   // The one who pays, until somebody else is chosen.
   const [recipient, setRecipient] = useState<Named | null>(null);
-  const holder = useLoad(
+  const holder = useLoadOf(
     () => call<{ readonly name: string }>("party.account.holder", { account }),
-    [account]
+    account
   );
   const payer = holder.data?.name ?? "";
   const save = useSave(["account", "charges", "recipient"]);
-  const waiting = useLoad(
+  const waiting = useLoadOf(
     () => call<readonly Waiting[]>("billing.invoice.waiting", { account }),
-    [account]
+    account
   );
   const rows = waiting.data ?? [];
   const picked = rows.filter(({ charge }) => chosen.includes(charge));
@@ -76,6 +76,7 @@ const InvoiceDraftDialog = ({
       isSubmitting={save.isSaving}
       isDirty={chosen !== given || recipient !== null}
       error={save.error}
+      reads={[holder, waiting]}
       onSubmit={async () => {
         await save.run(async () => {
           const { id } = await call<{ id: string }>("billing.invoice.draft", {
@@ -109,6 +110,8 @@ const InvoiceDraftDialog = ({
                   onChange={(next) => {
                     setAccount(next);
                     setRecipient(null);
+                    // What was ticked or left out was of the other's charges.
+                    setChosen(given);
                   }}
                 />
               )}
@@ -185,6 +188,7 @@ const InvoiceReturnDialog = ({
       isSubmitting={save.isSaving}
       isDirty={reason !== "" || left.length > 0}
       error={save.error}
+      reads={[open]}
       onSubmit={async () => {
         const isDone = await save.run(
           () =>

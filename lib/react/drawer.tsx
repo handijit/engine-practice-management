@@ -1,4 +1,5 @@
 import { PatternState, WriteButton } from "@handijitcom/app-kit/react";
+import type { FormRead } from "@handijitcom/app-kit/react";
 import type { Load } from "@handijitcom/app-kit/program-react";
 import {
   Drawer,
@@ -49,14 +50,18 @@ type DrawerAct = {
 
 const ActButton = ({
   act: { label, onClick, isWrite = true, isDanger = false },
+  load,
   isPrimary = false,
 }: {
   readonly act: DrawerAct;
+  readonly load: FormRead;
   readonly isPrimary?: boolean;
 }): ReactElement => (
   <WriteButton
     type="button"
     isWrite={isWrite}
+    // An act stands on what the drawer shows: after a write it waits for what came of it.
+    {...(isWrite ? { reads: [load] } : {})}
     variant={
       isPrimary
         ? UIVariant.PRIMARY
@@ -98,7 +103,7 @@ const DetailDrawer = <Detail,>({
       : {
           footer: (
             <div className="hd-practice-actions hd-practice-actions--end">
-              <ActButton act={primary} isPrimary />
+              <ActButton act={primary} load={load} isPrimary />
             </div>
           ),
         })}
@@ -114,7 +119,7 @@ const DetailDrawer = <Detail,>({
           {acts.length > 0 && (
             <div className="hd-practice-actions">
               {acts.map((each) => (
-                <ActButton key={each.label} act={each} />
+                <ActButton key={each.label} act={each} load={load} />
               ))}
             </div>
           )}

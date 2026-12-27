@@ -188,6 +188,8 @@ const PlanPage = ({
   const agreed = items.filter(({ item_status }) =>
     ["accepted", "in_progress"].includes(item_status)
   );
+  // A dialog opened right after a write waits for what came of it: it opens on the plan as it is.
+  const opened = load.isLoading ? null : dialog;
   const close = (): void => setDialog(null);
   const changed = (): void => {
     close();
@@ -330,6 +332,7 @@ const PlanPage = ({
                 <span className="hd-practice-actions">
                   {stage_index > 0 && (
                     <RowButton
+                      reads={[load]}
                       label="Aşamayı geri al"
                       onClick={() =>
                         run("plans.item.retreat", { item: row.id })
@@ -337,6 +340,7 @@ const PlanPage = ({
                     />
                   )}
                   <RowButton
+                    reads={[load]}
                     label={
                       stage_index + 1 < stages.length
                         ? "Aşama bitti"
@@ -347,6 +351,7 @@ const PlanPage = ({
                 </span>
               ) : item_status === "done" ? (
                 <RowButton
+                  reads={[load]}
                   label="Yapılmadı"
                   onClick={() => run("plans.item.retreat", { item: row.id })}
                 />
@@ -672,6 +677,7 @@ const PlanPage = ({
                           render: (row) =>
                             row["decision"] === "waiting" ? (
                               <RowButton
+                                reads={[load]}
                                 label="Kabul edildi"
                                 onClick={() =>
                                   run(
@@ -733,11 +739,11 @@ const PlanPage = ({
               ]),
         ])}
       />
-      {plan === null || dialog === null ? null : dialog.kind === "item" ? (
+      {plan === null || opened === null ? null : opened.kind === "item" ? (
         <ProgramRecordDialog
           record="plan_item"
-          title={dialog.row === null ? "Kalem ekle" : dialog.row.service_name}
-          row={dialog.row}
+          title={opened.row === null ? "Kalem ekle" : opened.row.service_name}
+          row={opened.row}
           fields={ITEM_FIELDS}
           renderField={{
             phase: ({ control, value, onChange }) => (
@@ -754,27 +760,27 @@ const PlanPage = ({
               />
             ),
           }}
-          {...(dialog.row === null ? { initial: { plan: id } } : {})}
+          {...(opened.row === null ? { initial: { plan: id } } : {})}
           onClose={close}
           onSaved={changed}
         />
-      ) : dialog.kind === "goal" ? (
+      ) : opened.kind === "goal" ? (
         <ProgramRecordDialog
           record="goal"
-          title={dialog.row === null ? `${term("goal")} ekle` : term("goal")}
-          row={dialog.row}
+          title={opened.row === null ? `${term("goal")} ekle` : term("goal")}
+          row={opened.row}
           // What a goal made of others has reached is told by those.
           fields={GOAL_FIELDS.filter(
             (field) =>
               field !== "progress" ||
-              dialog.row === null ||
-              placeOf(dialog.row.id)?.isParent !== true
+              opened.row === null ||
+              placeOf(opened.row.id)?.isParent !== true
           )}
-          {...(dialog.row === null ? { initial: { plan: id } } : {})}
+          {...(opened.row === null ? { initial: { plan: id } } : {})}
           onClose={close}
           onSaved={changed}
         />
-      ) : dialog.kind === "edit" ? (
+      ) : opened.kind === "edit" ? (
         <ProgramRecordDialog
           record="plan"
           title={plan.title}
@@ -788,7 +794,7 @@ const PlanPage = ({
           onClose={close}
           onSaved={changed}
         />
-      ) : dialog.kind === "decide" ? (
+      ) : opened.kind === "decide" ? (
         <DecisionDialog
           plan={id}
           items={waiting}
@@ -798,7 +804,7 @@ const PlanPage = ({
             changed();
           }}
         />
-      ) : dialog.kind === "quote" ? (
+      ) : opened.kind === "quote" ? (
         <QuoteDialog
           plan={{ id, name: plan.title }}
           onClose={close}
@@ -807,46 +813,46 @@ const PlanPage = ({
             void print({ output: "quote", record: quote.id });
           }}
         />
-      ) : dialog.kind === "instalments" ? (
+      ) : opened.kind === "instalments" ? (
         <InstalmentPlanDialog
           client={client}
           planItems={agreed.map((item) => item.id)}
           onClose={close}
           onDone={changed}
         />
-      ) : dialog.kind === "labwork" ? (
+      ) : opened.kind === "labwork" ? (
         <LabWorkDialog client={client} onClose={close} onDone={changed} />
-      ) : dialog.kind === "book" ? (
+      ) : opened.kind === "book" ? (
         <BookingDialog
           ask={{
             client,
             ...(plan.staff === null ? {} : { staff: plan.staff }),
-            ...(dialog.accepts === undefined
+            ...(opened.accepts === undefined
               ? {}
               : {
                   accepts: {
                     plan: id,
-                    items: dialog.accepts.map((item) => item.id),
-                    total: dialog.accepts.reduce(
+                    items: opened.accepts.map((item) => item.id),
+                    total: opened.accepts.reduce(
                       (sum, { total }) => sum + total,
                       0
                     ),
                   },
                 }),
-            ...(dialog.item === undefined
+            ...(opened.item === undefined
               ? {}
               : {
                   service: {
-                    id: dialog.item.service,
-                    name: dialog.item.service_name,
+                    id: opened.item.service,
+                    name: opened.item.service_name,
                   },
-                  planItem: dialog.item.id,
+                  planItem: opened.item.id,
                 }),
           }}
           onClose={close}
           onBooked={changed}
         />
-      ) : dialog.kind === "revise" ? (
+      ) : opened.kind === "revise" ? (
         <ReasonDialog
           title="Yeni sürüm açılsın mı?"
           description={

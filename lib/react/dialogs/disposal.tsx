@@ -1,4 +1,3 @@
-import { useLoad } from "@handijitcom/app-kit/program-react";
 import {
   PatternState,
   useNavigation,
@@ -21,7 +20,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { useEngine, useSave } from "../kit";
+import { useEngine, useLoadOf, useSave } from "../kit";
 import type { Named } from "../kit";
 import type { Route } from "../routes";
 
@@ -74,12 +73,12 @@ const DisposalDialog = ({
     id: isAnimal ? client.id : contact,
     method,
   };
-  const load = useLoad(
+  const load = useLoadOf(
     () =>
       call<Plan>("retention.dispose.plan", { ...target, reason: "request" }),
-    [client.id, method]
+    `${client.id}|${method}`
   );
-  const plan = load.data?.method === method ? load.data : null;
+  const plan = load.data;
   const isReady = plan?.outcome === "ready";
   return (
     <WriteFormDialog
@@ -96,6 +95,7 @@ const DisposalDialog = ({
           : "Bu kayıt şimdi imha edilemez."
       }
       error={save.error}
+      reads={[load]}
       onSubmit={async () => {
         let run = "";
         const isDone = await save.run(async () => {
@@ -125,7 +125,10 @@ const DisposalDialog = ({
                 options={DISPOSAL_METHODS.map((option) => ({ ...option }))}
                 value={method}
                 onChange={(picked) => {
-                  if (picked !== null) setMethod(picked);
+                  if (picked === null) return;
+                  setMethod(picked);
+                  // It was ticked for what the other would do.
+                  setSure(false);
                 }}
               />
             )}
@@ -134,8 +137,6 @@ const DisposalDialog = ({
         <FormGridItem span={12}>
           <PatternState
             isLoading={plan === null && load.error === null}
-            error={load.error}
-            onRetry={load.reload}
             skeletonRows={2}
           >
             {plan !== null &&

@@ -4,11 +4,16 @@ import {
   useFormSave as useSave,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
-import type { Engine, FieldProblem } from "@handijitcom/app-kit/program-react";
+import type {
+  Engine,
+  FieldProblem,
+  Load,
+} from "@handijitcom/app-kit/program-react";
 import {
   useOpen as useOpenRoute,
   WriteButton,
 } from "@handijitcom/app-kit/react";
+import type { FormRead } from "@handijitcom/app-kit/react";
 import { CLIENT_STATUSES } from "@handijitcom/engine-practice-management";
 import type { PracticeProgramDefinition } from "@handijitcom/engine-practice-management";
 import {
@@ -110,6 +115,44 @@ const act = async (work: () => Promise<unknown>): Promise<void> => {
   } catch (cause) {
     toast.error(sayError(cause));
   }
+};
+
+/**
+ * `useLoad` of what is chosen: its value is only ever of the present `key`. The last choice's is not
+ * drawn under this one's name while its own is on its way.
+ */
+const useLoadOf = <Value,>(
+  read: () => Promise<Value>,
+  key: string,
+  round = 0
+): Load<Value> => {
+  const load = useLoad(
+    async () => ({ key, value: await read() }),
+    [key, round]
+  );
+  return {
+    ...load,
+    data: load.data?.key === key ? load.data.value : null,
+  };
+};
+
+/**
+ * A line whose card is read when it is added: until it stands in the form it is one of the form's
+ * reads, and nothing is saved without it. A card that cannot be read is said, and adds nothing.
+ */
+const useAdding = (): {
+  readonly read: FormRead;
+  readonly add: (work: () => Promise<void>) => Promise<void>;
+} => {
+  const [reading, setReading] = useState(0);
+  return {
+    read: { isLoading: reading > 0, error: null, reload: () => undefined },
+    add: async (work) => {
+      setReading((count) => count + 1);
+      await act(work);
+      setReading((count) => count - 1);
+    },
+  };
 };
 
 /** The problem of a required text left empty; none when it is filled. */
@@ -236,15 +279,19 @@ const RowButton = ({
   label,
   onClick,
   isWrite = true,
+  reads,
 }: {
   readonly label: string;
   /** The promise of its work: the button is at work until then. */
   readonly onClick: () => void | Promise<void>;
   readonly isWrite?: boolean;
+  /** What the act stands on: closed until it has arrived. */
+  readonly reads?: readonly FormRead[];
 }): ReactElement => (
   <WriteButton
     type="button"
     isWrite={isWrite}
+    {...(reads === undefined ? {} : { reads })}
     variant={UIVariant.SECONDARY}
     size={UISize.XSMALL}
     onClick={(event) => {
@@ -331,7 +378,9 @@ export {
   sayError,
   statusBadge,
   unfilled,
+  useAdding,
   useEngine,
+  useLoadOf,
   useOpen,
   useSave,
   WordField,

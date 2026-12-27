@@ -139,6 +139,7 @@ const PLAN_ITEM = defineRecord({
   terms: { one: "planItem", many: "planItem.plural" },
   fields: {
     plan: { ...PLAN_REF, required: true },
+    client: { ...CLIENT_REF, readOnly: true },
     service: { ...SERVICE_REF, required: true },
     phase: { kind: "text", label: "Faz", maxLength: 60 },
     // What a sector says of a place: a tooth and its surface, a region of the body.
@@ -198,6 +199,12 @@ const PLAN_ITEM = defineRecord({
     defaultSort: { field: "phase", direction: "asc" },
     filters: [
       { id: "plan", label: { term: "plan" }, field: "plan", kind: "ref" },
+      {
+        id: "client",
+        label: { term: "client" },
+        field: "client",
+        kind: "ref",
+      },
       { id: "status", label: "Durum", field: "item_status", kind: "choice" },
     ],
   },

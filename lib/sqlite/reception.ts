@@ -140,6 +140,12 @@ const createReception = (
           "Grup randevusu kabulden geçmez; gelenleri randevudan işaretleyin.",
           "appointment"
         );
+      if (client !== null && visit !== null && visit.client !== client)
+        throw practiceError(
+          "INVALID",
+          "Bu randevu seçtiğiniz dosyanın değil; dosyayı yeniden seçin.",
+          "client"
+        );
       const clientId = visit?.client ?? client;
       if (clientId === null)
         throw practiceError("INVALID", "Dosya seçin.", "client");

@@ -1,5 +1,4 @@
 import { todayIso } from "@handijitcom/app-kit";
-import { useLoad } from "@handijitcom/app-kit/program-react";
 import { WholeNumberInput, WriteFormDialog } from "@handijitcom/app-kit/react";
 import {
   Checkbox,
@@ -15,7 +14,14 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { MoneyField, RecordChoice, unfilled, useEngine, useSave } from "../kit";
+import {
+  MoneyField,
+  RecordChoice,
+  unfilled,
+  useEngine,
+  useLoadOf,
+  useSave,
+} from "../kit";
 import type { Named, Row } from "../kit";
 
 /** Paket sat: its sessions are the file's own at once; its price is asked for by a day. */
@@ -33,13 +39,14 @@ const PackageSaleDialog = ({
   const [price, setPrice] = useState<number | null>(null);
   const [dueOn, setDueOn] = useState("");
   const save = useSave(["package", "price", "dueOn"]);
-  const card = useLoad(
+  const load = useLoadOf(
     () =>
       chosen === null
         ? Promise.resolve(null)
         : call<Row>("services.package:get", chosen.id),
-    [chosen?.id]
-  ).data;
+    chosen?.id ?? ""
+  );
+  const card = load.data;
   return (
     <WriteFormDialog
       isOpen
@@ -49,6 +56,7 @@ const PackageSaleDialog = ({
       isSubmitting={save.isSaving}
       isDirty={chosen !== null}
       error={save.error}
+      reads={[load]}
       onSubmit={async () => {
         const isDone = await save.run(
           () =>
@@ -73,7 +81,11 @@ const PackageSaleDialog = ({
             label={term("package")}
             placeholder="Ad"
             value={chosen}
-            onChange={setChosen}
+            onChange={(next) => {
+              setChosen(next);
+              // The price agreed on was the other package's.
+              setPrice(null);
+            }}
             error={save.fieldError("package")}
             isRequired
           />

@@ -1,6 +1,6 @@
-import { useLoad } from "@handijitcom/app-kit/program-react";
+import type { Load } from "@handijitcom/app-kit/program-react";
 
-import { useEngine, useOpen } from "./kit";
+import { useEngine, useLoadOf, useOpen } from "./kit";
 import type { Named } from "./kit";
 
 /** Whose account it is (`party.account.holder`). */
@@ -20,19 +20,23 @@ const useHolder = (
 ): {
   readonly holder: Holder | null;
   readonly onOpen: (() => void) | undefined;
+  /** The read itself, for what is written over it. */
+  readonly load: Load<Holder | null>;
 } => {
   const { call } = useEngine();
   const open = useOpen();
-  const { data } = useLoad(
-    () =>
+  const load = useLoadOf(
+    (): Promise<Holder | null> =>
       account === null
         ? Promise.resolve(null)
         : call<Holder>("party.account.holder", { account }),
-    [account]
+    account ?? ""
   );
+  const { data } = load;
   return {
     holder: data,
     onOpen: data?.page == null ? undefined : open(data.page.view, data.page.id),
+    load,
   };
 };
 

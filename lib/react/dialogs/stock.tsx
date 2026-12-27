@@ -1,6 +1,6 @@
 import { formatDay } from "@handijitcom/app-kit";
-import { useLoad } from "@handijitcom/app-kit/program-react";
 import { WriteFormDialog } from "@handijitcom/app-kit/react";
+import type { FormRead } from "@handijitcom/app-kit/react";
 import {
   Field,
   FormGrid,
@@ -19,6 +19,7 @@ import {
   RecordChoice,
   unfilled,
   useEngine,
+  useLoadOf,
   useSave,
 } from "../kit";
 import type { Named, Page, Row } from "../kit";
@@ -32,9 +33,11 @@ type DialogProps = {
 type FromStock = Named & { readonly lot?: string };
 
 /** The lots there are of a product, the first to expire first. */
-const useLots = (product: string | null): readonly Row[] => {
+const useLots = (
+  product: string | null
+): { readonly lots: readonly Row[]; readonly load: FormRead } => {
   const { call } = useEngine();
-  const load = useLoad(
+  const load = useLoadOf(
     () =>
       product === null
         ? Promise.resolve(null)
@@ -42,9 +45,9 @@ const useLots = (product: string | null): readonly Row[] => {
             filters: { product: [product] },
             limit: LIST_LIMIT,
           }),
-    [product]
+    product ?? ""
   );
-  return load.data?.rows ?? [];
+  return { lots: load.data?.rows ?? [], load };
 };
 
 const lotText = (row: Row): string =>
@@ -99,7 +102,7 @@ const DiscardDialog = ({
   onDone,
 }: DialogProps & { readonly from: FromStock }): ReactElement => {
   const { call } = useEngine();
-  const lots = useLots(from.id);
+  const { lots, load } = useLots(from.id);
   const [lot, setLot] = useState(from.lot ?? null);
   const [quantity, setQuantity] = useState<number | null>(null);
   const [reason, setReason] = useState("");
@@ -112,6 +115,7 @@ const DiscardDialog = ({
       submitLabel="Stoktan düş"
       isSubmitting={save.isSaving}
       error={save.error}
+      reads={[load]}
       onSubmit={async () => {
         const isDone = await save.run(
           () =>
@@ -189,7 +193,7 @@ const UsageDialog = ({
   const [lot, setLot] = useState<string | null>(null);
   const [quantity, setQuantity] = useState<number | null>(QTY);
   const [price, setPrice] = useState<number | null>(null);
-  const lots = useLots(product?.id ?? null);
+  const { lots, load } = useLots(product?.id ?? null);
   const save = useSave(["client", "product", "lot", "quantity", "price"]);
   return (
     <WriteFormDialog
@@ -200,6 +204,7 @@ const UsageDialog = ({
       isSubmitting={save.isSaving}
       isDirty={product !== null || client !== given}
       error={save.error}
+      reads={[load]}
       onSubmit={async () => {
         const isDone = await save.run(
           () =>
@@ -254,6 +259,7 @@ const UsageDialog = ({
             onChange={(next) => {
               setProduct(next);
               setLot(null);
+              setPrice(null);
             }}
             error={save.fieldError("product")}
             isRequired

@@ -195,6 +195,7 @@ const SeriesDialog = ({
           : time !== "" || weekdays.length > 0
       }
       error={save.error}
+      reads={[holders.load]}
       onSubmit={submit}
       size="standard"
       testId="series-dialog"

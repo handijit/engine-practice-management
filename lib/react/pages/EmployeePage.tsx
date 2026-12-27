@@ -372,6 +372,7 @@ const LeaveDialog = ({
       isSubmitting={save.isSaving}
       isDirty={targets.length > 0}
       error={save.error}
+      reads={[load]}
       onSubmit={async () => {
         const isDone = await save.run(
           () =>

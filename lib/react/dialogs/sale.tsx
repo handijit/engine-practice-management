@@ -13,7 +13,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { RecordChoice, unfilled, useEngine, useSave } from "../kit";
+import { RecordChoice, unfilled, useAdding, useEngine, useSave } from "../kit";
 import type { Named, Row } from "../kit";
 import { QTY } from "../stock";
 import { CollectFor } from "./collect";
@@ -62,6 +62,7 @@ const SaleDialog = ({
   const [added, setAdded] = useState(0);
   const [debt, setDebt] = useState<Debt | null>(null);
   const save = useSave(["client", "lines"]);
+  const adding = useAdding();
   const change = (product: string, patch: Partial<Line>): void =>
     setLines(
       lines.map((line) =>
@@ -112,6 +113,7 @@ const SaleDialog = ({
       isSubmitting={save.isSaving}
       isDirty={client !== null || lines.length > 0}
       error={save.error ?? save.fieldError("lines")}
+      reads={[adding.read]}
       footerNote={`Toplam ${formatMoney(lines.reduce((sum, line) => sum + totalOf(line), 0))}`}
       onSubmit={async () => {
         await save.run(async () => {
@@ -157,7 +159,7 @@ const SaleDialog = ({
             value={null}
             placeholder="Ad ya da barkod"
             onChange={(chosen) => {
-              if (chosen !== null) void add(chosen);
+              if (chosen !== null) void adding.add(() => add(chosen));
             }}
           />
         </FormGridItem>

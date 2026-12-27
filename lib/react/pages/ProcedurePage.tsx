@@ -21,7 +21,7 @@ import { useState } from "react";
 
 import { firstGiver, GiverField } from "../dialogs/consent";
 import type { ConsentState } from "../dialogs/consent";
-import { RecordChoice, useEngine } from "../kit";
+import { RecordChoice, useEngine, useLoadOf } from "../kit";
 import type { Named, Row } from "../kit";
 import type { Route } from "../routes";
 
@@ -53,15 +53,14 @@ const ProcedurePage = ({ id }: { readonly id: string }): ReactElement => {
     () => call<ConsentState>("consent.state", { client: id }),
     [id]
   );
-  const card = useLoad(
+  const card = useLoadOf(
     () =>
       service === null
         ? Promise.resolve(null)
         : call<Row>("services.service:get", service.id),
-    [service?.id]
+    service?.id ?? ""
   );
-  // The last service's card stays until the next one is read; its words are not this one's.
-  const texts = card.data?.id === service?.id ? card.data : null;
+  const texts = card.data;
   const textOf = (field: string): string =>
     topics[field] ?? String(texts?.[field] ?? "");
   const givenBy = giver ?? (state.data === null ? "" : firstGiver(state.data));
@@ -96,8 +95,6 @@ const ProcedurePage = ({ id }: { readonly id: string }): ReactElement => {
     if (hasNoSigner) return "Rıza verebilen yakınını seçin.";
     if (isAnimal && other.estimate.trim() === "")
       return "Tahmini bedeli yazın.";
-    if (texts === null)
-      return "Bilgilendirme metinleri açılmadı; açılınca yeniden basın.";
     return textOf(RISKS).trim() === ""
       ? "Olası istenmeyen sonuçları hekim yazmadan form basılmaz."
       : null;
@@ -110,6 +107,8 @@ const ProcedurePage = ({ id }: { readonly id: string }): ReactElement => {
       isLoading={client.data === null}
       error={client.error}
       onRetry={client.reload}
+      // Without who may answer for them the form would be printed as if it were theirs to sign.
+      reads={[state, card]}
       saveLabel="Yazdır"
       onCancel={leave}
       testId="procedure"
@@ -171,9 +170,7 @@ const ProcedurePage = ({ id }: { readonly id: string }): ReactElement => {
       </FormGrid>
       {service !== null && (
         <PatternState
-          isLoading={texts === null}
-          error={texts === null ? card.error : null}
-          onRetry={card.reload}
+          isLoading={texts === null && card.error === null}
           skeletonRows={3}
         >
           <FormGrid>

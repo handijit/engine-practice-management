@@ -227,7 +227,10 @@ const Long = ({
 
 type EditorProps = {
   readonly notes: Notes;
-  readonly set: (part: Partial<Notes>) => void;
+  /** A part that stands on what is written now is given as a function of it. */
+  readonly set: (
+    part: Partial<Notes> | ((now: Notes) => Partial<Notes>)
+  ) => void;
   readonly isDisabled: boolean;
 };
 
@@ -319,11 +322,11 @@ const NotesCard = ({
           client,
           // What is written stays; a ready text goes under it.
           onInsert: (text) =>
-            set({
-              privateNote: [notes.privateNote.trimEnd(), text]
+            set((now) => ({
+              privateNote: [now.privateNote.trimEnd(), text]
                 .filter(Boolean)
                 .join("\n\n"),
-            }),
+            })),
         })}
         <Long
           label="Özel not"
@@ -361,16 +364,16 @@ const ClinicalCard = ({
         : ` · Kilo ${quantityText(weight.value)} ${weight.unit} (${formatDay(weight.on)})`;
   const [typed, setTyped] = useState("");
   const add = (diagnosis: Pick<Diagnosis, "code" | "system" | "text">): void =>
-    set({
+    set((now) => ({
       diagnoses: [
-        ...diagnoses,
+        ...now.diagnoses,
         {
           ...diagnosis,
-          rank: diagnoses.length === 0 ? "primary" : "secondary",
+          rank: now.diagnoses.length === 0 ? "primary" : "secondary",
           chronicGroup: "",
         },
       ],
-    });
+    }));
   const rewrite = (index: number, part: Partial<Diagnosis>): void =>
     set({
       diagnoses: diagnoses.map((each, at) =>
@@ -679,6 +682,12 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [sectorDialog, setSectorDialog] = useState<string | null>(null);
   const [typed, setTyped] = useState<Notes | null>(null);
+  /** What the last save wrote over which version: it stands until the encounter is read again. */
+  const [sent, setSent] = useState<{
+    readonly over: number;
+    readonly version: number;
+    readonly notes: Notes;
+  } | null>(null);
   const save = useSave();
   const load = useLoad(async () => {
     const [encounter, debt] = await Promise.all([
@@ -689,34 +698,46 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
   }, [id]);
   const encounter = load.data?.encounter ?? null;
   const debt = load.data?.debt ?? null;
-  const kept = encounter === null ? null : notesOf(encounter);
+  const waits = sent !== null && sent.over === encounter?.version ? sent : null;
+  const kept = encounter === null ? null : (waits?.notes ?? notesOf(encounter));
   const notes = typed ?? kept;
   const isDirty =
     typed !== null && JSON.stringify(typed) !== JSON.stringify(kept);
   const isOpen = encounter?.status === "open";
+  // A dialog opened right after a save waits for what was saved: it opens on the encounter as it is.
+  const opened = load.isLoading ? null : dialog;
   const close = (): void => setDialog(null);
   const changed = (): void => {
     close();
     load.reload();
   };
-  const set = (part: Partial<Notes>): void => {
-    if (notes !== null) setTyped({ ...notes, ...part });
+  const set: EditorProps["set"] = (part) => {
+    if (kept === null) return;
+    setTyped((now) => {
+      const all = now ?? kept;
+      return { ...all, ...(typeof part === "function" ? part(all) : part) };
+    });
   };
   /** Writes what is typed; false when it was refused, and the reason stands on the page. */
   const keep = async (): Promise<boolean> => {
     if (!isDirty || encounter === null || typed === null) return true;
-    const isDone = await save.run(() =>
-      call("encounters.save", {
+    const written = {
+      ...typed,
+      medications: typed.medications.filter(({ name, dose, usage }) =>
+        [name, dose, usage].some((part) => part.trim() !== "")
+      ),
+    };
+    const isDone = await save.run(async () => {
+      const { version } = await call<{ version: number }>("encounters.save", {
         encounter: id,
-        version: encounter.version,
-        ...typed,
-        medications: typed.medications.filter(({ name, dose, usage }) =>
-          [name, dose, usage].some((part) => part.trim() !== "")
-        ),
-      })
-    );
+        version: waits?.version ?? encounter.version,
+        ...written,
+      });
+      setSent({ over: encounter.version, version, notes: written });
+    });
     if (!isDone) return false;
-    setTyped(null);
+    // What was typed while it was being written is not in it: it stays to be saved.
+    setTyped((now) => (now === typed ? null : now));
     load.reload();
     return true;
   };
@@ -1105,7 +1126,7 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
           ?.render({ id, client: client.id, clientName: client.name }, () =>
             setSectorDialog(null)
           )}
-      {encounter === null || dialog === null ? null : dialog === "close" ? (
+      {encounter === null || opened === null ? null : opened === "close" ? (
         <EncounterCloseDialog
           encounter={encounter}
           onClose={close}
@@ -1115,7 +1136,7 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
             setDialog(isBooking ? "book" : null);
           }}
         />
-      ) : dialog === "book" ? (
+      ) : opened === "book" ? (
         <BookingDialog
           ask={{
             client,
@@ -1135,7 +1156,7 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
           onClose={close}
           onBooked={changed}
         />
-      ) : dialog === "collect" ? (
+      ) : opened === "collect" ? (
         debt !== null && (
           <CollectFor
             account={debt.account}
@@ -1146,9 +1167,9 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
             onCollected={changed}
           />
         )
-      ) : dialog === "fill" ? (
+      ) : opened === "fill" ? (
         <StartFormDialog client={client} encounter={id} onClose={close} />
-      ) : dialog === "measure" ? (
+      ) : opened === "measure" ? (
         <MeasurementDialog
           client={client}
           day={encounter.day}
@@ -1162,7 +1183,7 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
           onClose={close}
           onSaved={changed}
         />
-      ) : dialog === "addendum" ? (
+      ) : opened === "addendum" ? (
         <AddendumDialog
           encounter={id}
           staff={{ id: encounter.staff, name: encounter.staffName }}
@@ -1172,20 +1193,20 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
       ) : (
         <ReasonDialog
           title={
-            dialog === "cancel"
+            opened === "cancel"
               ? `${term("encounter")} iptal edilsin mi?`
               : `${term("encounter")} yeniden açılsın mı?`
           }
           description={
-            dialog === "cancel"
+            opened === "cancel"
               ? "Yanlış açılan kayıt için; yazılanlar listelerde ve raporlarda görünmez."
               : "Yazılan ücret ve düşülen malzeme geri alınır; bitirince yeniden yazılır."
           }
-          submitLabel={dialog === "cancel" ? "İptal et" : "Yeniden aç"}
+          submitLabel={opened === "cancel" ? "İptal et" : "Yeniden aç"}
           onClose={close}
           onSubmit={async (reason) => {
             await call(
-              dialog === "cancel" ? "encounters.cancel" : "encounters.reopen",
+              opened === "cancel" ? "encounters.cancel" : "encounters.reopen",
               { encounter: id, reason }
             );
             changed();

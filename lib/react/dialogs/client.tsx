@@ -73,6 +73,7 @@ const MergeDialog = ({
       isSubmitDisabled={other === null}
       submitDisabledReason="Birleştirilecek dosyayı seçin."
       error={save.error}
+      reads={[found]}
       onSubmit={async () => {
         if (other === null) return;
         const isDone = await save.run(async () => {

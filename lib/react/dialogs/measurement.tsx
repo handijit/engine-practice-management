@@ -243,6 +243,7 @@ const MeasurementDialog = ({
       isSubmitting={save.isSaving}
       isDirty={items.length > 0}
       error={save.error}
+      reads={[types]}
       onSubmit={async () => {
         const isDone = await save.run(
           () =>

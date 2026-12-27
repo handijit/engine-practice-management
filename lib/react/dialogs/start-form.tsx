@@ -46,6 +46,7 @@ const StartFormDialog = ({
       isSubmitDisabled={template === null}
       submitDisabledReason="Formu seçin."
       error={save.error}
+      reads={[templates]}
       onSubmit={async () => {
         await save.run(async () => {
           const response = await call<string>("forms.response.start", {

@@ -407,9 +407,8 @@ const PrintTextDialog = ({
       onClose={onClose}
       title={`${topic.title} · ${client.name}`}
       submitLabel="Yazdır"
-      isSubmitDisabled={text.data === null}
-      submitDisabledReason="Metin açılıyor."
       error={save.error}
+      reads={[text]}
       onSubmit={async () => {
         const isFilled = await save.run(
           () => Promise.resolve(),

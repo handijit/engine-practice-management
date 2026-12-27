@@ -25,7 +25,7 @@ import { useState } from "react";
 import { closed } from "../cells";
 import { ExternalDocDialog } from "../dialogs/charge";
 import { InvoiceDraftDialog } from "../dialogs/invoice";
-import { RecordChoice, useEngine, useOpen } from "../kit";
+import { RecordChoice, useEngine, useLoadOf, useOpen } from "../kit";
 import type { Named } from "../kit";
 import type { Route } from "../routes";
 
@@ -87,7 +87,7 @@ const StatementPage = ({
   );
   const institution = chosen ?? given.data;
   const account = institution?.id ?? null;
-  const statement = useLoad(
+  const statement = useLoadOf(
     () =>
       account === null || period.start === "" || period.end === ""
         ? Promise.resolve(null)
@@ -96,8 +96,9 @@ const StatementPage = ({
             from: period.start,
             to: period.end,
           }),
-    [account, period.start, period.end]
+    [account, period.start, period.end].join("|")
   );
+  const reads = [given, statement];
   const rows = statement.data?.rows ?? [];
   const waiting = rows.filter((row) => !row.isInvoiced && row.share > 0);
   const paper = {
@@ -116,6 +117,7 @@ const StatementPage = ({
           <div className="hd-practice-actions">
             <WriteButton
               isWrite={false}
+              reads={reads}
               type="button"
               variant={UIVariant.SECONDARY}
               onClick={() => excel(paper)}
@@ -124,6 +126,7 @@ const StatementPage = ({
             </WriteButton>
             <WriteButton
               isWrite={false}
+              reads={reads}
               type="button"
               variant={UIVariant.SECONDARY}
               onClick={() => print(paper)}
@@ -134,6 +137,7 @@ const StatementPage = ({
               <WriteButton
                 type="button"
                 isNew={isInvoice}
+                reads={reads}
                 variant={UIVariant.PRIMARY}
                 onClick={() => setWriting(true)}
               >
@@ -185,9 +189,9 @@ const StatementPage = ({
         </FormGrid>
       </ContentCard>
       <PatternState
-        isLoading={account !== null && statement.data === null}
-        error={statement.error}
-        onRetry={statement.reload}
+        isLoading={reads.some((read) => read.isLoading && read.data === null)}
+        error={given.error ?? statement.error}
+        onRetry={() => reads.forEach((read) => read.reload())}
       >
         <TableCard
           footer={

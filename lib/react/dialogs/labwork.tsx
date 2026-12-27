@@ -1,6 +1,7 @@
 import { formatDay, todayIso } from "@handijitcom/app-kit";
 import { useLoad } from "@handijitcom/app-kit/program-react";
 import { WriteFormDialog } from "@handijitcom/app-kit/react";
+import type { FormRead } from "@handijitcom/app-kit/react";
 import { addDays } from "@handijitcom/date";
 import {
   DateField,
@@ -21,6 +22,7 @@ import {
   RecordChoice,
   unfilled,
   useEngine,
+  useLoadOf,
   useSave,
   WordField,
 } from "../kit";
@@ -86,13 +88,17 @@ const OneOf = ({
 /** What of a file a laboratory's work may belong to: its accepted items and coming visits. */
 const useFileWork = (
   client: string | null
-): { readonly items: readonly Named[]; readonly visits: readonly Named[] } => {
+): {
+  readonly items: readonly Named[];
+  readonly visits: readonly Named[];
+  readonly load: FormRead;
+} => {
   const { call } = useEngine();
-  const load = useLoad(async () => {
+  const load = useLoadOf(async () => {
     if (client === null) return null;
     const [items, visits] = await Promise.all([
       call<Page<Row>>("plans.item:list", {
-        filters: { client, status: ["accepted", "in_progress"] },
+        filters: { client: [client], status: ["accepted", "in_progress"] },
         limit: LIST_LIMIT,
       }),
       call<Page<Row>>("calendar.appointment:list", {
@@ -118,8 +124,8 @@ const useFileWork = (
           .join(" · "),
       })),
     };
-  }, [client]);
-  return load.data ?? { items: [], visits: [] };
+  }, client ?? "");
+  return { ...(load.data ?? { items: [], visits: [] }), load };
 };
 
 const DayField = ({
@@ -170,7 +176,7 @@ const LabWorkDialog = ({
     work?.expectedOn ?? addDays(todayIso(), USUAL_DAYS)
   );
   const [trial, setTrial] = useState(work?.trial ?? null);
-  const { items, visits } = useFileWork(client?.id ?? null);
+  const { items, visits, load } = useFileWork(client?.id ?? null);
   const words = useLoad(
     () =>
       call<{
@@ -203,6 +209,7 @@ const LabWorkDialog = ({
       isSubmitting={save.isSaving}
       isDirty={client !== given || laboratory !== null}
       error={save.error}
+      reads={[load, words]}
       onSubmit={async () => {
         const isDone = await save.run(async () => {
           const what = { workType, shade, expectedOn, trial };

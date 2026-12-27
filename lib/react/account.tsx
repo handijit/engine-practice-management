@@ -63,7 +63,7 @@ const AccountTab = ({
   readonly account: string;
 }): ReactElement => {
   const { call, excel, print } = useEngine();
-  const { holder } = useHolder(account);
+  const { holder, load: holding } = useHolder(account);
   const [shown, setShown] = useState<Shown | null>(null);
   const [range, setRange] = useState<StatementRange>(firstRange);
   const state = useLoad(
@@ -98,6 +98,8 @@ const AccountTab = ({
     <WriteButton
       type="button"
       isNew={kind === "charge"}
+      // What is collected is what is owed now, not before the last payment.
+      reads={[state, holding]}
       variant={UIVariant.SECONDARY}
       onClick={() => setShown({ kind })}
     >

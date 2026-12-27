@@ -1,5 +1,4 @@
 import { formatDay, todayIso } from "@handijitcom/app-kit";
-import { useLoad } from "@handijitcom/app-kit/program-react";
 import { WriteFormDialog } from "@handijitcom/app-kit/react";
 import {
   Alert,
@@ -16,7 +15,14 @@ import { useState } from "react";
 
 import { closed } from "../cells";
 import { textOf } from "../columns";
-import { LIST_LIMIT, RecordChoice, unfilled, useEngine, useSave } from "../kit";
+import {
+  LIST_LIMIT,
+  RecordChoice,
+  unfilled,
+  useEngine,
+  useLoadOf,
+  useSave,
+} from "../kit";
 import type { Named, Page, Row } from "../kit";
 import { useNames } from "../pages/records-page";
 import { OneOf } from "./labwork";
@@ -51,7 +57,7 @@ const AdmitDialog = ({
   /** Undefined: the newest policy in force. */
   const [coverage, setCoverage] = useState<string | null | undefined>();
   const save = useSave(["client", "staff", "services", "coverage"]);
-  const known = useLoad(async (): Promise<Known | null> => {
+  const known = useLoadOf(async (): Promise<Known | null> => {
     if (client === null) return null;
     const today = todayIso();
     const [visits, policies] = await Promise.all([
@@ -93,7 +99,7 @@ const AdmitDialog = ({
         policyNo: textOf(row, "policy_no"),
       })),
     };
-  }, [client?.id]);
+  }, client?.id ?? "");
   const visit = known.data?.visit ?? null;
   const policies = (known.data?.policies ?? []).map(
     ({ id, institution, policyNo }) => ({
@@ -110,6 +116,7 @@ const AdmitDialog = ({
       isSubmitting={save.isSaving}
       isDirty={client !== null || staff !== null || services.length > 0}
       error={save.error}
+      reads={[known]}
       onSubmit={async () => {
         const isDone = await save.run(
           async () => {

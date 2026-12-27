@@ -6,7 +6,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { entityOf, useDocuments } from "../documents";
-import { RecordChoice, useEngine } from "../kit";
+import { RecordChoice, useEngine, useLoadOf } from "../kit";
 import type { Named, Row } from "../kit";
 
 type Item = {
@@ -45,7 +45,7 @@ const DocumentsTab = ({
       )
     ),
   ];
-  const checklist = useLoad(
+  const checklist = useLoadOf(
     () =>
       service === null
         ? Promise.resolve(null)
@@ -53,7 +53,8 @@ const DocumentsTab = ({
             service: service.id,
             client,
           }),
-    [service?.id, client, round]
+    `${client}|${service?.id ?? ""}`,
+    round
   );
   const items = checklist.data?.items ?? [];
   return (

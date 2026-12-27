@@ -35,6 +35,9 @@ type Closing = {
   } | null;
 };
 
+/** One of a supply, in qty4. */
+const ONE = 10_000;
+
 /** Bitir: what was done, what was used, when to come again; the charge and the stock follow. */
 const EncounterCloseDialog = ({
   encounter,
@@ -57,8 +60,11 @@ const EncounterCloseDialog = ({
   const [items, setItems] = useState<readonly string[]>(
     visit?.planItem == null ? [] : [visit.planItem]
   );
-  // Null: what the services use by their cards.
-  const [used, setUsed] = useState<readonly Used[] | null>(null);
+  /** What was written over what the services use by their cards; null takes one out. */
+  const [amounts, setAmounts] = useState<
+    Readonly<Record<string, Used["quantity"] | "out">>
+  >({});
+  const [others, setOthers] = useState<readonly Used[]>([]);
   const [control, setControl] = useState(encounter.nextControlOn ?? "");
   const [isBooking, setBooking] = useState(false);
   const save = useSave(["services", "supplies", "nextControlOn"]);
@@ -66,7 +72,7 @@ const EncounterCloseDialog = ({
     () =>
       call<Page<Row>>("plans.item:list", {
         filters: {
-          client: encounter.client,
+          client: [encounter.client],
           status: ["accepted", "in_progress"],
         },
         limit: LIST_LIMIT,
@@ -109,7 +115,16 @@ const EncounterCloseDialog = ({
   const asks: readonly Used[] = (recipe.data ?? []).map(
     ({ product, ...line }) => ({ ...line, id: product })
   );
-  const shown = used ?? asks;
+  const isWritten = Object.keys(amounts).length + others.length > 0;
+  const shown = [
+    ...asks,
+    ...others.filter((other) => !asks.some(({ id }) => id === other.id)),
+  ].flatMap((each) => {
+    const written = amounts[each.id];
+    return written === "out"
+      ? []
+      : [written === undefined ? each : { ...each, quantity: written }];
+  });
   const isWhole = services.every(({ quantity }) => quantity >= 1);
   return (
     <WriteFormDialog
@@ -119,16 +134,17 @@ const EncounterCloseDialog = ({
       submitLabel="Bitir"
       isSubmitting={save.isSaving}
       error={save.error}
+      reads={[planned, recipe]}
       onSubmit={async () => {
         const isDone = await save.run(
           () =>
             call("encounters.close", {
               encounter: encounter.id,
               services,
-              ...(used === null
+              ...(!isWritten
                 ? {}
                 : {
-                    supplies: used.flatMap(({ id, quantity }) =>
+                    supplies: shown.flatMap(({ id, quantity }) =>
                       quantity === null || quantity === 0
                         ? []
                         : [{ product: id, quantity }]
@@ -243,7 +259,7 @@ const EncounterCloseDialog = ({
             />
           </FormGridItem>
         )}
-        {hasStock && (used !== null || asks.length > 0) && (
+        {hasStock && (isWritten || asks.length > 0) && (
           <FormGridItem span={12}>
             <DataTable<Used>
               label="Kullanılan malzeme"
@@ -268,11 +284,7 @@ const EncounterCloseDialog = ({
                       {...(row.unit === "" ? {} : { unit: row.unit })}
                       value={row.quantity}
                       onChange={(quantity) =>
-                        setUsed(
-                          shown.map((each) =>
-                            each.id === row.id ? { ...each, quantity } : each
-                          )
-                        )
+                        setAmounts((now) => ({ ...now, [row.id]: quantity }))
                       }
                     />
                   ),
@@ -287,7 +299,7 @@ const EncounterCloseDialog = ({
                       variant={UIVariant.GHOST}
                       size={UISize.XSMALL}
                       onClick={() =>
-                        setUsed(shown.filter(({ id }) => id !== row.id))
+                        setAmounts((now) => ({ ...now, [row.id]: "out" }))
                       }
                     >
                       Çıkar
@@ -307,8 +319,13 @@ const EncounterCloseDialog = ({
               value={null}
               placeholder="Ad ya da barkod"
               onChange={(added) => {
-                if (added !== null && !shown.some(({ id }) => id === added.id))
-                  setUsed([...shown, { ...added, unit: "", quantity: 10_000 }]);
+                if (added === null || shown.some(({ id }) => id === added.id))
+                  return;
+                setOthers((now) => [
+                  ...now.filter(({ id }) => id !== added.id),
+                  { ...added, unit: "", quantity: ONE },
+                ]);
+                setAmounts((now) => ({ ...now, [added.id]: ONE }));
               }}
               error={save.fieldError("supplies")}
             />

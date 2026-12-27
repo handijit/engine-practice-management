@@ -326,6 +326,7 @@ const VisitDrawer = ({
                           type="button"
                           variant={UIVariant.GHOST}
                           size={UISize.XSMALL}
+                          reads={[load]}
                           onClick={() =>
                             row.mark === "present"
                               ? missed(row.client)
