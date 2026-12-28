@@ -54,7 +54,8 @@ All notable changes to this package are documented here. The format follows
 - The lists say more: who, their phone, what was done, the amount, what is paid and what is left.
 - A day end 1.000 TL or more away from the count is asked about (`large_difference`).
 - A receipt says the payer's phone and what the money is for ("Ne için": the works it closed, and whose they are when
-  somebody else pays). A plan's paper says the person's phone and its day. No paper has a box with nothing in it.
+  somebody else pays). A plan's paper says the person's phone and its day. No paper has a box with nothing in it, and the
+  papers of a whole file have a line only for what is written.
 - An account's statement says of each row what it is, its number, whose it is where the account pays for several, what was
   done and how the money came; what was paid is written below zero. The screen, the paper and Excel have the same columns.
   Needs domain-party 1.28.0.

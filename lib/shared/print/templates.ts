@@ -263,7 +263,7 @@ const INFO_SOURCE = `${VISIT_BOXES}
 {{/each}}</tbody></table>{{/if}}
 {{#if nextControlOn}}<p>{{controlDay}}nüz: <strong>{{nextControlOn | day}}</strong></p>{{/if}}
 {{#if nextAt}}<p>Sıradaki randevunuz: <strong>{{nextAt}}</strong></p>{{/if}}
-<p class="hd-note">Bu not {{staff}} tarafından size özel yazılmıştır. Şikâyetiniz artarsa {{#if phone}}{{phone}} numarasını{{#if isPerson}}, {{/if}}{{/if}}{{#if isPerson}}acil durumda 112'yi{{else}}{{#if phone}}{{else}}bizi{{/if}}{{/if}} arayınız.</p>`;
+<p class="hd-note">Bu not {{staff}} tarafından size özel yazılmıştır. Şikâyetiniz artarsa {{#if phone}}{{phone}} numarasını{{else}}bizi{{/if}}{{#if isPerson}}, acil durumda 112'yi{{/if}} arayınız.</p>`;
 const INFO_NOTE = A4("info-note", "slip", INFO_SOURCE);
 const INFO_NOTE_SMALL = secondOf(small("info-note", INFO_SOURCE));
 
@@ -326,7 +326,7 @@ ${box("DOSYA NO", "{{fileNo}}")}
 ${box("SEANS", "{{count}}")}
 </div>
 <table class="hd-table">
-<thead><tr><th>Tarih</th><th>Saat</th><th>Yapılan</th><th>{{staffLabel}}</th><th>İmza</th></tr></thead>
+<thead><tr><th>Tarih</th><th>Saat</th><th>Yapılan</th><th>{{staffTitle}}</th><th>İmza</th></tr></thead>
 <tbody>{{#each sessions as session}}
 <tr><td>{{session.on | day}}</td><td>{{session.hours}}</td><td class="hd-text">{{session.what}}</td><td>{{session.staff}}</td><td></td></tr>
 {{/each}}</tbody>

@@ -52,6 +52,9 @@ type Section = {
   readonly rows: readonly { readonly cells: readonly string[] }[];
 };
 
+/** What the debt says already, as a yes or a no. */
+const SAID_BY_THE_DEBT = ["is_debtor", "is_overdue"];
+
 /** The sheets as a printout's tables; an empty one is left out. */
 const sectionsOf = (tables: readonly DataTable[]): Section[] =>
   tables
@@ -80,7 +83,7 @@ const dossierTables = (
       refText: (refId, { record: target, display }) =>
         (record(target).get(refId)?.[display] ?? null) as string | null,
     });
-  /** A record's own fields as "what · value" lines. */
+  /** A record's own fields as "what · value" lines; one with nothing in it has no line. */
   const lines = (
     name: string,
     { fields }: Definition,
@@ -91,10 +94,17 @@ const dossierTables = (
       { header: "Bilgi", width: 28 },
       { header: "Değer", width: 50 },
     ],
-    rows: Object.entries(fields).map(([field, definition]) => [
-      program.text(definition.label),
-      cellInWords(cellOf(definition, row[field]), exportKind(definition)),
-    ]),
+    rows: Object.entries(fields).flatMap(([field, definition]) => {
+      const cell = cellOf(definition, row[field]);
+      return cell === null || cell === "" || SAID_BY_THE_DEBT.includes(field)
+        ? []
+        : [
+            [
+              program.text(definition.label),
+              cellInWords(cell, exportKind(definition)),
+            ],
+          ];
+    }),
   });
   /** A list of records, a column for each field it has. */
   const table = (
@@ -141,7 +151,7 @@ const dossierTables = (
       "given_by",
     ]),
     {
-      name: program.term("measureType.plural"),
+      name: "Ölçümler",
       columns: [
         { header: "Gün", kind: "date" },
         { header: program.text(MEASURE_TYPE.fields["name"]?.label as string) },

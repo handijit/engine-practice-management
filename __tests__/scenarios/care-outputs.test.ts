@@ -127,7 +127,7 @@ describe("what a client takes home", () => {
       "Tuzu azaltın.",
       "22.03.2027",
       "05.01.2027 10:00",
-      "112",
+      "bizi, acil durumda 112'yi arayınız",
       "Dr. Elif Kaya",
     ])
       expect(note).toContain(word);
@@ -137,6 +137,8 @@ describe("what a client takes home", () => {
     });
     const sheet = print("session-sheet", encounter);
     expect(sheet).toContain("Muayene × 2");
+    // The table's titles are written alike.
+    expect(sheet).toContain("Yapılan Hekim İmza");
     expect(sheet).toContain("Tuzu azaltın.");
     const month = print("session-sheet", clinic.ayse.id, {
       from: "2026-12-01",

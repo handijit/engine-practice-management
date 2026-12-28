@@ -97,6 +97,7 @@ const registerCareOutputs = (
   const labels = {
     clientLabel: upper("client"),
     staffLabel: upper("staff"),
+    staffTitle: program.term("staff"),
   };
   const document = (code: string, subtitle = "") => ({
     title: OUTPUT_NAMES[code] as string,

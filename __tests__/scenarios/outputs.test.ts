@@ -396,6 +396,9 @@ describe("a form and the whole file", () => {
       "400,00",
     ])
       expect(card).toContain(word);
+    // What is not written has no line, and the debt says who owes.
+    for (const word of ["Vergi dairesi", "Borçlu", "Vadesi geçmiş", "tipleri"])
+      expect(card).not.toContain(word);
     clinic
       .engine()
       .hooks.dossier.push(() => [
