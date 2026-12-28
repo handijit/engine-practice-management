@@ -254,7 +254,11 @@ const definePracticeProgram = (
     consentTexts,
     lists: { ...NO_LISTS, ...lists },
     channels,
-    outputNames,
+    // Called as the program calls an encounter: "Muayene föyü", "Seans föyü".
+    outputNames: {
+      "session-sheet": `${term("encounter")} föyü`,
+      ...outputNames,
+    },
     followups,
     plans: { ...PRICED_PLANS, ...plans },
     setup: setup ?? null,

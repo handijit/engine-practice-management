@@ -113,5 +113,7 @@ describe("a paper's file", () => {
       expect(name.of).toBe("Ayşe Demir");
       expect(JSON.stringify(name)).not.toContain(TELLING);
     }
+    // As the program calls an encounter.
+    expect(nameOf("session-sheet", encounter).document).toBe("Görüşme föyü");
   });
 });

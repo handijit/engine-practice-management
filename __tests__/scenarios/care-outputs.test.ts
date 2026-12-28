@@ -152,6 +152,10 @@ describe("what a client takes home", () => {
     ).toBe("NOT_FOUND");
     const open = clinic.see();
     expect(print("session-sheet", open)).toContain("Muayene");
+    // Finished the next morning, three hours before the hour it began at: it has its start only.
+    clinic.clock.now += 21 * 3_600_000;
+    call("encounters.close", { encounter: open, services: [] });
+    expect(print("session-sheet", open)).toMatch(/GÖRÜŞME 1 .*12:00 Muayene/u);
   });
 
   it("of an animal is its owner's prescription", () => {

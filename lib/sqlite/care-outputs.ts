@@ -200,10 +200,13 @@ const registerCareOutputs = (
   // --- The sessions ----------------------------------------------------------------------------
   const sessionOf = (row: EncounterRow) => {
     const start = instantToZonedTime(new Date(row.started_at)).time;
-    const end =
+    const closed =
       row.closed_at === null
-        ? ""
-        : instantToZonedTime(new Date(row.closed_at)).time;
+        ? null
+        : instantToZonedTime(new Date(row.closed_at));
+    // One finished on another day was not going on until then: only its start is known.
+    const end =
+      closed?.date === row.seen_on && closed.time > start ? closed.time : "";
     return {
       on: row.seen_on,
       hours: [start, end]
@@ -251,12 +254,13 @@ const registerCareOutputs = (
       return {
         company,
         document: {
-          title: `${program.term("encounter")} föyü`,
+          title: program.outputNames["session-sheet"] as string,
           subtitle: "",
         },
         ...labels,
         person: file.display_name,
         fileNo: file.file_no,
+        countLabel: upper("encounter"),
         count: String(rows.length),
         sessions: rows.map(sessionOf),
         summary: one?.shareable_summary ?? "",

@@ -323,7 +323,7 @@ const SESSION_SHEET = A4(
   `<div class="hd-boxes">
 ${box("{{clientLabel}}", "{{person}}", " hd-field--2")}
 ${box("DOSYA NO", "{{fileNo}}")}
-${box("SEANS", "{{count}}")}
+${box("{{countLabel}}", "{{count}}")}
 </div>
 <table class="hd-table">
 <thead><tr><th>Tarih</th><th>Saat</th><th>Yapılan</th><th>{{staffTitle}}</th><th>İmza</th></tr></thead>

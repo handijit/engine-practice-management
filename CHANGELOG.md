@@ -97,6 +97,8 @@ All notable changes to this package are documented here. The format follows
 
 ### Fixed
 
+- The sheet of an encounter is called as the program calls it, on paper and as a file ("Muayene föyü"); one finished on
+  another day has its start only, never an hour that comes before it.
 - The names in one cell of a list or a report (a visit's services, a product's lots) stand in the order they were written;
   it was left to the database.
 - A choice says a price only where money is written: a charge, a sale, a package, an encounter's end, a plan. It no longer

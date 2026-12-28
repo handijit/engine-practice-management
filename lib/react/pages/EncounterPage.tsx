@@ -280,7 +280,7 @@ const NotesCard = ({
 }: Omit<EditorProps, "isDisabled"> & {
   readonly client: string;
 }): ReactElement => {
-  const { profile, term } = useEngine();
+  const { lower, profile, term } = useEngine();
   const { noteTools } = useSlots();
   const kinds = [...new Set([...profile.lists.encounterKinds, notes.kind])];
   return (
@@ -347,7 +347,7 @@ const NotesCard = ({
       <FormGridItem span={12}>
         <Long
           label="Paylaşılacak özet"
-          hint="Bilgi notunda ve seans föyünde yazdırılır."
+          hint={`Bilgi notunda ve ${lower("encounter")} föyünde yazdırılır.`}
           value={notes.summary}
           onChange={(summary) => set({ summary })}
         />
