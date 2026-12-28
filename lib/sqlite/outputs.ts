@@ -306,10 +306,10 @@ const registerOutputs = (
     data: (clientId, company) => ({
       company,
       document: document("client-card", needFile(world, clientId).file_no),
+      person: needFile(world, clientId).display_name,
       sections: sectionsOf(dossierTables(world, account, clientId)),
     }),
     excel: (clientId) => ({
-      fileName: `dosya-${needFile(world, clientId).file_no}.xlsx`,
       tables: dossierTables(world, account, clientId),
     }),
   });
@@ -356,13 +356,12 @@ const registerOutputs = (
     excel: (accountId, params) => {
       const asked = statementOf(accountId, params);
       const { instalments } = asked.statement;
-      const file = accountStatementFile(asked);
+      const { tables } = accountStatementFile(asked);
       return instalments.length === 0
-        ? file
+        ? { tables }
         : {
-            ...file,
             tables: [
-              ...file.tables,
+              ...tables,
               {
                 // The sheet's name says it: these are not to be added to the statement.
                 name: INSTALMENTS_SHEET,

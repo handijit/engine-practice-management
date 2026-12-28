@@ -401,11 +401,11 @@ describe("a form and the whole file", () => {
       .hooks.dossier.push(() => [
         { name: "Eklenti", columns: [{ header: "Ne" }], rows: [["Bir satır"]] },
       ]);
-    const sheet = clinic.call<{ fileName: string; tables: { name: string }[] }>(
-      "outputs.excel",
-      { output: "client-card", record: client.id }
-    );
-    expect(sheet.fileName).toMatch(/^dosya-.+\.xlsx$/);
+    const sheet = clinic.call<{
+      fileName: unknown;
+      tables: { name: string }[];
+    }>("outputs.excel", { output: "client-card", record: client.id });
+    expect(sheet.fileName).toMatchObject({ document: "Dosya dökümü" });
     expect(sheet.tables.at(-1)?.name).toBe("Eklenti");
     const animal = clinic.animal("Boncuk", clinic.owner("Deniz Ak"));
     expect(print(clinic, "client-card", animal.id)).toContain("Boncuk");

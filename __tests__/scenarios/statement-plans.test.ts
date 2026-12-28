@@ -217,7 +217,7 @@ describe("work that is paid in instalments", () => {
           plan,
           service: service.id,
           quantity: 1,
-          unit_price: unit_price * 100,
+          unit_price,
         }).id
     ) as [string, string];
     call("plans.present", { plan });

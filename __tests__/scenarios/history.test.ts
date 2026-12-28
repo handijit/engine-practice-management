@@ -123,7 +123,7 @@ describe("an account", () => {
       }).html
     ).toContain("400,00");
     expect(clinic.call("outputs.excel", asked)).toMatchObject({
-      fileName: expect.stringMatching(/\.xlsx$/) as unknown,
+      fileName: { document: "Hesap dökümü" },
     });
     const nameless = clinic.owner("Ece Kaya", { phone: null });
     expect(

@@ -12,6 +12,7 @@ import {
 import type { PracticeProgramDefinition } from "@handijitcom/engine-practice-management";
 import {
   DOCUMENT_RULES,
+  OUTPUT_NAMES,
   settingDefaultsOf,
   SETUP_SETTING,
 } from "@handijitcom/engine-practice-management";
@@ -37,6 +38,7 @@ import type {
 import { FIRST_PAGE_RULES, FIRST_STYLESHEET } from "./first-look-1.0.0";
 import { createHooks } from "./hooks";
 import type { PracticeHooks } from "./hooks";
+import { paperName } from "./paper-names";
 import { SETTING_TABLE } from "./schema";
 import { createPrivacy } from "./privacy";
 import type { PrivacyService } from "./privacy";
@@ -195,10 +197,11 @@ const createWorld = (
     track: undo.track,
     transaction,
   };
+  const clock = createCompanyClock(data);
   const outputs = createOutputs({
     data,
     store: createDocTemplateStore(data),
-    company: () => companyLetterhead(data),
+    company: () => companyLetterhead(data, settings),
     stylesheet,
     firstLook,
   });
@@ -207,13 +210,21 @@ const createWorld = (
     program,
     data,
     operations,
-    clock: createCompanyClock(data),
+    clock,
     settings,
     outputs: {
       ...outputs,
       register: (provider) => {
+        const name = program.outputNames[provider.code];
         outputs.register({
           choices: DOCUMENT_RULES[provider.code] ?? {},
+          fileName: (record, params, printed) =>
+            paperName(name ?? (OUTPUT_NAMES[provider.code] as string), {
+              record,
+              params,
+              printed,
+              today: clock.today(),
+            }),
           ...provider,
         });
       },

@@ -167,7 +167,8 @@ ${box("DÖNEM", "{{from | day}} – {{to | day}}", " hd-field--2")}
 <table class="hd-totals">
 <tr><td>İşlem tutarı</td><td>{{total | money}}</td></tr>
 <tr><td>Kurum payı</td><td>{{share | money}}</td></tr>
-</table>`
+</table>
+{{> payment}}`
 );
 
 /** A work's own paper to a laboratory: what is wanted, never whose it is. */

@@ -8,6 +8,7 @@ import { OUTPUT_NAMES } from "@handijitcom/engine-practice-management";
 
 import { SALES_INVOICE } from "./invoices";
 import type { PracticeInvoices } from "./invoices";
+import { paperName } from "./paper-names";
 import type { PracticeWorld } from "./world";
 
 /** The last lines of a quote. */
@@ -16,7 +17,7 @@ const QUOTE_SENTENCE =
 
 /** The papers of what is offered and invoiced; the look is domain-commercial-document's. */
 const registerInvoiceOutputs = (
-  { outputs, program, services: { documents } }: PracticeWorld,
+  { clock, outputs, program, services: { documents } }: PracticeWorld,
   invoices: PracticeInvoices
 ): void => {
   // A paper is about its own work: what else is owed is read on the account's statement only. One
@@ -25,17 +26,21 @@ const registerInvoiceOutputs = (
   const of = (id: string): CommercialDocument =>
     documents.get(id) as CommercialDocument;
   const isFinal = (id: string): boolean => of(id).finalizedAt !== null;
+  const nameOf = (id: string): string =>
+    of(id).type === SALES_INVOICE ? "Fatura" : "İade faturası";
   const live = (id: string) => commercialDocumentLiveData(of(id));
 
   outputs.register({
     code: "invoice",
     layouts: { A4: templates.invoice },
-    title: (id) => {
-      const { number, type } = of(id);
-      return [type === SALES_INVOICE ? "Fatura" : "İade faturası", number]
-        .filter(Boolean)
-        .join(" ");
-    },
+    title: (id) => [nameOf(id), of(id).number].filter(Boolean).join(" "),
+    fileName: (record, params, printed) =>
+      paperName(nameOf(record), {
+        record,
+        params,
+        printed,
+        today: clock.today(),
+      }),
     data: (id, company) =>
       commercialDocumentPrintData(invoices.need(id), { company }),
     frozen: isFinal,

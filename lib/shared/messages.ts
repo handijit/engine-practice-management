@@ -1,5 +1,6 @@
 import { VAT_RATE_SETTING } from "@handijitcom/app-kit";
 import type { JsonValue } from "@handijitcom/data";
+import { BANK_ACCOUNTS_SETTING } from "@handijitcom/engine-kit";
 import type { TextRef } from "@handijitcom/engine-kit";
 
 import type { PracticeProgramDefinition } from "./program";
@@ -79,6 +80,8 @@ const settingDefaultsOf = ({
   Record<string, JsonValue>
 > => ({
   [VAT_RATE_SETTING]: vatRate,
+  // Where the clients may pay to: printed under what they are asked to pay.
+  [BANK_ACCOUNTS_SETTING]: [],
   // A practice whose people are not under a duty of secrecy (KVKK art. 6/3-e) needs the
   // person's consent to keep health data at all.
   "consent.healthProfession": true,

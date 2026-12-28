@@ -39,6 +39,9 @@ All notable changes to this package are documented here. The format follows
   back), `hours` and `stock`.
 - The figures of the strip under every page: a program names them (`definePracticeProgram`: `bar`) and `dashboard.bar`
   reads each of the very list it opens. "Borçlular" says what is owed in all.
+- A paper's file is called by whose it is, what it is and its number or days ("ayse-demir-hesap-dokumu-…"), the PDF and
+  the Excel file alike. It never says a plan's own title, a service or a diagnosis. Needs app-kit 8.32.0.
+- The practice's bank accounts (Ayarlar › Kurum bilgisi) are printed under an institution's statement.
 - `lowerText`: a name inside a sentence keeps its abbreviations ("Yeni BEP").
 
 ### Changed

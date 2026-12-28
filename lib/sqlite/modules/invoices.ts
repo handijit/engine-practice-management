@@ -157,7 +157,6 @@ const registerStatement = (
       const { from, to, anonymous } = readChoices(params);
       const lira = (kurus: number): number => kurus / 100;
       return {
-        fileName: `${["kurum-dokumu", from, to].filter(Boolean).join("-")}.xlsx`,
         tables: [
           {
             name: "Kurum dökümü",
