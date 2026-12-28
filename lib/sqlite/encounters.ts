@@ -1,3 +1,4 @@
+import type { Discount } from "@handijitcom/app-kit";
 import type { Row } from "@handijitcom/data";
 import { createStore } from "@handijitcom/data/sqlite";
 import { instantToZonedTime } from "@handijitcom/date";
@@ -76,6 +77,7 @@ type EncounterRow = {
   readonly next_control_on: string | null;
   readonly services_json: string;
   readonly supplies_json: string | null;
+  readonly discount_json: string | null;
   readonly status: "cancelled" | "closed" | "open";
 };
 
@@ -107,6 +109,8 @@ type PracticeEncounters = {
   readonly servicesOf: (row: EncounterRow) => readonly KeptService[];
   /** What it had used when it was opened again; null when it never was. */
   readonly suppliesOf: (row: EncounterRow) => readonly KeptSupply[] | null;
+  /** What was taken off the whole of it when it was opened again. */
+  readonly discountOf: (row: EncounterRow) => Discount | null;
   readonly open: (what: {
     readonly client?: string | null | undefined;
     readonly staff?: string | null | undefined;
@@ -134,6 +138,8 @@ type PracticeEncounters = {
       /** Left out: what it had used before it was opened again, else what the services use by their cards. */
       readonly supplies?: readonly UsedSupply[] | undefined;
       readonly nextControlOn?: string | null | undefined;
+      /** Off all that it charges; left out, what stood when it was opened again. */
+      readonly discount?: Discount | null | undefined;
       readonly next?: Omit<Booking, "client" | "group"> | null | undefined;
     }
   ) => { readonly appointment: string | null };
@@ -439,11 +445,16 @@ const createEncounters = (
       : clock.today();
   };
 
+  const discountOf: PracticeEncounters["discountOf"] = ({
+    discount_json: kept,
+  }) => (kept === null ? null : (JSON.parse(kept) as Discount));
+
   const close: PracticeEncounters["close"] = (
     id,
-    { services: done, supplies, nextControlOn, next = null }
+    { services: done, supplies, nextControlOn, discount: said, next = null }
   ) => {
     const row = needOpen(id);
+    const discount = said === undefined ? discountOf(row) : said;
     const missing = missingForms(row);
     if (missing.length > 0)
       throw practiceError(
@@ -522,6 +533,7 @@ const createEncounters = (
       closed_at: closedAt,
       locked_at: new Date(Date.parse(closedAt) + DAY_MS).toISOString(),
       services_json: kept,
+      discount_json: null,
       ...(nextControlOn === undefined
         ? {}
         : { next_control_on: nextControlOn }),
@@ -558,6 +570,7 @@ const createEncounters = (
         })) ?? null,
       nextControlOn: need(id).next_control_on,
     });
+    if (discount !== null) for (const take of hooks.takeOff) take(id, discount);
     return {
       appointment:
         next === null
@@ -651,6 +664,7 @@ const createEncounters = (
       return { ...line, price: price ?? line.price, terms };
     });
     const used = hooks.usedAtClose.flatMap((read) => read(id));
+    const [takenOff = null] = hooks.takenOff.map((read) => read(id));
     for (const { covered, planItem, service } of kept) {
       if (covered > 0) rights.giveBack(row.client_id, service, sourceOf(id));
       if (planItem !== null) plans.retreat(planItem);
@@ -664,6 +678,7 @@ const createEncounters = (
         locked_at: null,
         services_json: standing,
         supplies_json: used,
+        discount_json: takenOff,
       },
       { reason }
     );
@@ -737,6 +752,7 @@ const createEncounters = (
     save,
     saveShared,
     close,
+    discountOf,
     cover,
     release,
     reopen,

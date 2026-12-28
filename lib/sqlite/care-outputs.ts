@@ -1,3 +1,6 @@
+import { discountName } from "@handijitcom/app-kit";
+import type { Pct2 } from "@handijitcom/decimal";
+import type { ContactId } from "@handijitcom/domain-party";
 import { instantToZonedTime } from "@handijitcom/date";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import {
@@ -30,7 +33,7 @@ import { day } from "./input";
 import { read } from "./outputs";
 import type { PracticePlans } from "./plans";
 import type { PracticeWorld } from "./world";
-import { phoneText, staffNameOf } from "./names";
+import { fileNameOf, phoneText, staffNameOf } from "./names";
 
 /** "05.01.2027 10:00", as a paper says a wall time. */
 const wallText = (at: string): string =>
@@ -289,6 +292,15 @@ const registerCareOutputs = (
           "INVALID",
           "Plan boş; önce kalem ya da hedef ekleyin."
         );
+      const subtotal = items.reduce(
+        (sum, item) => sum + (item["total"] as number),
+        0
+      );
+      const discount = items.reduce(
+        (sum, item) => sum + (item["whole_discount"] as number),
+        0
+      );
+      const { discount_rate: rate } = plan;
       return {
         company,
         document: {
@@ -297,9 +309,17 @@ const registerCareOutputs = (
         },
         ...labels,
         areaLabel: program.term("planArea"),
-        person: file.display_name,
+        person: fileNameOf(world, file.id),
+        phone: phoneText(
+          services.party.contacts.get(file.contact_id as ContactId)?.phoneE164
+        ),
         fileNo: file.file_no,
+        // The day it was shown; one still being prepared is of the day it is printed.
+        on: plan.presented_on ?? clock.today(),
         staff: staffName(plan.staff_id),
+        hasAreas: items.some(
+          (item) => Boolean(item["area"]) || Boolean(item["detail"])
+        ),
         hasItems: items.length > 0,
         phases: phasesOf(items, program.lists.planPhases).map(
           ({ name, items: of }) => ({
@@ -313,7 +333,12 @@ const registerCareOutputs = (
             })),
           })
         ),
-        total: items.reduce((sum, item) => sum + (item["total"] as number), 0),
+        subtotal,
+        discount,
+        discountName: discountName(
+          rate === null ? null : { rate: rate as Pct2 }
+        ),
+        total: subtotal - discount,
         goals: goalTree(goals).map(({ goal }) => ({
           level: labelIn(GOAL_LEVELS, goal["level"]),
           text: goal["text"],

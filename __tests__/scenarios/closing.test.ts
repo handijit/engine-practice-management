@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { DAY, openPractice, tl } from "../support/practice";
+import { WITHOUT_DISCOUNTS } from "../support/before";
 import type { Row, Values } from "../support/practice";
 
 const pieces = (count: number): number => count * 10_000;
@@ -244,11 +245,12 @@ describe("an encounter opened again to correct its note", () => {
     clinic.engine().db.raw.exec(`
       ALTER TABLE practice_encounter DROP COLUMN supplies_json;
       ALTER TABLE practice_encounter DROP COLUMN cancelled_on;
+      ${WITHOUT_DISCOUNTS}
       ALTER TABLE practice_charge DROP COLUMN full_total;
       UPDATE practice_schema SET version = 8`);
     const kept = () =>
       clinic.read(
-        `SELECT ${named.filter((name) => !["supplies_json", "cancelled_on"].includes(name)).join(", ")}
+        `SELECT ${named.filter((name) => !["supplies_json", "cancelled_on", "discount_json"].includes(name)).join(", ")}
          FROM practice_encounter ORDER BY id`
       );
     const before = kept();

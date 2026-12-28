@@ -15,6 +15,8 @@ import { z } from "zod";
 import { needFile } from "../client";
 import { day, id, noteOf, optionalText } from "../input";
 import { cardOf } from "../names";
+import { paperDiscount } from "../paper-discount";
+import { itemBase } from "../plans";
 import type { PracticePlans } from "../plans";
 import type { PracticeWorld } from "../world";
 
@@ -155,8 +157,16 @@ const quotesModule = (
             );
           for (const { id: older } of openOf(planId))
             documents.setOutcome(older, "lost", "Yeni teklif hazırlandı.");
+          const documentDiscount = paperDiscount(
+            items.map((item) => ({
+              base: itemBase(item),
+              whole: item.whole_discount ?? 0,
+              rate: plan.discount_rate,
+            }))
+          );
           const draft = documents.createDraft({
             type: QUOTE_TYPE,
+            documentDiscount,
             date: clock.today(),
             validUntil,
             accountId: needFile(world, plan.client_id).account_id,
@@ -171,7 +181,9 @@ const quotesModule = (
                 unitCode: "C62",
                 quantity: (item.quantity * 10_000) as Qty4,
                 unitPrice: (item.unit_price * 100) as Price4,
-                discountAmount: item.discount as Kurus,
+                discountAmount: (documentDiscount === null
+                  ? item.discount
+                  : item.discount - (item.whole_discount ?? 0)) as Kurus,
                 vatRate: card.vat.sale.rate,
                 origin: { type: PRACTICE_RECORD_TYPES.planItem, id: item.id },
               };

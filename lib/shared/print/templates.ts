@@ -273,19 +273,22 @@ const PLAN_PAPER = A4(
   "report",
   `<div class="hd-boxes">
 ${box("{{clientLabel}}", "{{person}}", " hd-field--2")}
+{{#if phone}}${box("TELEFON", "{{phone}}")}{{/if}}
 ${box("DOSYA NO", "{{fileNo}}")}
-${box("{{staffLabel}}", '{{staff | default:"–"}}')}
+${box("TARİH", "{{on | day}}")}
+{{#if staff}}${box("{{staffLabel}}", "{{staff}}")}{{/if}}
 </div>
 {{#each phases as phase}}
 {{#if phase.name}}<div class="hd-section">{{phase.name}}</div>{{/if}}
 <table class="hd-table">
-<thead><tr><th>İşlem</th><th>{{areaLabel}}</th><th class="num">Adet</th><th>Durum</th><th class="num">Tutar</th></tr></thead>
+<thead><tr><th>İşlem</th>{{#if hasAreas}}<th>{{areaLabel}}</th>{{/if}}<th class="num">Adet</th><th>Durum</th><th class="num">Tutar</th></tr></thead>
 <tbody>{{#each phase.items as item}}
-<tr><td>{{item.name}}</td><td>{{item.area}}</td><td class="num">{{item.quantity}}</td><td>{{item.status}}</td><td class="num">{{item.total | amount}}</td></tr>
+<tr><td>{{item.name}}</td>{{#if hasAreas}}<td>{{item.area}}</td>{{/if}}<td class="num">{{item.quantity}}</td><td>{{item.status}}</td><td class="num">{{item.total | amount}}</td></tr>
 {{/each}}</tbody>
 </table>
 {{/each}}
-{{#if hasItems}}<table class="hd-totals"><tr><td>Toplam (KDV dahil)</td><td>{{total | money}}</td></tr></table>{{/if}}
+{{#if hasItems}}<table class="hd-totals">{{#if discount}}<tr><td>Ara toplam</td><td>{{subtotal | money}}</td></tr>
+<tr><td>{{discountName}}</td><td>−{{discount | money}}</td></tr>{{/if}}<tr><td>{{#if discount}}Genel toplam{{else}}Toplam{{/if}} (KDV dahil)</td><td>{{total | money}}</td></tr></table>{{/if}}
 {{#if goals}}<div class="hd-section">HEDEFLER</div>
 <table class="hd-table">
 <thead><tr><th>Düzey</th><th>Hedef</th><th>Ölçüt</th><th class="num">İlerleme</th></tr></thead>

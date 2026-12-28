@@ -113,8 +113,9 @@ const DayEndWizard = (): ReactElement => {
           ),
         // Asking for the till opens its day.
         open: () => Promise.resolve(),
-        close: (counts) =>
+        close: (counts, yes) =>
           call("treasury.session.close", {
+            ...yes,
             counts: counts.map(({ comparisons, counted, note, sessionId }) => ({
               comparisons,
               counted,

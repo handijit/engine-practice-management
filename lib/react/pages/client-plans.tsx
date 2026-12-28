@@ -19,7 +19,7 @@ import { NewPlanDialog } from "../dialogs/plan";
 import { act, LIST_LIMIT, RowButton, useEngine } from "../kit";
 import type { Named, Page, Row } from "../kit";
 import type { Route } from "../routes";
-import { isPlanOpen, planColumns } from "./PlansPage";
+import { isPlanOpen, planColumns, usePlanDiscount } from "./PlansPage";
 
 /** A right as `plans.entitlement.balance` answers it. */
 type Right = {
@@ -81,6 +81,7 @@ const PlansTab = ({
     return { plans: plans.rows, rights: balance.rights };
   }, [client.id]);
   const { plans = [], rights = [] } = load.data ?? {};
+  const discount = usePlanDiscount(load.reload);
   const open = (id: string): void => navigation.navigate({ view: "plan", id });
   const close = (): void => setDialog(null);
   const done = (said: string) => (): void => {
@@ -137,7 +138,9 @@ const PlansTab = ({
           onRowActivate={(row) => open(row.id)}
           columns={[
             ...planColumns(
-              [refColumn("staff", term("staff"), "employee")],
+              [],
+              refColumn("staff", term("staff"), "employee"),
+              discount,
               profile.plans
             ),
           ]}

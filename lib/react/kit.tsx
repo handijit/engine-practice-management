@@ -23,6 +23,8 @@ import {
   Alert,
   Combobox,
   Field,
+  formatMoney,
+  formatPhone,
   Input,
   MoneyInput,
   toast,
@@ -186,6 +188,17 @@ const unfilled = (
 const ADD = "+";
 
 /** A record picked by searching its name: a file, an institution, a service. */
+/** What tells a record from its like in a choice: a person's phone, the price of what is sold. */
+const detailOf = (row: Row): { readonly description?: string } => {
+  const phone = row["phone"] ?? row["owner_phone"];
+  const price = row["sale_price"];
+  if (typeof phone === "string" && phone !== "")
+    return { description: formatPhone(phone) };
+  return typeof price === "number" && price > 0
+    ? { description: formatMoney(Math.round(price / 100)) }
+    : {};
+};
+
 const RecordChoice = ({
   channel = "",
   source = `${channel}:list`,
@@ -252,6 +265,7 @@ const RecordChoice = ({
     label: [row.name, row["file_no"], row["owner_name"], row["detail"]]
       .filter((part) => typeof part === "string" && part !== "")
       .join(" · "),
+    ...detailOf(row),
   }));
   const isNew =
     adding !== undefined &&

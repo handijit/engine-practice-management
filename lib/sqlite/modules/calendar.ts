@@ -99,6 +99,7 @@ const kindList = RESOURCE_KINDS.map(({ value }) => `'${value}'`).join(",");
 const STAFF_OF = `(SELECT r.subject_id FROM scheduling_allocation h
   JOIN scheduling_resource r ON r.id = h.resource_id AND r.subject_type = '${PRACTICE_RECORD_TYPES.staff}'
   WHERE h.owner_type = t.source_type AND h.owner_id = t.source_id LIMIT 1)`;
+const PHONE = `(SELECT NULLIF(k.phone_e164, '') FROM party_contact k WHERE k.id = c.contact_id)`;
 const WHO = `COALESCE(${clientNameSql("c")}, g.name)`;
 
 const appointmentRecord = ({ data }: PracticeWorld): RecordService => {
@@ -115,7 +116,7 @@ const appointmentRecord = ({ data }: PracticeWorld): RecordService => {
         LEFT JOIN practice_client c ON c.id = t.client_id
         LEFT JOIN practice_client_group g ON g.id = t.group_id`,
       select: `substr(${STARTS_AT}, 1, 10) AS date, substr(${STARTS_AT}, 12) AS time,
-        ${WHO} AS who, t.client_id AS client, t.group_id AS "group",
+        ${WHO} AS who, ${PHONE} AS phone, t.client_id AS client, t.group_id AS "group",
         ${STAFF_OF} AS staff, t.service_id AS service, t.kind AS appointment_kind,
         t.cancel_class AS cancel_class, ${STATUS_SQL} AS appointment_status${namesOf({ staff: STAFF_OF, service: "t.service_id" })}`,
       search: `COALESCE(${clientSearchSql("c")}, '')`,
@@ -236,7 +237,7 @@ const waitlistRecord = (world: PracticeWorld): RecordService =>
   tableRecord(world.data, {
     table: PRACTICE_TABLE.waitlist,
     joins: "JOIN practice_client c ON c.id = t.client_id",
-    select: `t.client_id AS client, t.service_id AS service, t.staff_id AS staff,
+    select: `t.client_id AS client, ${PHONE} AS phone, t.service_id AS service, t.staff_id AS staff,
       t.wanted_from AS wanted_from, t.wanted_to AS wanted_to, t.note AS note,
       json_extract(t.preference_json, '$.after') AS after,
       json_extract(t.preference_json, '$.before') AS before,

@@ -35,6 +35,7 @@ import {
   inUse,
   money,
   name,
+  phone,
   state,
   text,
   textOf,
@@ -42,6 +43,7 @@ import {
 } from "../columns";
 import { ChargeAddDialog, ChargeDrawer } from "../dialogs/charge";
 import { DepositDialog } from "../dialogs/collect";
+import { discountColumn } from "../dialogs/discount";
 import { InstalmentDrawer } from "../dialogs/instalments";
 import { PaymentDrawer } from "../dialogs/payment";
 import { act, useEngine } from "../kit";
@@ -303,12 +305,27 @@ const BillingPage = ({
               onClick: () => setShown({ kind: "add" }),
             },
             columns: [
-              day("date", "Tarih"),
-              refColumn("client", term("client"), "client"),
+              {
+                ...refColumn("client", term("client"), "client"),
+                isAlwaysVisible: true,
+              },
               { ...text("what", "Ne için"), isAlwaysVisible: true },
-              refColumn("institution", term("institution"), "institution"),
+              discountColumn(
+                async ({ id }, discount) => {
+                  await call("billing.discount.set", {
+                    charges: [id],
+                    discount,
+                  });
+                  changed();
+                },
+                () => true
+              ),
               money("total", "Tutar"),
+              money("paid", "Ödenen"),
               money("open", "Kalan"),
+              day("date", "Tarih"),
+              refColumn("staff", term("staff"), "employee"),
+              refColumn("institution", term("institution"), "institution"),
               text("external_no", "Belge no"),
             ],
             onOpen: ({ id }) => setShown({ kind: "charge", id }),
@@ -322,16 +339,18 @@ const BillingPage = ({
             empty: "Bekleyen taksit yok.",
             placeholder: "Ödeyenin adı",
             columns: [
-              day("due_on", "Ödeme tarihi"),
               name("Ödeyen", "payer"),
               text("line", "Taksit"),
               money("amount", "Tutar"),
+              money("paid", "Ödenen"),
               money("open", "Kalan"),
               state("instalment_status", INSTALMENT_STATUSES, {
                 late: "danger",
                 open: "info",
                 paid: "success",
               }),
+              day("due_on", "Ödeme tarihi"),
+              phone(),
             ],
             onOpen: (row) =>
               setShown({
@@ -348,16 +367,16 @@ const BillingPage = ({
             empty: "Henüz tahsilat yok.",
             placeholder: "Ödeyenin adı ya da makbuz no",
             columns: [
-              day("date", "Tarih"),
-              text("number", "No"),
               name("Ödeyen", "payer"),
+              money("amount", "Tutar"),
               choice("kind", "Tür", PAYMENT_KINDS),
               choice("method", "Ödeme şekli", PAY_METHOD_OPTIONS),
-              money("amount", "Tutar"),
               state("payment_status", PAYMENT_STATUSES, {
                 live: "success",
                 taken_back: "neutral",
               }),
+              day("date", "Tarih"),
+              text("number", "No"),
             ],
             onOpen: ({ id }) => setShown({ kind: "payment", id }),
           }),

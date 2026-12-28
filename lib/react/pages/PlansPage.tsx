@@ -18,6 +18,7 @@ import {
   useRefColumn,
 } from "../columns";
 import type { Column } from "../columns";
+import { discountColumn } from "../dialogs/discount";
 import { NewPlanDialog } from "../dialogs/plan";
 import { useEngine } from "../kit";
 import type { Row } from "../kit";
@@ -26,27 +27,40 @@ import { PLAN_TONES } from "../plans";
 import type { PlansTab, Route } from "../routes";
 import { useSlots } from "../slots";
 
-/** What a plan's list says of it, on its own page and on its file's. */
+/** What a plan's list says of it, on its own page and on its file's, which says whose it is. */
 const planColumns = (
-  first: readonly Column[],
+  whose: readonly Column[],
+  staff: Column,
+  discount: Column,
   {
     isPriced,
     kind,
   }: { readonly isPriced: boolean; readonly kind: string | null }
 ): readonly Column[] => [
   // Whose plan it is never changes; what kind it is, only where the program does not say it.
-  ...(isPriced ? pricedColumns(first) : givenColumns(first)).map((column) =>
-    column.key === "client" || (column.key === "plan_kind" && kind !== null)
-      ? { ...column, readOnly: "page" as const }
-      : column
+  ...[...whose, ...(isPriced ? pricedColumns(discount) : GIVEN_COLUMNS)].map(
+    (column) =>
+      column.key === "client" || (column.key === "plan_kind" && kind !== null)
+        ? { ...column, readOnly: "page" as const }
+        : column
   ),
   state("plan_status", PLAN_STATUSES, PLAN_TONES),
+  staff,
 ];
+/** İskonto of a plan, written where it stands. */
+const usePlanDiscount = (onChanged: () => void): Column => {
+  const { call } = useEngine();
+  return discountColumn(async ({ id }, discount) => {
+    await call("plans.discount.set", { plan: id, discount });
+    onChanged();
+  }, isDiscountOpen);
+};
+const isDiscountOpen = (row: Row): boolean =>
+  !["superseded", "declined", "completed"].includes(String(row["plan_status"]));
 /** A plan with a newer revision stays as it was. */
 const isPlanOpen = (row: Row): boolean => row["plan_status"] !== "superseded";
-const givenColumns = (first: readonly Column[]): readonly Column[] => [
+const GIVEN_COLUMNS: readonly Column[] = [
   name("Başlık", "title"),
-  ...first,
   day("presented_on", "Verildi"),
   {
     key: "revision",
@@ -55,10 +69,10 @@ const givenColumns = (first: readonly Column[]): readonly Column[] => [
     render: (row) => String(row["revision"]),
   },
 ];
-const pricedColumns = (first: readonly Column[]): readonly Column[] => [
+const pricedColumns = (discount: Column): readonly Column[] => [
   name("Başlık", "title"),
-  ...first,
   choice("plan_kind", "Tür", PLAN_KINDS),
+  discount,
   {
     ...money("total", "Toplam"),
     // Agreed in part, both are said: the whole is not what is owed.
@@ -113,6 +127,8 @@ const PlansPage = ({
   const refColumn = useRefColumn();
   const slots = useSlots();
   const [isAdding, setAdding] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const discount = usePlanDiscount(() => setRevision((round) => round + 1));
   const client = refColumn("client", term("client"), "client");
   const open = (id: string): void => navigation.navigate({ view: "plan", id });
   const lists: readonly StatusList[] = [
@@ -132,7 +148,9 @@ const PlansPage = ({
         onClick: () => setAdding(true),
       },
       columns: planColumns(
-        [client, refColumn("staff", term("staff"), "employee")],
+        [{ ...client, isAlwaysVisible: true }],
+        refColumn("staff", term("staff"), "employee"),
+        discount,
         profile.plans
       ),
       canEdit: isPlanOpen,
@@ -144,6 +162,7 @@ const PlansPage = ({
       <ListScreen
         title={term("plan.menu")}
         activeId={tab}
+        revision={revision}
         routeOf={(id) => ({ view: "plans", tab: id as PlansTab })}
         tabs={[
           ...tabs.slice(0, 3),
@@ -183,4 +202,4 @@ const PlansPage = ({
   );
 };
 
-export { isPlanOpen, planColumns, PlansPage };
+export { isDiscountOpen, isPlanOpen, planColumns, PlansPage, usePlanDiscount };

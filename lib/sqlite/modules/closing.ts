@@ -5,6 +5,7 @@ import { isEngineError } from "@handijitcom/engine-kit";
 import { PRACTICE_RECORD_TYPES } from "@handijitcom/engine-practice-management";
 import { z } from "zod";
 
+import { ownDiscount } from "../charges";
 import type { ChargeRow, PracticeCharges } from "../charges";
 import { needFile } from "../client";
 import type { EncounterRow, PracticeEncounters } from "../encounters";
@@ -156,6 +157,7 @@ const closingModule = (
               client: null,
               clientName: "",
               nextControlOn: null,
+              discount: null,
               services: [],
               planItems: [],
               supplies: null,
@@ -168,6 +170,7 @@ const closingModule = (
             client: row.client_id,
             clientName: needFile(world, row.client_id).display_name,
             nextControlOn: row.next_control_on,
+            discount: encounters.discountOf(row),
             ...startOf(row),
             /** What it had used before it was opened again; null: what the services use. */
             supplies:
@@ -235,7 +238,8 @@ const closingModule = (
                 isUnowed: line.given > 0 && its === undefined,
                 unitPrice:
                   mine === undefined ? null : rescale(mine.unit_price, 4, 2),
-                discount: mine?.discount ?? 0,
+                // Its own; what is taken off all is said once.
+                discount: mine === undefined ? 0 : ownDiscount(mine),
                 client: 0,
                 institution: 0,
                 institutionName: null,
@@ -281,6 +285,13 @@ const closingModule = (
               problem: null,
               lines,
               supplies,
+              /** What was taken off all of it. */
+              discount: [
+                ...own,
+                ...(usedIn.all(id) as { id: string }[]).flatMap((used) =>
+                  charges.ofSource({ type: usage, id: used.id })
+                ),
+              ].reduce((sum, { whole_discount: part }) => sum + (part ?? 0), 0),
               client: [...lines, ...supplies].reduce(
                 (sum, line) => sum + line.client,
                 0
@@ -297,6 +308,7 @@ const closingModule = (
             problem: cause.message,
             lines: [],
             supplies: [],
+            discount: 0,
             client: 0,
             institutions: [],
           };

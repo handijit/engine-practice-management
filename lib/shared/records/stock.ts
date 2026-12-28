@@ -80,12 +80,12 @@ const PRODUCT = defineRecord({
   list: {
     columns: [
       { field: "name" },
-      { field: "code", priority: 3 },
-      { field: "group", priority: 2, sortable: false },
       { field: "on_hand", sortable: false },
-      { field: "critical", priority: 1, sortable: false },
+      { field: "sale_price" },
+      { field: "critical", sortable: false },
       { field: "next_expiry", sortable: false },
-      { field: "sale_price", priority: 1 },
+      { field: "group", sortable: false },
+      { field: "code" },
     ],
     defaultSort: { field: "name", direction: "asc" },
     filters: [
@@ -227,9 +227,9 @@ const GOODS_RECEIPT = defineRecord({
     received_on: { kind: "date", label: "Tarih", readOnly: true },
     supplier: { kind: "text", label: "Tedarikçi", readOnly: true },
     document_no: { kind: "text", label: "Belge no", readOnly: true },
-    line_count: {
-      kind: "integer",
-      label: { term: "product" },
+    products: {
+      kind: "text",
+      label: { term: "product.plural" },
       readOnly: true,
     },
     total: { kind: "number", label: "Tutar", scale: "kurus", readOnly: true },
@@ -246,12 +246,12 @@ const GOODS_RECEIPT = defineRecord({
   title: "received_on",
   list: {
     columns: [
-      { field: "received_on" },
       { field: "supplier", sortable: false },
-      { field: "document_no", sortable: false, priority: 2 },
-      { field: "line_count", sortable: false, priority: 1 },
+      { field: "products", sortable: false },
       { field: "total", sortable: false },
       { field: "receipt_status", sortable: false },
+      { field: "received_on" },
+      { field: "document_no", sortable: false },
     ],
     defaultSort: { field: "received_on", direction: "desc" },
     filters: [
@@ -264,7 +264,7 @@ const GOODS_RECEIPT = defineRecord({
       "received_on",
       "supplier",
       "document_no",
-      "line_count",
+      "products",
       "total",
       "receipt_status",
     ],
@@ -284,6 +284,7 @@ const USAGE = defineRecord({
     client: { ...CLIENT_REF, readOnly: true },
     product: { ...PRODUCT_REF, readOnly: true },
     quantity: quantity("Miktar"),
+    total: { kind: "number", label: "Tutar", scale: "kurus", readOnly: true },
     lots: { kind: "text", label: "Lot", readOnly: true },
     staff: { ...STAFF_REF, readOnly: true },
     usage_status: {
@@ -299,12 +300,13 @@ const USAGE = defineRecord({
   title: "used_on",
   list: {
     columns: [
-      { field: "used_on" },
       { field: "client", sortable: false },
       { field: "product", sortable: false },
       { field: "quantity", sortable: false },
-      { field: "lots", sortable: false, priority: 1 },
-      { field: "staff", sortable: false, priority: 2 },
+      { field: "total", sortable: false },
+      { field: "used_on" },
+      { field: "staff", sortable: false },
+      { field: "lots", sortable: false },
     ],
     defaultSort: { field: "used_on", direction: "desc" },
     filters: [

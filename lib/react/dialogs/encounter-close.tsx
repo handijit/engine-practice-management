@@ -1,6 +1,11 @@
-import { todayIso } from "@handijitcom/app-kit";
+import { discountName, todayIso } from "@handijitcom/app-kit";
+import type { Discount } from "@handijitcom/app-kit";
 import { useLoad } from "@handijitcom/app-kit/program-react";
-import { WholeNumberInput, WriteFormDialog } from "@handijitcom/app-kit/react";
+import {
+  DiscountField,
+  WholeNumberInput,
+  WriteFormDialog,
+} from "@handijitcom/app-kit/react";
 import {
   Alert,
   Button,
@@ -30,6 +35,7 @@ import {
 } from "../kit";
 import type { Named, Page, Row } from "../kit";
 import { QTY, quantityText } from "../stock";
+import { HINT as DISCOUNT_HINT } from "./discount";
 
 /** What ends: an encounter that is open, or an appointment or an admission together with its own. */
 type Ending = {
@@ -43,6 +49,8 @@ type Start = {
   readonly client: string | null;
   readonly clientName: string;
   readonly nextControlOn: string | null;
+  /** What was taken off the whole of it before it was opened again. */
+  readonly discount: Discount | null;
   readonly services: readonly {
     readonly service: string;
     readonly name: string;
@@ -86,6 +94,8 @@ type Preview = {
     readonly onHand: number;
     readonly isShort: boolean;
   }[];
+  /** Taken off all of it. */
+  readonly discount: number;
   readonly client: number;
   readonly institutions: readonly {
     readonly name: string;
@@ -145,7 +155,7 @@ const payersOf = (line: Line | undefined, client: string): string =>
           : null,
         line.client > 0 ? `${client} ${formatMoney(line.client)}` : null,
         line.client > 0 && line.discount > 0
-          ? `${formatMoney(line.discount)} indirimli`
+          ? `${formatMoney(line.discount)} iskontolu`
           : null,
       ]
         .filter((part) => part !== null)
@@ -218,11 +228,12 @@ const ClosingForm = ({
     }))
   );
   const [control, setControl] = useState(start.nextControlOn ?? "");
+  const [discount, setDiscount] = useState(start.discount);
   const [isBooking, setBooking] = useState(false);
   /** What was asked before it ends; pressing again is the answer. */
   const [asked, setAsked] = useState<string | null>(null);
   const adding = useAdding();
-  const save = useSave(["services", "supplies", "nextControlOn"]);
+  const save = useSave(["services", "supplies", "discount", "nextControlOn"]);
   const planned = useLoad(
     () =>
       call<Page<Row>>("plans.item:list", {
@@ -299,6 +310,7 @@ const ClosingForm = ({
   const change = (id: string, part: Partial<Used>): void =>
     setWritten((now) => ({ ...now, [id]: { ...now[id], ...part } }));
   const what = {
+    discount,
     services: counted,
     ...(!isWritten
       ? {}
@@ -361,6 +373,11 @@ const ClosingForm = ({
         ? {}
         : {
             footerNote: [
+              ...(seen.discount === 0
+                ? []
+                : [
+                    `${discountName(discount)}: −${formatMoney(seen.discount)}`,
+                  ]),
               `${start.clientName}: ${formatMoney(seen.client)}`,
               ...seen.institutions.map(
                 ({ amount, name }) => `${name}: ${formatMoney(amount)}`
@@ -418,7 +435,7 @@ const ClosingForm = ({
                         textOf(row, "service_name"),
                         textOf(row, "area"),
                         textOf(row, "stage"),
-                        formatMoney((row["total"] as number | null) ?? 0),
+                        formatMoney((row["net"] as number | null) ?? 0),
                         // Agreed with instalments: ending it asks for nothing more.
                         (row["charged"] as number | null) === null
                           ? null
@@ -617,6 +634,23 @@ const ClosingForm = ({
               }}
               error={save.fieldError("supplies")}
             />
+          </FormGridItem>
+        )}
+        {(discount !== null || done.length > 0 || shown.length > 0) && (
+          <FormGridItem span={6}>
+            <Field
+              label="İskonto"
+              hint={DISCOUNT_HINT}
+              error={save.fieldError("discount")}
+            >
+              {(props) => (
+                <DiscountField
+                  {...props}
+                  value={discount}
+                  onChange={setDiscount}
+                />
+              )}
+            </Field>
           </FormGridItem>
         )}
         <FormGridItem span={6}>

@@ -33,7 +33,7 @@ import { z } from "zod";
 import { cancelling, whyOf } from "../cancelled-money";
 import type { CancelWork } from "../cancelled-money";
 import { needFile } from "../client";
-import { answers, day, id, reason } from "../input";
+import { answers, day, discountInput, id, reason } from "../input";
 import { itemTotal, stagesOf } from "../plans";
 import type { PlanItemRow, PlanRow, PracticePlans } from "../plans";
 import { ENTITLEMENT_SOURCES, isByHand, kindOf, serviceOf } from "../rights";
@@ -67,6 +67,9 @@ const planRecord = (
       t.decline_reason AS decline_reason, t.previous_id AS previous_id,
       t.presented_on AS presented_on, t.decided_on AS decided_on,
       ${sumOf("<> 'cancelled'")} AS total,
+      t.discount_rate AS discount_rate,
+      (SELECT COALESCE(SUM(i.whole_discount), 0) FROM practice_plan_item i
+        WHERE i.plan_id = t.id AND i.deleted_at IS NULL AND i.status <> 'cancelled') AS discount,
       ${sumOf("IN ('accepted','in_progress','done')")} AS accepted_total,
       ${sumOf("IN ('accepted','in_progress')")} AS open_total, c.alert_note AS client_alert${namesOf({ client: "t.client_id", staff: "t.staff_id" })}`,
     search: `(t.search || ' ' || ${clientSearchSql("c")})`,
@@ -216,7 +219,7 @@ const itemRecord = (
         )
         .get(service) as Readonly<Record<string, unknown>>
     );
-  return tableRecord(data, {
+  const record = tableRecord(data, {
     table: PRACTICE_TABLE.plan_item,
     joins: `JOIN practice_plan l ON l.id = t.plan_id
       JOIN product_product p ON p.id = t.service_id`,
@@ -224,9 +227,12 @@ const itemRecord = (
       json_extract(t.attributes_json, '$.area') AS area,
       json_extract(t.attributes_json, '$.detail') AS detail,
       t.attributes_json AS attributes_json, t.quantity AS quantity,
-      t.unit_price AS unit_price, t.discount AS discount,
+      t.unit_price AS unit_price,
+      t.discount - COALESCE(t.whole_discount, 0) AS discount,
       t.stage_chain_json AS stage_chain_json, t.stage_index AS stage_index,
-      t.quantity * t.unit_price - t.discount AS total,
+      COALESCE(t.whole_discount, 0) AS whole_discount,
+      t.quantity * t.unit_price - t.discount AS net,
+      t.quantity * t.unit_price - t.discount + COALESCE(t.whole_discount, 0) AS total,
       (SELECT SUM(g.total) FROM practice_charge g WHERE g.source_type = 'practice.plan_item'
         AND g.source_id = t.id AND g.status = 'live' AND g.deleted_at IS NULL) AS charged,
       t.status AS item_status, t.reason AS reason, t.remind_on AS remind_on,
@@ -296,6 +302,8 @@ const itemRecord = (
         quantity,
         unit_price: unitPrice,
         discount,
+        // Its part of the plan's own discount is worked out again with the others'.
+        whole_discount: null,
         stage_chain_json:
           previous === null && stages.length === 0
             ? usualStagesOf(service)
@@ -325,6 +333,28 @@ const itemRecord = (
         );
     },
   });
+  /** The plan's own discount follows its items. */
+  const spreading = <Result>(itemId: string, work: () => Result): Result => {
+    const { plan_id: planId } = plans.item(itemId);
+    const result = work();
+    plans.spread(planId);
+    return result;
+  };
+  return {
+    ...record,
+    save: (input, previous) => {
+      const saved = record.save(input, previous);
+      return spreading(saved, () => saved);
+    },
+    remove: (row, previous) =>
+      spreading(row.id, () => record.remove(row, previous)),
+    restore: (row) => {
+      const { restore } = record as Required<RecordService>;
+      const restored = restore(row);
+      spreading(row.id, () => undefined);
+      return record.get(row.id) ?? restored;
+    },
+  };
 };
 
 /** How deep a goal's tree goes: long, short, target. */
@@ -666,6 +696,22 @@ const plansModule = (
         run: ({ plan }) => {
           plans.present(plan);
           return { status: plans.plan(plan).status };
+        },
+      }),
+      /** What is taken off the whole plan; its papers and the charges of its work follow it. */
+      "plans.discount.set": operation({
+        input: z.object({ plan: id, discount: discountInput }),
+        undo: "İskonto değişti",
+        run: ({ discount, plan }) => {
+          plans.takeOff(
+            plan,
+            discount === null
+              ? null
+              : "rate" in discount
+                ? { rate: discount.rate, amount: 0 }
+                : { rate: null, amount: discount.amount }
+          );
+          return { id: plan };
         },
       }),
       "plans.give": operation({

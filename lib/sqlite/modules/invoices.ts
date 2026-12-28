@@ -16,6 +16,7 @@ import { cancelling, whyOf } from "../cancelled-money";
 import type { CancelWork } from "../cancelled-money";
 import { day, id } from "../input";
 import type { PracticeInvoices } from "../invoices";
+import { walkInCard } from "../walk-in";
 import type { PracticeWorld } from "../world";
 
 type StatementRow = {
@@ -256,13 +257,15 @@ const invoicesModule = (
           });
           return {
             total,
-            rows: rows.map(({ id: card, name, phone, roles }) => ({
-              id: card,
-              name,
-              detail: roles.includes("institution")
-                ? world.program.term("institution")
-                : phone,
-            })),
+            rows: rows
+              .filter(({ id: card }) => card !== walkInCard(world))
+              .map(({ id: card, name, phone, roles }) => ({
+                id: card,
+                name,
+                detail: roles.includes("institution")
+                  ? world.program.term("institution")
+                  : phone,
+              })),
           };
         },
       }),

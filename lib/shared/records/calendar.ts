@@ -112,6 +112,7 @@ const APPOINTMENT = defineRecord({
     date: { kind: "date", label: "Tarih", readOnly: true },
     time: { kind: "text", label: "Saat", readOnly: true },
     who: { kind: "text", label: { term: "client" }, readOnly: true },
+    phone: { kind: "phone", label: "Telefon", readOnly: true },
     client: { ...CLIENT_REF, readOnly: true },
     staff: { ...STAFF_REF, readOnly: true },
     service: { ...SERVICE_REF, readOnly: true },
@@ -131,12 +132,13 @@ const APPOINTMENT = defineRecord({
   title: "who",
   list: {
     columns: [
+      { field: "who", sortable: false },
+      { field: "service", sortable: false },
+      { field: "appointment_status", sortable: false },
       { field: "date" },
       { field: "time", sortable: false },
-      { field: "who", sortable: false },
-      { field: "staff", sortable: false, priority: 1 },
-      { field: "service", sortable: false, priority: 2 },
-      { field: "appointment_status", sortable: false },
+      { field: "staff", sortable: false },
+      { field: "phone", sortable: false },
     ],
     defaultSort: { field: "date", direction: "desc" },
     filters: [
@@ -165,6 +167,7 @@ const WAITLIST = defineRecord({
   terms: { one: "waitlist", many: "waitlist.plural" },
   fields: {
     client: { ...CLIENT_REF, required: true },
+    phone: { kind: "phone", label: "Telefon", readOnly: true },
     service: { ...SERVICE_REF, required: true },
     staff: STAFF_REF,
     wanted_from: { kind: "date", label: "Bu günden sonra" },
@@ -198,9 +201,10 @@ const WAITLIST = defineRecord({
     columns: [
       { field: "client", sortable: false },
       { field: "service", sortable: false },
-      { field: "staff", sortable: false, priority: 1 },
-      { field: "wanted_from" },
       { field: "waitlist_status", sortable: false },
+      { field: "wanted_from" },
+      { field: "staff", sortable: false },
+      { field: "phone", sortable: false },
     ],
     defaultSort: { field: "wanted_from", direction: "asc" },
     filters: [

@@ -6,7 +6,7 @@ import { appendFileSync } from "node:fs";
 
 import {
   practiceReports,
-  RECORDS,
+  ALL_RECORDS,
 } from "@handijitcom/engine-practice-management";
 import { initialValues } from "@handijitcom/report";
 import { expect, it } from "vitest";
@@ -29,6 +29,11 @@ const PAGE_MS = 1000;
 const HISTORY_MS = 3000;
 /** And a list, or the figures under a page. */
 const LIST_MS = 300;
+/** The processor's time, not the clock's: a busy machine does not make a list slow. */
+const spent = (): number => {
+  const { system, user } = process.cpuUsage();
+  return (system + user) / 1000;
+};
 const ALL = DAYS * WORKS;
 /** A file is opened for every ten works. */
 const CLIENTS = ALL / 10;
@@ -507,12 +512,12 @@ it("opens every report at once, whatever is asked of it", () => {
     const ms: number[] = [];
     let page: Page = { rows: [] };
     for (let turn = 0; turn < 3; turn += 1) {
-      const from = performance.now();
+      const from = spent();
       page = clinic.call<Page>("dashboard.report.page", {
         id: report.id,
         request: { filters, grouping },
       });
-      ms.push(performance.now() - from);
+      ms.push(spent() - from);
     }
     const [, middle = 0] = ms.toSorted((a, b) => a - b);
     const line = `${report.id} (${grouping ?? "satır satır"}, ${name}): ${middle.toFixed(0)} ms, ${String(page.total)}`;
@@ -591,7 +596,7 @@ it("opens every report at once, whatever is asked of it", () => {
   }
 
   for (const [channel, input] of [
-    ...RECORDS.map(
+    ...ALL_RECORDS.map(
       ({ channel: each }) => [`${each}:list`, { limit: 50 }] as const
     ),
     ["treasury.movements", { limit: 50 }],
@@ -600,9 +605,9 @@ it("opens every report at once, whatever is asked of it", () => {
     ["dashboard.bar", undefined],
   ] as const) {
     const ms = [1, 2, 3].map(() => {
-      const from = performance.now();
+      const from = spent();
       clinic.call(channel, input);
-      return performance.now() - from;
+      return spent() - from;
     });
     const [, middle = 0] = ms.toSorted((a, b) => a - b);
     const line = `${channel}: ${middle.toFixed(0)} ms`;

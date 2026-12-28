@@ -1,9 +1,10 @@
 import { EngineError } from "@handijitcom/engine-kit";
-import { formatMoney } from "@handijitcom/tr";
 import { z } from "zod";
 
 import { answers, optionalText } from "./input";
+import { lira } from "./lira";
 import type { PracticeMoney } from "./money";
+import { refuseWalkIn } from "./walk-in";
 import type { PracticeWorld } from "./world";
 
 /** What a cancellation is told: why (it may stay unsaid) and what becomes of the money taken. */
@@ -28,7 +29,7 @@ const whyOf = ({ reason }: Pick<Cancelling, "reason">): string =>
  */
 const createCancelling =
   (
-    { services: { party } }: Pick<PracticeWorld, "services">,
+    { data, services: { party } }: Pick<PracticeWorld, "data" | "services">,
     money: Pick<PracticeMoney, "giveBack">
   ) =>
   <Result>(
@@ -43,10 +44,14 @@ const createCancelling =
     const before = isWaiting ? 0 : theirs();
     const result = work();
     const amount = theirs() - before;
-    if (amount <= 0 || said.money === "keep") return result;
+    if (amount <= 0) return result;
+    if (said.money === "keep") {
+      refuseWalkIn({ data }, account);
+      return result;
+    }
     if (said.money === undefined)
       throw new EngineError(
-        `${formatMoney(amount)} alınmış. Bu para ne olsun?`,
+        `${lira(amount)} alınmış. Bu para ne olsun?`,
         "BLOCKED",
         { details: { ask: "money", amount } }
       );

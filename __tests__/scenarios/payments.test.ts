@@ -8,6 +8,7 @@ import {
   MENTION_INDEX_SQL,
 } from "../../lib/sqlite/schema";
 import { DAY, openPractice, tl, versionOf } from "../support/practice";
+import { WITHOUT_DISCOUNTS } from "../support/before";
 import type { Row, Values } from "../support/practice";
 
 type Taken = { readonly id: string; readonly number: string };
@@ -476,6 +477,7 @@ describe("a payment plan", () => {
       ALTER TABLE practice_charge_day DROP COLUMN staff_id;
       ALTER TABLE practice_encounter DROP COLUMN supplies_json;
       ALTER TABLE practice_encounter DROP COLUMN cancelled_on;
+      ${WITHOUT_DISCOUNTS}
       ALTER TABLE practice_charge DROP COLUMN full_total;
       UPDATE practice_schema SET version = 4`);
     const kept = () => [

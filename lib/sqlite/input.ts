@@ -1,3 +1,4 @@
+import type { Discount } from "@handijitcom/app-kit";
 import { z } from "zod";
 
 /** The operations' inputs: a record's id, a day, an amount in kuruş. */
@@ -20,4 +21,24 @@ const noteOf = (text: string): string | null => (text === "" ? null : text);
 /** The questions of a refusal (`details.accept`) that were answered with yes. */
 const answers = z.array(z.string().max(60)).max(5).default([]);
 
-export { answers, day, id, kurus, noteOf, nothing, optionalText, reason };
+/** What is taken off a whole work: an amount, or a share of it in hundredths of a percent. */
+const discountInput = z
+  .union([
+    z.object({ amount: kurus }),
+    z.object({
+      rate: z.number().int().min(1).max(10_000, "İskonto %100'ü geçemez."),
+    }),
+  ])
+  .nullable() as unknown as z.ZodType<Discount | null>;
+
+export {
+  answers,
+  day,
+  discountInput,
+  id,
+  kurus,
+  noteOf,
+  nothing,
+  optionalText,
+  reason,
+};

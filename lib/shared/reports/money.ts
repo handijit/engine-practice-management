@@ -42,7 +42,7 @@ const revenue = (term: Term): ReportDefinition => ({
       total: "sum",
       sort: true,
     },
-    { key: "discount", label: "İndirim", kind: "money", total: "sum" },
+    { key: "discount", label: "İskonto", kind: "money", total: "sum" },
     {
       key: "institution_share",
       label: "Kurum payı",

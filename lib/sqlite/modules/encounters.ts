@@ -14,13 +14,14 @@ import {
 } from "@handijitcom/engine-practice-management";
 import { z } from "zod";
 
+import { CHARGE_TYPE } from "../charges";
 import { cancelling, whyOf } from "../cancelled-money";
 import type { CancelWork } from "../cancelled-money";
 import { needFile, weightOf } from "../client";
 import { ENCOUNTER_TYPE } from "../encounters";
 import type { PracticeEncounters } from "../encounters";
 import { wallCell } from "../files";
-import { day, id, reason } from "../input";
+import { day, discountInput, id, reason } from "../input";
 import { PRACTICE_TABLE } from "../schema";
 import { namesOf, staffNameOf } from "../names";
 import { undoable } from "../undoable";
@@ -69,6 +70,8 @@ const CLOSING = {
     .max(100)
     .optional(),
   nextControlOn: day.nullable().optional(),
+  /** Off all that is charged now; left out, what was taken off before it was opened again stays. */
+  discount: discountInput.optional(),
 };
 /** Which encounter ends: one already open, or the one an appointment or an admission is ended with. */
 const ENDING = {
@@ -85,6 +88,15 @@ const DIAGNOSES = `(SELECT group_concat(text, ', ') FROM (SELECT CASE d.code WHE
 const SERVICES = `(SELECT group_concat(p.name, ', ') FROM json_each(t.services_json) j
   JOIN product_product p ON p.id = j.value ->> 'service')`;
 
+/** What was charged for it and what is still owed of that; nothing where nothing was charged. */
+const CHARGES_OF = `practice_charge x WHERE x.source_type = 'practice.encounter'
+  AND x.source_id = t.id AND x.status = 'live' AND x.deleted_at IS NULL`;
+const TOTAL = `(SELECT SUM(x.total) FROM ${CHARGES_OF})`;
+const OPEN = `(SELECT SUM(COALESCE((SELECT SUM(o.open_amount) FROM party_movement m
+    JOIN party_open_item o ON o.movement_id = m.id
+    WHERE m.source_type = '${CHARGE_TYPE}' AND m.source_id = x.id AND m.side = 'debit'), 0))
+  FROM ${CHARGES_OF})`;
+
 /** The encounters as a list shows them, without the private note. */
 const encounterRecord = ({ data }: PracticeWorld): RecordService => {
   const refuse = (): never => {
@@ -96,7 +108,8 @@ const encounterRecord = ({ data }: PracticeWorld): RecordService => {
       joins: "JOIN practice_client c ON c.id = t.client_id",
       select: `t.seen_on AS date, t.started_at AS started_at, ${SERVICES} AS services,
         t.client_id AS client,
-        t.staff_id AS staff, t.kind AS encounter_kind, ${DIAGNOSES} AS diagnoses,
+        t.staff_id AS staff, t.kind AS encounter_kind, ${TOTAL} AS total, ${OPEN} AS open,
+        ${DIAGNOSES} AS diagnoses,
         NULLIF(t.shareable_summary, '') AS summary, t.next_control_on AS next_control_on,
         t.status AS encounter_status${namesOf({ client: "t.client_id", staff: "t.staff_id" })}`,
       search: clientSearchSql("c"),

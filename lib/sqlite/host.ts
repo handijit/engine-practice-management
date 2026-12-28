@@ -49,6 +49,7 @@ import { followupsModule } from "./modules/followups";
 import { formsModule } from "./modules/forms";
 import { invoicesModule } from "./modules/invoices";
 import { labworkModule } from "./modules/labwork";
+import { manualDebtsModule } from "./modules/manual-debts";
 import { messagingModule } from "./modules/messaging";
 import { partyModule } from "./modules/party";
 import { paymentsModule } from "./modules/payments";
@@ -213,6 +214,7 @@ const createPracticeDataHost = ({
         ...servicesModule(world),
         ...plansModule(world, { cancelWork, plans, rights }),
         ...calendarModule(world, { calendar, cancelWork, plans, rights }),
+        ...manualDebtsModule(world),
         ...encountersModule(world, encounters, cancelWork),
         ...closingModule(world, { charges, encounters, rights, stock }),
         ...messagingModule(world),
@@ -227,7 +229,7 @@ const createPracticeDataHost = ({
         ...treasuryModule(world),
         ...invoicesModule(world, invoices, cancelWork),
         ...commissionModule(world, createCommission(world)),
-        ...stockModule(world, stock, cancelWork),
+        ...stockModule(world, stock, { cancelWork, charges, money }),
         ...labworkModule(world, createLabWork(world, calendar)),
         ...receptionModule(world, createReception(world, { calendar, rights })),
         ...retentionModule(world),

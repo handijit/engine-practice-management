@@ -1,3 +1,5 @@
+export type { WholeDiscount } from "./shared/discount";
+export { discountOf, spreadDiscount } from "./shared/discount";
 export { PRACTICE_BRIDGE_CHANNELS } from "./shared/bridge";
 export {
   PRACTICE_CHANNELS,

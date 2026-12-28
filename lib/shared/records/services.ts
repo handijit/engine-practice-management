@@ -128,9 +128,9 @@ const SERVICE = defineRecord({
   list: {
     columns: [
       { field: "name" },
-      { field: "code", priority: 2 },
-      { field: "duration", priority: 1, sortable: false },
       { field: "sale_price" },
+      { field: "duration", sortable: false },
+      { field: "code" },
     ],
     defaultSort: { field: "name", direction: "asc" },
     filters: [
@@ -195,7 +195,7 @@ const PACKAGE = defineRecord({
     columns: [
       { field: "name" },
       { field: "service", sortable: false },
-      { field: "sessions", sortable: false, priority: 1 },
+      { field: "sessions", sortable: false },
       { field: "sale_price" },
     ],
     defaultSort: { field: "name", direction: "asc" },

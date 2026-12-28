@@ -237,17 +237,8 @@ const LabWorkPage = ({
   const [revision, setRevision] = useState(0);
   const again = (): void => setRevision((round) => round + 1);
   const columns: readonly Column[] = [
+    { ...refColumn("client", term("client"), "client"), isAlwaysVisible: true },
     { ...text("work_type", "İş"), isAlwaysVisible: true },
-    refColumn("client", term("client"), "client"),
-    text("laboratory_name", "Laboratuvar"),
-    day("sent_on", "Gönderim"),
-    day("expected_on", "Beklenen"),
-    {
-      key: "is_late",
-      label: "Gecikme",
-      render: (row) =>
-        row["is_late"] === true ? <LateBadge row={row} /> : "–",
-    },
     {
       ...money("cost", "Maliyet"),
       // Known when it comes back.
@@ -257,6 +248,15 @@ const LabWorkPage = ({
           : "–",
     },
     state("lab_status", LAB_STATUSES, LAB_TONES),
+    {
+      key: "is_late",
+      label: "Gecikme",
+      render: (row) =>
+        row["is_late"] === true ? <LateBadge row={row} /> : "–",
+    },
+    text("laboratory_name", "Laboratuvar"),
+    day("expected_on", "Beklenen"),
+    day("sent_on", "Gönderim"),
   ];
   return (
     <>

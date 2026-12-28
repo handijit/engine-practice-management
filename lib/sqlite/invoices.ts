@@ -1,3 +1,4 @@
+import type { Discount } from "@handijitcom/app-kit";
 import { createStore } from "@handijitcom/data/sqlite";
 import type { Kurus, Price4, Qty4 } from "@handijitcom/decimal";
 import { rescale } from "@handijitcom/decimal";
@@ -12,8 +13,10 @@ import {
   PRACTICE_RECORD_TYPES,
 } from "@handijitcom/engine-practice-management";
 
+import { ownDiscount } from "./charges";
 import type { ChargeRow, PracticeCharges } from "./charges";
 import { cardOf } from "./names";
+import { paperDiscount } from "./paper-discount";
 import { PRACTICE_TABLE } from "./schema";
 import { OF_CLIENT } from "./draft-names";
 import type { PracticeWorld } from "./world";
@@ -114,7 +117,26 @@ const createInvoices = (
     return party.accounts.ensure(card.id).id;
   };
 
-  const lineOf = (row: ChargeRow, account: string): LineInput => {
+  /** What the invoice takes off under its lines, when it is of whole works. */
+  const discountUnder = (
+    rows: readonly ChargeRow[],
+    account: string
+  ): Discount | null =>
+    rows.every((row) => partOf(row, account) === row.total)
+      ? paperDiscount(
+          rows.map((row) => ({
+            base: row.total + (row.whole_discount ?? 0),
+            whole: row.whole_discount ?? 0,
+            rate: row.whole_rate,
+          }))
+        )
+      : null;
+
+  const lineOf = (
+    row: ChargeRow,
+    account: string,
+    isUnder: boolean
+  ): LineInput => {
     const card = cardOf({ data, services }, row.product_id);
     const part = partOf(row, account);
     const isWhole = part === row.total;
@@ -134,7 +156,9 @@ const createInvoices = (
         ? {
             quantity: row.quantity as Qty4,
             unitPrice: row.unit_price as Price4,
-            discountAmount: row.discount as Kurus,
+            discountAmount: (isUnder
+              ? ownDiscount(row)
+              : row.discount) as Kurus,
           }
         : { quantity: ONE, unitPrice: rescale(part, 2, 4) as Price4 }),
     };
@@ -191,12 +215,16 @@ const createInvoices = (
           );
       }
       const madeOutTo = recipient === null ? account : accountOf(recipient);
+      const documentDiscount = discountUnder(rows, account);
       const document = documents.createDraft({
         type: SALES_INVOICE,
         date: clock.today(),
         accountId: madeOutTo,
         pricesIncludeVat: true,
-        lines: rows.map((row) => lineOf(row, account)),
+        documentDiscount,
+        lines: rows.map((row) =>
+          lineOf(row, account, documentDiscount !== null)
+        ),
       });
       if (madeOutTo !== account)
         payers.insert({ document_id: document.id, account_id: account });

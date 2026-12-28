@@ -55,14 +55,7 @@ type EmployeeRow = Row & {
   readonly active: boolean;
 };
 
-const CARD_FIELDS = [
-  "name",
-  "title",
-  "phone",
-  "skills",
-  "hired_on",
-  "note",
-] as const;
+const CARD_FIELDS = ["name", "title", "phone", "hired_on", "note"] as const;
 
 /** Uzman: the card with the hours, whose files are theirs, and their leaving. */
 const EmployeePage = ({ id }: { readonly id: string }): ReactElement => {
@@ -183,17 +176,17 @@ const EmployeePage = ({ id }: { readonly id: string }): ReactElement => {
                           }
                         />
                       </FormGridItem>
-                      <FormGridItem span={6}>
-                        <ReadOnlyValue
-                          label={term("branch.plural")}
-                          value={
-                            (load.data?.branches ?? [])
+                      {person.skills.length > 0 && (
+                        <FormGridItem span={6}>
+                          <ReadOnlyValue
+                            label={term("branch.plural")}
+                            value={(load.data?.branches ?? [])
                               .filter((row) => person.skills.includes(row.id))
                               .map((row) => row.name)
-                              .join(", ") || null
-                          }
-                        />
-                      </FormGridItem>
+                              .join(", ")}
+                          />
+                        </FormGridItem>
+                      )}
                       <FormGridItem span={12}>
                         <ReadOnlyValue label="Not" value={person.note} />
                       </FormGridItem>

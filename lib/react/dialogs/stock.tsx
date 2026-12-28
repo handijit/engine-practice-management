@@ -15,7 +15,6 @@ import { useState } from "react";
 
 import {
   LIST_LIMIT,
-  MoneyField,
   RecordChoice,
   unfilled,
   useEngine,
@@ -181,7 +180,7 @@ const DiscardDialog = ({
   );
 };
 
-/** Kullanım yaz: a product given or sold to a file outside an encounter. */
+/** Kullanım yaz: a product used for a file outside an encounter; one that is paid for is sold. */
 const UsageDialog = ({
   client: given = null,
   onClose,
@@ -192,9 +191,8 @@ const UsageDialog = ({
   const [product, setProduct] = useState<Named | null>(null);
   const [lot, setLot] = useState<string | null>(null);
   const [quantity, setQuantity] = useState<number | null>(QTY);
-  const [price, setPrice] = useState<number | null>(null);
   const { lots, load } = useLots(product?.id ?? null);
-  const save = useSave(["client", "product", "lot", "quantity", "price"]);
+  const save = useSave(["client", "product", "lot", "quantity"]);
   return (
     <WriteFormDialog
       isOpen
@@ -213,7 +211,6 @@ const UsageDialog = ({
               product: product?.id,
               quantity,
               lot,
-              price,
             }),
           [
             ...unfilled("client", client?.id ?? "", "Kime olduğunu seçin."),
@@ -259,7 +256,6 @@ const UsageDialog = ({
             onChange={(next) => {
               setProduct(next);
               setLot(null);
-              setPrice(null);
             }}
             error={save.fieldError("product")}
             isRequired
@@ -286,15 +282,6 @@ const UsageDialog = ({
               />
             )}
           </Field>
-        </FormGridItem>
-        <FormGridItem span={6}>
-          <MoneyField
-            label="Birim fiyat (KDV dahil)"
-            hint="Boşsa ücret yazılmaz."
-            value={price}
-            onChange={setPrice}
-            error={save.fieldError("price")}
-          />
         </FormGridItem>
       </FormGrid>
     </WriteFormDialog>

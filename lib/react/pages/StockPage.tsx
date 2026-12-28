@@ -14,7 +14,6 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import {
-  count,
   day,
   money,
   name,
@@ -25,6 +24,7 @@ import {
   useRefColumn,
 } from "../columns";
 import type { Column } from "../columns";
+import { SaleDialog } from "../dialogs/sale";
 import { DiscardDialog, UsageDialog } from "../dialogs/stock";
 import type { FromStock } from "../dialogs/stock";
 import { CancelDialog } from "../dialogs/cancel";
@@ -40,6 +40,7 @@ import { SELDOM_ASKED } from "./ServicesPage";
 type Shown =
   | { readonly kind: "product" }
   | { readonly kind: "usage" }
+  | { readonly kind: "sale" }
   | { readonly kind: "discard"; readonly from: FromStock }
   | { readonly kind: "back"; readonly usage: string };
 
@@ -74,19 +75,19 @@ const StockPage = ({
   };
   const products: readonly Column[] = [
     name(),
-    {
-      key: "group",
-      label: "Tür",
-      render: (row) => groupOf(row["group"]) || "–",
-    },
     quantityColumn("on_hand", "Stok"),
-    quantityColumn("critical", "Kritik seviye"),
-    day("next_expiry", "En yakın SKT"),
     {
       key: "sale_price",
       label: "Satış fiyatı (KDV dahil)",
       isMoney: true,
       render: (row) => priceText(row["sale_price"]),
+    },
+    quantityColumn("critical", "Kritik seviye"),
+    day("next_expiry", "En yakın SKT"),
+    {
+      key: "group",
+      label: "Tür",
+      render: (row) => groupOf(row["group"]) || "–",
     },
     {
       key: "active",
@@ -117,6 +118,12 @@ const StockPage = ({
         routeOf={(id) => ({ view: "stock", tab: id as StockTab })}
         testId="stock"
         moreActions={[
+          {
+            id: "sale",
+            label: `${term("product")} sat`,
+            isWrite: true,
+            onSelect: () => setShown({ kind: "sale" }),
+          },
           {
             id: "count",
             label: "Sayım yap",
@@ -191,16 +198,16 @@ const StockPage = ({
             add: receive,
             onOpen: ({ id }) => navigation.navigate({ view: "goods", id }),
             columns: [
-              { ...day("received_on", "Tarih"), isAlwaysVisible: true },
-              text("supplier", "Tedarikçi"),
-              text("document_no", "Belge no"),
-              count("line_count", term("product")),
+              name("Tedarikçi", "supplier"),
+              text("products", term("product.plural")),
               money("total", "Tutar (KDV dahil)"),
               state(
                 "receipt_status",
                 optionsOf(GOODS_RECEIPT, "receipt_status"),
                 PAPER_TONES
               ),
+              day("received_on", "Tarih"),
+              text("document_no", "Belge no"),
             ],
           }),
           listTab({
@@ -215,17 +222,21 @@ const StockPage = ({
               onClick: () => setShown({ kind: "usage" }),
             },
             columns: [
-              { ...day("used_on", "Tarih"), isAlwaysVisible: true },
-              refColumn("client", term("client"), "client"),
+              {
+                ...refColumn("client", term("client"), "client"),
+                isAlwaysVisible: true,
+              },
               refColumn("product", term("product"), "product"),
               quantityColumn("quantity", "Miktar"),
-              text("lots", "Lot"),
-              refColumn("staff", term("staff"), "employee"),
+              money("total", "Tutar"),
               state(
                 "usage_status",
                 optionsOf(USAGE, "usage_status"),
                 PAPER_TONES
               ),
+              day("used_on", "Tarih"),
+              refColumn("staff", term("staff"), "employee"),
+              text("lots", "Lot"),
               actions((row) =>
                 row["usage_status"] === "live" ? (
                   <RowButton
@@ -271,6 +282,8 @@ const StockPage = ({
         />
       ) : shown.kind === "usage" ? (
         <UsageDialog onClose={close} onDone={done} />
+      ) : shown.kind === "sale" ? (
+        <SaleDialog onClose={close} onDone={done} />
       ) : shown.kind === "discard" ? (
         <DiscardDialog from={shown.from} onClose={close} onDone={done} />
       ) : (

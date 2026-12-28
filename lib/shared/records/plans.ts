@@ -80,6 +80,7 @@ const PLAN = defineRecord({
     },
     staff: STAFF_REF,
     valid_to: { kind: "date", label: "Geçerlilik" },
+    presented_on: { kind: "date", label: "Sunulduğu gün", readOnly: true },
     revision: { kind: "integer", label: "Sürüm", readOnly: true },
     plan_status: {
       kind: "choice",
@@ -97,6 +98,13 @@ const PLAN = defineRecord({
       label: "Vazgeçme nedeni",
       readOnly: true,
     },
+    discount: money("İskonto"),
+    discount_rate: {
+      kind: "number",
+      label: "İskonto oranı",
+      scale: "pct2",
+      readOnly: true,
+    },
     total: money("Toplam"),
     accepted_total: money("Kabul edilen"),
     open_total: money("Kalan iş"),
@@ -104,13 +112,15 @@ const PLAN = defineRecord({
   title: "title",
   list: {
     columns: [
-      { field: "title" },
       { field: "client", sortable: false },
-      { field: "staff", sortable: false, priority: 2 },
+      { field: "title" },
+      { field: "discount", sortable: false },
       { field: "total", sortable: false },
-      { field: "accepted_total", sortable: false, priority: 1 },
-      { field: "open_total", sortable: false, priority: 3 },
+      { field: "accepted_total", sortable: false },
+      { field: "open_total", sortable: false },
       { field: "plan_status", sortable: false },
+      { field: "staff", sortable: false },
+      { field: "presented_on", sortable: false },
     ],
     defaultSort: { field: "title", direction: "asc" },
     filters: [

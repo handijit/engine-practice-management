@@ -594,6 +594,10 @@ const DAY_TABLES = {
 const DAYS = defineTables(ENGINE.prefix, DAY_TABLES);
 
 /** What a later step added to a table of the first. */
+const WHOLE_DISCOUNT = {
+  whole_discount: optionalWhole(),
+  whole_rate: optionalWhole(),
+};
 const GROWN_TABLES = {
   encounter: {
     ...TABLES.encounter,
@@ -601,6 +605,11 @@ const GROWN_TABLES = {
       ...TABLES.encounter.columns,
       // What was used, as it stood when the encounter was opened again; null: never opened again.
       supplies_json: {
+        sql: "TEXT",
+        spec: { type: "json", nullable: true },
+      },
+      // What was taken off the whole of it, as it stood then.
+      discount_json: {
         sql: "TEXT",
         spec: { type: "json", nullable: true },
       },
@@ -617,15 +626,36 @@ const GROWN_TABLES = {
         sql: "INTEGER",
         spec: { type: "integer", nullable: true },
       },
+      // What of `discount` was taken off the whole work, and the share it was said as.
+      ...WHOLE_DISCOUNT,
     },
+  },
+  plan: {
+    ...TABLES.plan,
+    columns: {
+      ...TABLES.plan.columns,
+      discount_rate: optionalWhole(),
+      discount_amount: optionalWhole(),
+    },
+  },
+  plan_item: {
+    ...TABLES.plan_item,
+    // What of `discount` is the item's part of the plan's own.
+    columns: { ...TABLES.plan_item.columns, whole_discount: optionalWhole() },
   },
 } satisfies Readonly<Record<string, SchemaTable>>;
 const GROWN = defineTables(ENGINE.prefix, GROWN_TABLES);
 /** What is put back as it was: an encounter's supplies, a package's price. */
 const PUT_BACK_SQL = `ALTER TABLE practice_encounter ADD COLUMN supplies_json TEXT;
+  ALTER TABLE practice_encounter ADD COLUMN discount_json TEXT;
   ALTER TABLE practice_encounter
     ADD COLUMN cancelled_on ${GROWN_TABLES.encounter.columns.cancelled_on.sql.replaceAll("$", "cancelled_on")};
-  ALTER TABLE practice_charge ADD COLUMN full_total INTEGER`;
+  ALTER TABLE practice_charge ADD COLUMN full_total INTEGER;
+  ALTER TABLE practice_charge ADD COLUMN whole_discount INTEGER;
+  ALTER TABLE practice_charge ADD COLUMN whole_rate INTEGER;
+  ALTER TABLE practice_plan ADD COLUMN discount_rate INTEGER;
+  ALTER TABLE practice_plan ADD COLUMN discount_amount INTEGER;
+  ALTER TABLE practice_plan_item ADD COLUMN whole_discount INTEGER`;
 const { plan_item_day } = DAY_TABLES;
 
 /** Who did what was charged before it was kept with the day: whoever the charge names now. */

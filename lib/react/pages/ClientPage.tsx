@@ -12,6 +12,7 @@ import { useState } from "react";
 import { AccountTab } from "../account";
 import { BookingDialog } from "../dialogs/booking";
 import { CustomFieldsDialog, MergeDialog } from "../dialogs/client";
+import { DebtDialog } from "../dialogs/debt";
 import { DisposalDialog } from "../dialogs/disposal";
 import { MeasurementDialog } from "../dialogs/measurement";
 import { FileMessage } from "../dialogs/message";
@@ -71,6 +72,7 @@ type Dialog =
   | "billing"
   | "book"
   | "custom"
+  | "debt"
   | "dispose"
   | "edit"
   | "fill"
@@ -239,6 +241,7 @@ const ClientPage = ({
             onSelect: see,
           },
           { ...opens("message", "Mesaj yaz"), isWrite: false },
+          opens("debt", "Borç yaz"),
           opens("fill", "Form doldur"),
           opens("measure", "Ölçüm gir"),
           {
@@ -404,6 +407,16 @@ const ClientPage = ({
         />
       ) : dialog === "open" ? (
         <OpenEncounterDialog client={named} onClose={close} />
+      ) : dialog === "debt" ? (
+        <DebtDialog
+          account={opened.accountId}
+          // It is owed by whoever pays for the file.
+          name={
+            opened.payer?.name ?? (isAnimal ? opened.contact.name : client.name)
+          }
+          onClose={close}
+          onDone={changed}
+        />
       ) : dialog === "message" ? (
         <FileMessage
           client={id}

@@ -63,6 +63,8 @@ type Item = Row & {
   readonly area?: string | null;
   readonly detail?: string | null;
   readonly total: number;
+  /** What is owed of it: the plan's own discount is taken off too. */
+  readonly net: number;
   readonly item_status: string;
   readonly reason: string;
   readonly remind_on: string | null;
@@ -145,7 +147,7 @@ const DecisionDialog = ({
   ]);
   const accepted = items
     .filter(({ id }) => answerOf(id).decision === "accepted")
-    .reduce((sum, { total }) => sum + total, 0);
+    .reduce((sum, { net }) => sum + net, 0);
   const isTakenBack = items.some(
     ({ id, item_status }) =>
       item_status === "accepted" && answerOf(id).decision !== "accepted"
@@ -216,7 +218,7 @@ const DecisionDialog = ({
           const name = [
             item.service_name,
             [item.area, item.detail].filter(Boolean).join(" "),
-            formatMoney(item.total),
+            formatMoney(item.net),
           ]
             .filter(Boolean)
             .join(" · ");

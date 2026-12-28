@@ -122,7 +122,7 @@ describe("a delivery", () => {
       {
         supplier: "Ege Ecza",
         document_no: "F-12",
-        line_count: 2,
+        products: store.gloves["name"],
         total: tl(324),
         receipt_status: "live",
       },

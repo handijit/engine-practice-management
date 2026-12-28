@@ -9,6 +9,8 @@ import {
   useNavigation,
   WriteButton,
 } from "@handijitcom/app-kit/react";
+import { formatDay } from "@handijitcom/app-kit";
+import { ANIMAL_SPECIES } from "@handijitcom/engine-practice-management";
 import {
   ConfirmDialog,
   formatPhone,
@@ -24,7 +26,8 @@ import { useState } from "react";
 
 import { AccountTab } from "../account";
 import { RecordTable } from "../cells";
-import { act, LIST_LIMIT, statusBadge, useEngine } from "../kit";
+import { DebtDialog } from "../dialogs/debt";
+import { act, labelOf, LIST_LIMIT, statusBadge, useEngine } from "../kit";
 import type { ClientRow, Named, Page, Row } from "../kit";
 import type { Route } from "../routes";
 
@@ -127,6 +130,22 @@ const Animals = ({ owner }: { readonly owner: Named }): ReactElement => {
             isAlwaysVisible: true,
             render: (row) => row.name,
           },
+          {
+            key: "species",
+            label: "Tür",
+            render: (row) => labelOf(ANIMAL_SPECIES, row["species"]) || "–",
+          },
+          {
+            key: "breed",
+            label: "Irk",
+            render: (row) => String(row["breed"] ?? "–"),
+          },
+          {
+            key: "last_visit",
+            label: "Son geliş",
+            render: (row) =>
+              row.last_visit === null ? "–" : formatDay(row.last_visit),
+          },
           { key: "file_no", label: "Dosya no", render: (row) => row.file_no },
           {
             key: "client_status",
@@ -155,7 +174,9 @@ const PartyPage = ({
   const { call, term } = useEngine();
   const navigation = useNavigation<Route>();
   const { accountOf, back, fields, record } = KINDS[kind];
-  const [dialog, setDialog] = useState<"card" | "remove" | null>(null);
+  const [dialog, setDialog] = useState<"card" | "debt" | "remove" | null>(null);
+  // What the account reads again after an act.
+  const [round, setRound] = useState(0);
   const load = useLoad(
     () => call<PartyRow>(`party.${record}:get`, id),
     [record, id]
@@ -188,6 +209,18 @@ const PartyPage = ({
             isWrite: true,
             onSelect: () => setDialog("card"),
           },
+          // Whom the practice pays owes it nothing: a supplier has no such debt.
+          ...(kind === "owner" ||
+          !["laboratory", "supplier"].includes(String(row?.["kind"]))
+            ? [
+                {
+                  id: "debt",
+                  label: "Borç yaz",
+                  isWrite: true,
+                  onSelect: () => setDialog("debt"),
+                },
+              ]
+            : []),
           {
             id: "remove",
             label: "Kaydı sil",
@@ -240,7 +273,10 @@ const PartyPage = ({
             id: "account",
             label: "Hesap",
             frame: "cards",
-            content: account === null ? null : <AccountTab account={account} />,
+            content:
+              account === null ? null : (
+                <AccountTab key={round} account={account} />
+              ),
           },
         ]}
       />
@@ -274,6 +310,16 @@ const PartyPage = ({
               });
             })
           }
+        />
+      ) : dialog === "debt" && account !== null ? (
+        <DebtDialog
+          account={account}
+          name={row.name}
+          onClose={close}
+          onDone={() => {
+            close();
+            setRound((value) => value + 1);
+          }}
         />
       ) : (
         <ProgramRecordDialog

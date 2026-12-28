@@ -1,6 +1,6 @@
 import { formatDay } from "@handijitcom/app-kit";
 import { Reference } from "@handijitcom/app-kit/react";
-import { formatMoney, StatusBadge } from "@handijitcom/ui";
+import { formatMoney, formatPhone, StatusBadge } from "@handijitcom/ui";
 import type { DataTableColumn, StatusTone } from "@handijitcom/ui";
 
 import { labelOf, useOpen } from "./kit";
@@ -33,7 +33,13 @@ const money = (key: string, label: string): Column => ({
   key,
   label,
   isMoney: true,
-  render: (row) => formatMoney((row[key] as number | null) ?? 0),
+  // Where there is no amount none is said: "0,00 TL" is a price.
+  render: (row) => (typeof row[key] === "number" ? formatMoney(row[key]) : "–"),
+});
+const phone = (key = "phone", label = "Telefon"): Column => ({
+  key,
+  label,
+  render: (row) => formatPhone(textOf(row, key) ?? "") || "–",
 });
 const count = (key: string, label: string): Column => ({
   key,
@@ -115,6 +121,7 @@ export {
   inUse,
   money,
   name,
+  phone,
   state,
   text,
   textOf,

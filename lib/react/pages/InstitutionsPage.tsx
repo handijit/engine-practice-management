@@ -2,7 +2,8 @@ import {
   ProgramRecordDialog,
   RecordListSettings,
 } from "@handijitcom/app-kit/program-react";
-import { useNavigation } from "@handijitcom/app-kit/react";
+import { formatBalance, useNavigation } from "@handijitcom/app-kit/react";
+import type { Kurus } from "@handijitcom/decimal";
 import {
   COVERAGE_KINDS,
   INSTITUTION_KINDS,
@@ -10,6 +11,7 @@ import {
 import { formatMoney, formatPercent } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 
+import { phone } from "../columns";
 import { labelOf, useEngine } from "../kit";
 import type { Row } from "../kit";
 import type { InstitutionsTab, Route } from "../routes";
@@ -92,6 +94,13 @@ const InstitutionsPage = ({
           label: "Tür",
           render: (row) => labelOf(INSTITUTION_KINDS, row["kind"]),
         },
+        {
+          key: "balance",
+          label: "Hesap",
+          isNumeric: true,
+          render: (row) => formatBalance((row["balance"] as Kurus) ?? 0),
+        },
+        phone(),
         {
           key: "clients",
           label: term("coverage.holders"),

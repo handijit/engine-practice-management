@@ -1,7 +1,14 @@
 import type { Row } from "@handijitcom/data";
 import { createStore } from "@handijitcom/data/sqlite";
-import { practiceError } from "@handijitcom/engine-practice-management";
+import type { WholeDiscount } from "@handijitcom/engine-practice-management";
+import {
+  discountOf,
+  practiceError,
+  PRACTICE_RECORD_TYPES,
+  spreadDiscount,
+} from "@handijitcom/engine-practice-management";
 
+import { lira } from "./lira";
 import { PRACTICE_TABLE } from "./schema";
 import type { PracticeWorld } from "./world";
 
@@ -37,6 +44,9 @@ type PlanRow = {
   readonly presented_on: string | null;
   readonly decided_on: string | null;
   readonly valid_to: string | null;
+  /** What is taken off the whole plan: a share of it, or an amount. */
+  readonly discount_rate: number | null;
+  readonly discount_amount: number | null;
 };
 
 type PlanItemRow = {
@@ -51,6 +61,8 @@ type PlanItemRow = {
   readonly quantity: number;
   readonly unit_price: number;
   readonly discount: number;
+  /** What of it is the item's part of the plan's own discount. */
+  readonly whole_discount: number | null;
   readonly status: PlanItemStatus;
   readonly reason: string;
   readonly remind_on: string | null;
@@ -74,6 +86,14 @@ const stagesOf = (row: Readonly<Record<string, unknown>>): string[] =>
 const itemTotal = (
   item: Pick<PlanItemRow, "discount" | "quantity" | "unit_price">
 ): number => item.quantity * item.unit_price - item.discount;
+
+/** What an item costs before what is taken off the whole plan. */
+const itemBase = (
+  item: Pick<
+    PlanItemRow,
+    "discount" | "quantity" | "unit_price" | "whole_discount"
+  >
+): number => itemTotal(item) + (item.whole_discount ?? 0);
 
 const isOneOf =
   (...wanted: readonly PlanItemStatus[]) =>
@@ -115,6 +135,15 @@ type PracticePlans = {
   readonly decide: (id: string, decisions: readonly PlanDecision[]) => void;
   /** The plan's next revision; what goes on moves to it with everything that hangs on it. */
   readonly revise: (id: string, reason: string) => string;
+  /** Takes so much off the whole plan, over what is not charged yet; null: nothing any more. */
+  readonly takeOff: (id: string, whole: WholeDiscount | null) => void;
+  /** Works the plan's discount out again after its items changed. */
+  readonly spread: (id: string) => void;
+  /** The item's discounts as its charge takes them. */
+  readonly discountsOf: (item: PlanItemRow) => {
+    readonly discount: number;
+    readonly whole: WholeDiscount | null;
+  };
   /** The item's next stage; past the last one it is done. */
   readonly advance: (itemId: string, staffId?: string | null) => PlanItemRow;
   /** One stage back: the encounter that did it was opened again. */
@@ -174,6 +203,99 @@ const createPlans = ({
           : "",
     });
   };
+
+  const chargeOf = data.db.prepare(
+    `SELECT 1 FROM practice_charge WHERE source_type = '${PRACTICE_RECORD_TYPES.planItem}'
+       AND source_id = ? AND status = 'live' AND deleted_at IS NULL`
+  );
+  const isCharged = ({ id }: PlanItemRow): boolean =>
+    chargeOf.get(id) !== undefined;
+  const wholeOf = (row: PlanRow): WholeDiscount | null =>
+    row.discount_rate === null && row.discount_amount === null
+      ? null
+      : { rate: row.discount_rate, amount: row.discount_amount ?? 0 };
+  /** What the plan's discount is of: what nobody has said no to. */
+  const counted = (id: string): PlanItemRow[] =>
+    itemsOf(id).filter(
+      (each) => !isOneOf("declined", "postponed", "cancelled")(each)
+    );
+  const spread: PracticePlans["spread"] = (id) => {
+    const whole = wholeOf(plan(id));
+    const live = counted(id);
+    // What is charged keeps what was taken off it; an amount goes over the rest.
+    const kept = live.filter(isCharged);
+    const open = live.filter((each) => !kept.includes(each));
+    const left =
+      whole === null
+        ? 0
+        : whole.amount -
+          kept.reduce((sum, each) => sum + (each.whole_discount ?? 0), 0);
+    const shares =
+      whole === null
+        ? []
+        : whole.rate === null
+          ? spreadDiscount(Math.max(0, left), open.map(itemBase))
+          : open.map((each) => discountOf(itemBase(each), whole));
+    for (const each of itemsOf(id)) {
+      if (kept.includes(each) || each.status === "cancelled") continue;
+      const at = open.findIndex((other) => other.id === each.id);
+      const share = shares[at] ?? null;
+      if (share === each.whole_discount) continue;
+      items.update(each.id, each.version, {
+        discount: each.discount - (each.whole_discount ?? 0) + (share ?? 0),
+        whole_discount: share,
+      });
+    }
+  };
+  const takeOff: PracticePlans["takeOff"] = (id, whole) => {
+    const row = needCurrent(id);
+    if (row.status === "declined" || row.status === "completed")
+      throw practiceError(
+        "WRONG_STATUS",
+        "Biten ya da vazgeçilen planın iskontosu değişmez."
+      );
+    const live = counted(id);
+    const kept = live.filter(isCharged);
+    if (live.length > 0 && kept.length === live.length)
+      throw practiceError(
+        "WRONG_STATUS",
+        "Bu planın işleri ücrete yazılmış; iskontoyu Tahsilat ve kasa'da ücretin üzerine yazın."
+      );
+    if (whole !== null && whole.rate === null) {
+      if (whole.amount > live.reduce((sum, each) => sum + itemBase(each), 0))
+        throw practiceError(
+          "INVALID",
+          "İskonto toplamdan büyük olamaz.",
+          "amount"
+        );
+      const given = kept.reduce(
+        (sum, each) => sum + (each.whole_discount ?? 0),
+        0
+      );
+      if (whole.amount < given)
+        throw practiceError(
+          "INVALID",
+          `Ücrete yazılmış işlerde ${lira(given)} iskonto var; daha az yazılamaz.`,
+          "amount"
+        );
+    }
+    plans.update(id, row.version, {
+      discount_rate: whole?.rate ?? null,
+      discount_amount:
+        whole === null || whole.rate !== null ? null : whole.amount,
+    });
+    spread(id);
+  };
+  const discountsOf: PracticePlans["discountsOf"] = (row) => ({
+    discount: row.discount - (row.whole_discount ?? 0),
+    whole:
+      row.whole_discount === null
+        ? null
+        : {
+            rate: plan(row.plan_id).discount_rate,
+            amount: row.whole_discount,
+          },
+  });
 
   const present: PracticePlans["present"] = (id) => {
     const row = needCurrent(id);
@@ -269,6 +391,7 @@ const createPlans = ({
       presented_on: row.presented_on ?? today,
       decided_on: today,
     });
+    spread(id);
     hooks.events.emit({
       type: "practice.plan.decided",
       planId: id,
@@ -298,6 +421,8 @@ const createPlans = ({
       revision: row.revision + 1,
       previous_id: id,
       revision_reason: reason,
+      discount_rate: row.discount_rate,
+      discount_amount: row.discount_amount,
     })["id"] as string;
     // Appointments, charges and laboratory work hang on the item itself, so the item goes on
     // to the new revision; the old one keeps a copy of what it said.
@@ -338,6 +463,7 @@ const createPlans = ({
       goals.update(goal["id"] as string, goal["version"] as number, {
         plan_id: next,
       });
+    spread(next);
     hooks.events.emit({
       type: "practice.plan.revised",
       fromId: id,
@@ -462,6 +588,9 @@ const createPlans = ({
     finish,
     decide,
     revise,
+    takeOff,
+    spread,
+    discountsOf,
     advance,
     retreat,
   };
@@ -475,6 +604,7 @@ const ITEM_COLUMNS = [
   "quantity",
   "unit_price",
   "discount",
+  "whole_discount",
   "status",
   "reason",
   "remind_on",
@@ -497,4 +627,4 @@ const GOAL_COLUMNS = [
 ] as const;
 
 export type { PlanDecision, PlanItemRow, PlanRow, PracticePlans };
-export { createPlans, itemTotal, planStatusOf, stagesOf };
+export { createPlans, itemBase, itemTotal, planStatusOf, stagesOf };

@@ -1,7 +1,13 @@
-import { WriteFormDialog } from "@handijitcom/app-kit/react";
+import { discountName } from "@handijitcom/app-kit";
+import type { Discount } from "@handijitcom/app-kit";
+import { DiscountField, WriteFormDialog } from "@handijitcom/app-kit/react";
+import type { PaymentMethod } from "@handijitcom/app-kit/react";
+import { discountOf } from "@handijitcom/engine-practice-management";
 import {
   Button,
+  Checkbox,
   DataTable,
+  Field,
   FormGrid,
   FormGridItem,
   formatMoney,
@@ -16,7 +22,8 @@ import { useState } from "react";
 import { RecordChoice, unfilled, useAdding, useEngine, useSave } from "../kit";
 import type { Named, Row } from "../kit";
 import { QTY } from "../stock";
-import { CollectFor } from "./collect";
+import { CollectFor, METHOD_OF, MethodField, useReceiptToast } from "./collect";
+import { HINT as DISCOUNT_HINT } from "./discount";
 
 type Line = {
   readonly product: string;
@@ -58,10 +65,15 @@ const SaleDialog = ({
 }): ReactElement => {
   const { call, lower, term } = useEngine();
   const [client, setClient] = useState<Named | null>(null);
+  /** Kayıtsız müşteri: nobody is written down, so nothing may stay owed. */
+  const [isWalkIn, setWalkIn] = useState(false);
+  const [method, setMethod] = useState<PaymentMethod>("cash");
+  const [discount, setDiscount] = useState<Discount | null>(null);
+  const say = useReceiptToast();
   const [lines, setLines] = useState<readonly Line[]>([]);
   const [added, setAdded] = useState(0);
   const [debt, setDebt] = useState<Debt | null>(null);
-  const save = useSave(["client", "lines"]);
+  const save = useSave(["client", "lines", "discount", "method"]);
   const adding = useAdding();
   const change = (product: string, patch: Partial<Line>): void =>
     setLines(
@@ -104,27 +116,55 @@ const SaleDialog = ({
       />
     );
   const problem = problemOf(lines);
+  const total = lines.reduce((sum, line) => sum + totalOf(line), 0);
+  const taken =
+    discount === null
+      ? 0
+      : discountOf(
+          total,
+          "rate" in discount
+            ? { rate: discount.rate, amount: 0 }
+            : { rate: null, amount: discount.amount }
+        );
   return (
     <WriteFormDialog
       isOpen
       onClose={onClose}
       title={`${term("product")} sat`}
-      submitLabel="Satışı yaz"
+      submitLabel={isWalkIn ? "Sat ve parayı al" : "Satışı yaz"}
       isSubmitting={save.isSaving}
       isDirty={client !== null || lines.length > 0}
       error={save.error ?? save.fieldError("lines")}
       reads={[adding.read]}
-      footerNote={`Toplam ${formatMoney(lines.reduce((sum, line) => sum + totalOf(line), 0))}`}
+      footerNote={[
+        ...(taken === 0
+          ? []
+          : [
+              `Ara toplam ${formatMoney(total)}`,
+              `${discountName(discount)}: −${formatMoney(taken)}`,
+            ]),
+        `Toplam ${formatMoney(total - taken)}`,
+      ].join(" · ")}
       onSubmit={async () => {
         await save.run(async () => {
-          const { usages } = await call<{ usages: string[] }>("stock.sell", {
-            client: client?.id,
+          const { payment, usages } = await call<{
+            payment: string | null;
+            usages: string[];
+          }>("stock.sell", {
+            client: isWalkIn ? null : client?.id,
+            discount,
+            ...(isWalkIn ? { method: METHOD_OF[method] } : {}),
             lines: lines.map(({ price, product, quantity }) => ({
               product,
               quantity,
               price,
             })),
           });
+          if (isWalkIn) {
+            if (payment !== null) say("Satıldı, parası alındı.", payment);
+            onDone();
+            return;
+          }
           // It is sold: were the debt not read, it is still collected from the file.
           const owed = await call<Debt | null>("billing.usage.debt", {
             usages,
@@ -132,7 +172,9 @@ const SaleDialog = ({
           if (owed === null) onDone();
           else setDebt(owed);
         }, [
-          ...unfilled("client", client?.id ?? "", "Kimin aldığını seçin."),
+          ...(isWalkIn
+            ? []
+            : unfilled("client", client?.id ?? "", "Kimin aldığını seçin.")),
           ...(problem === null ? [] : [{ field: "lines", message: problem }]),
         ]);
       }}
@@ -140,14 +182,27 @@ const SaleDialog = ({
       testId="sale-dialog"
     >
       <FormGrid>
+        {isWalkIn ? (
+          <FormGridItem span={12}>
+            <MethodField value={method} onChange={setMethod} />
+          </FormGridItem>
+        ) : (
+          <FormGridItem span={12}>
+            <RecordChoice
+              channel="party.dossier"
+              label={term("client")}
+              value={client}
+              onChange={setClient}
+              error={save.fieldError("client")}
+              isRequired
+            />
+          </FormGridItem>
+        )}
         <FormGridItem span={12}>
-          <RecordChoice
-            channel="party.dossier"
-            label={term("client")}
-            value={client}
-            onChange={setClient}
-            error={save.fieldError("client")}
-            isRequired
+          <Checkbox
+            label="Kayıtsız müşteri: dosya açılmaz, para hemen alınır"
+            checked={isWalkIn}
+            onChange={(event) => setWalkIn(event.target.checked)}
           />
         </FormGridItem>
         <FormGridItem span={12}>
@@ -224,6 +279,21 @@ const SaleDialog = ({
               },
             ]}
           />
+        </FormGridItem>
+        <FormGridItem span={6}>
+          <Field
+            label="İskonto"
+            hint={DISCOUNT_HINT}
+            error={save.fieldError("discount")}
+          >
+            {(props) => (
+              <DiscountField
+                {...props}
+                value={discount}
+                onChange={setDiscount}
+              />
+            )}
+          </Field>
         </FormGridItem>
       </FormGrid>
     </WriteFormDialog>

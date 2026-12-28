@@ -328,7 +328,8 @@ const createServices = (
     ledger: () => party.ledger,
     onEvent,
     requireReversalReason: true,
-    ask: { overDebt: true },
+    // 1.000 TL: a day end that far from the count is asked about.
+    ask: { overDebt: true, largeDifference: 100_000 as never },
   });
   const party = createPartyStore(data, {
     cash: treasury.cashBridge,

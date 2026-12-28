@@ -20,6 +20,7 @@ import {
   GOODS_RECEIPT,
   LOT,
   practiceError,
+  PRACTICE_RECORD_TYPES,
   PRODUCT,
   PRODUCT_GROUP,
   USAGE,
@@ -28,14 +29,19 @@ import { z } from "zod";
 
 import { cancelling, whyOf } from "../cancelled-money";
 import type { CancelWork } from "../cancelled-money";
+import type { ChargeRow, PracticeCharges } from "../charges";
 import { needFile } from "../client";
-import { day, id, optionalText, reason } from "../input";
+import { day, discountInput, id, optionalText, reason } from "../input";
+import { PAY_METHODS } from "../money";
+import type { PracticeMoney } from "../money";
 import { PRACTICE_TABLE } from "../schema";
 import type { PracticeStock } from "../stock";
 import { namesOf } from "../names";
+import { WALK_IN, walkInFile } from "../walk-in";
 import type { PracticeWorld } from "../world";
 import { readOnly } from "./payments";
 
+const { usage: USAGE_TYPE } = PRACTICE_RECORD_TYPES;
 /** Ten thousandths of a unit. */
 const quantity = z.number().int().min(1, "Miktarı yazın.").max(10_000_000_000);
 const pct2 = z.number().int().min(0).max(10_000);
@@ -154,8 +160,10 @@ const receiptRecord = ({ data }: PracticeWorld): RecordService =>
       joins: "LEFT JOIN party_account a ON a.id = t.supplier_account_id",
       select: `t.received_on AS received_on, a.name AS supplier, t.document_no AS document_no,
         t.total AS total, t.status AS receipt_status,
-        (SELECT COUNT(*) FROM stock_movement m WHERE m.source_type = 'practice.goods'
-          AND m.source_id = t.id AND m.reverses_id IS NULL) AS line_count`,
+        (SELECT GROUP_CONCAT(DISTINCT p.name) FROM stock_movement m
+          JOIN product_variant v ON v.id = m.variant_id
+          JOIN product_product p ON p.id = v.product_id WHERE m.source_type = 'practice.goods'
+          AND m.source_id = t.id AND m.reverses_id IS NULL) AS products`,
       search: "COALESCE(a.search, '') || ' ' || practice_fold(t.document_no)",
       name: "t.created_at",
       sorts: { received_on: "t.received_on" },
@@ -170,8 +178,11 @@ const usageRecord = ({ data }: PracticeWorld): RecordService =>
       table: PRACTICE_TABLE.usage,
       joins: `JOIN product_product p ON p.id = t.product_id
         JOIN practice_client c ON c.id = t.client_id`,
-      select: `t.used_on AS used_on, t.client_id AS client, t.product_id AS product,
+      select: `t.used_on AS used_on,
+        CASE c.source WHEN '${WALK_IN}' THEN NULL ELSE t.client_id END AS client, t.product_id AS product,
         t.quantity AS quantity, t.staff_id AS staff, t.status AS usage_status,
+        (SELECT SUM(x.total) FROM practice_charge x WHERE x.source_type = 'practice.usage'
+          AND x.source_id = t.id AND x.status = 'live' AND x.deleted_at IS NULL) AS total,
         (SELECT GROUP_CONCAT(DISTINCT l.lot_no) FROM stock_movement m
           JOIN stock_lot l ON l.id = m.lot_id
           WHERE m.source_type = 'practice.usage' AND m.source_id = t.id) AS lots${namesOf({ client: "t.client_id", product: "t.product_id", staff: "t.staff_id" })}`,
@@ -193,7 +204,15 @@ const usageRecord = ({ data }: PracticeWorld): RecordService =>
 const stockModule = (
   world: PracticeWorld,
   stock: PracticeStock,
-  cancelWork: CancelWork
+  {
+    cancelWork,
+    charges,
+    money,
+  }: {
+    readonly cancelWork: CancelWork;
+    readonly charges: Pick<PracticeCharges, "ofSource" | "takeOff">;
+    readonly money: Pick<PracticeMoney, "collect">;
+  }
 ): OperationTable => {
   const { bridge, clock, data, hooks, operations } = world;
   const { item } = stock;
@@ -288,24 +307,51 @@ const stockModule = (
       /** What is sold at the desk: each line leaves the stock and is owed, or none does. */
       "stock.sell": operation({
         input: z.object({
-          client: id,
+          /** Null: whoever is not written down, who pays at once. */
+          client: id.nullable(),
           lines: z
             .array(z.object({ product: id, quantity, price }))
             .min(1, "En az bir ürün ekleyin.")
             .max(100),
+          discount: discountInput.default(null),
+          method: z.enum(PAY_METHODS).optional(),
         }),
         write: true,
-        run: ({ client, lines }) => ({
-          usages: lines.map((line) =>
+        run: ({ client, discount, lines, method }) => {
+          const file = client ?? walkInFile(world);
+          const usages = lines.map((line) =>
             stock.use({
               ...line,
-              client,
+              client: file,
               encounter: null,
               staff: null,
               on: clock.today(),
             })
-          ),
-        }),
+          );
+          const sold = (): ChargeRow[] =>
+            usages.flatMap((usage) =>
+              charges.ofSource({ type: USAGE_TYPE, id: usage })
+            );
+          if (discount !== null)
+            charges.takeOff(
+              sold().map((row) => row.id),
+              discount
+            );
+          const total = sold().reduce((sum, row) => sum + row.client_share, 0);
+          if (client !== null || total === 0) return { usages, payment: null };
+          if (method === undefined)
+            throw practiceError(
+              "INVALID",
+              "Kayıtsız müşteri peşin öder; ödeme şeklini seçin.",
+              "method"
+            );
+          const { id: payment } = money.collect({
+            account: needFile(world, file).account_id,
+            amount: total,
+            method,
+          });
+          return { usages, payment };
+        },
       }),
       "stock.consume.reverse": operation({
         input: z.object({ usage: id, ...cancelling }),

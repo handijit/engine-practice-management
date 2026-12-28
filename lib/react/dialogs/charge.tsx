@@ -1,6 +1,8 @@
-import { formatDay, todayIso } from "@handijitcom/app-kit";
+import { discountName, formatDay, todayIso } from "@handijitcom/app-kit";
+import type { Discount } from "@handijitcom/app-kit";
 import { useLoad } from "@handijitcom/app-kit/program-react";
 import {
+  DiscountField,
   useNavigation,
   WholeNumberInput,
   WriteFormDialog,
@@ -35,6 +37,7 @@ import type { Named, Row } from "../kit";
 import type { Route } from "../routes";
 import { CancelDialog } from "./cancel";
 import { CollectFor } from "./collect";
+import { DiscountDialog, HINT as DISCOUNT_HINT } from "./discount";
 import { InstalmentDrawer } from "./instalments";
 import { InvoiceDraftDialog } from "./invoice";
 
@@ -48,13 +51,15 @@ type Debt = {
 /** `billing.charge.open`. */
 type Charge = {
   readonly id: string;
-  readonly client: string;
+  /** Null: whoever has no file, whose sale is paid already. */
+  readonly client: string | null;
   readonly clientName: string;
   readonly what: string;
   readonly on: string;
   readonly quantity: number;
   readonly unitPrice: number;
   readonly discount: number;
+  readonly discountSaid: Discount | null;
   readonly total: number;
   readonly institution: string | null;
   readonly institutionName: string | null;
@@ -233,7 +238,7 @@ const PriceDialog = ({
 }: DialogProps & { readonly charge: Charge }): ReactElement => {
   const { call } = useEngine();
   const [price, setPrice] = useState<number | null>(charge.unitPrice);
-  const [discount, setDiscount] = useState<number | null>(charge.discount);
+  const [discount, setDiscount] = useState(charge.discountSaid);
   const save = useSave(["price", "discount"]);
   return (
     <WriteFormDialog
@@ -242,7 +247,10 @@ const PriceDialog = ({
       title="Fiyatı değiştir"
       submitLabel="Kaydet"
       isSubmitting={save.isSaving}
-      isDirty={price !== charge.unitPrice || discount !== charge.discount}
+      isDirty={
+        price !== charge.unitPrice ||
+        JSON.stringify(discount) !== JSON.stringify(charge.discountSaid)
+      }
       error={save.error}
       onSubmit={async () => {
         const isDone = await save.run(
@@ -250,7 +258,7 @@ const PriceDialog = ({
             call("billing.charge.change", {
               charge: charge.id,
               price,
-              discount: discount ?? 0,
+              discount,
             }),
           unfilled("price", String(price ?? ""), "Fiyatı yazın.")
         );
@@ -270,12 +278,19 @@ const PriceDialog = ({
           />
         </FormGridItem>
         <FormGridItem span={12}>
-          <MoneyField
+          <Field
             label="İskonto"
-            value={discount}
-            onChange={setDiscount}
+            hint={DISCOUNT_HINT}
             error={save.fieldError("discount")}
-          />
+          >
+            {(props) => (
+              <DiscountField
+                {...props}
+                value={discount}
+                onChange={setDiscount}
+              />
+            )}
+          </Field>
         </FormGridItem>
       </FormGrid>
     </WriteFormDialog>
@@ -453,7 +468,10 @@ const ChargeCancelDialog = ({
 };
 
 type Shown =
-  | { readonly kind: "cancel" | "due" | "invoice" | "paper" | "plan" | "price" }
+  | {
+      readonly kind:
+        "cancel" | "discount" | "due" | "invoice" | "paper" | "plan" | "price";
+    }
   | { readonly kind: "collect"; readonly debt: Debt };
 
 /** Ücret: who owes what of it, its paper, and what may still be done with it. */
@@ -517,12 +535,18 @@ const ChargeDrawer = ({
                     onClick: () => setShown({ kind: "paper" }),
                   },
                 ]),
-          ...(charge.plan !== null || charge.invoices.length > 0
+          ...(charge.client === null ||
+          charge.plan !== null ||
+          charge.invoices.length > 0
             ? []
             : [
                 {
                   label: "Fiyatı değiştir",
                   onClick: () => setShown({ kind: "price" }),
+                },
+                {
+                  label: "İskonto uygula",
+                  onClick: () => setShown({ kind: "discount" }),
                 },
               ]),
           ...(own === undefined || own.open === 0
@@ -561,7 +585,8 @@ const ChargeDrawer = ({
               {
                 label: term("client"),
                 value: row.clientName,
-                onOpen: open("client", row.client),
+                onOpen:
+                  row.client === null ? undefined : open("client", row.client),
               },
               { label: "Tarih", value: formatDay(row.on) },
               row.staffName === null
@@ -571,7 +596,10 @@ const ChargeDrawer = ({
               { label: "Tutar", value: formatMoney(row.total) },
               row.discount === 0
                 ? null
-                : { label: "İskonto", value: formatMoney(row.discount) },
+                : {
+                    label: discountName(row.discountSaid),
+                    value: formatMoney(row.discount),
+                  },
               row.institution === null
                 ? null
                 : {
@@ -660,6 +688,17 @@ const ChargeDrawer = ({
         <ExternalDocDialog charges={[id]} onClose={close} onDone={done} />
       ) : shown.kind === "price" ? (
         <PriceDialog charge={charge} onClose={close} onDone={done} />
+      ) : shown.kind === "discount" ? (
+        <DiscountDialog
+          title={charge.what}
+          total={charge.total + charge.discount}
+          value={charge.discountSaid}
+          onClose={close}
+          onSave={async (discount) => {
+            await call("billing.discount.set", { charges: [id], discount });
+            done();
+          }}
+        />
       ) : shown.kind === "due" ? (
         <DueDialog
           charge={id}

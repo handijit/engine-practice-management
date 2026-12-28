@@ -27,7 +27,7 @@ import { useState } from "react";
 
 import { useAsked } from "../asked";
 import { useFields } from "../fields";
-import type { Fields } from "../fields";
+import type { Fields, KnownRecords } from "../fields";
 import { RecordChoice, useEngine } from "../kit";
 import type { Named, Page, Row } from "../kit";
 import type { Route } from "../routes";
@@ -195,6 +195,36 @@ const isChild = (birthDate: unknown): boolean =>
   birthDate !== "" &&
   addMonths(birthDate, ADULT_AGE * 12) > todayIso();
 
+/** The files or owners a typed name or phone may be of; nothing typed, the first of them. */
+const useKnown = (
+  record: "client" | "owner",
+  onPick: (known: Named) => void
+): KnownRecords => {
+  const { call, lower } = useEngine();
+  return {
+    search: async (text) => {
+      const { rows } = await call<Page<Row & Named>>(`party.${record}:list`, {
+        ...(text.trim() === ""
+          ? // The newest files: whoever was just written is most likely written again.
+            record === "client"
+            ? { sort: { field: "file_no", direction: "desc" } }
+            : {}
+          : { search: text }),
+        limit: 8,
+      });
+      return rows.map((row) => ({
+        value: row.id,
+        label: row.name,
+        description: [formatPhone(String(row["phone"] ?? "")), row["file_no"]]
+          .filter((part) => typeof part === "string" && part !== "")
+          .join(" · "),
+      }));
+    },
+    onPick: ({ label, value }) => onPick({ id: value, name: label }),
+    newLabel: (text) => `Yeni ${lower(record)}: ${text}`,
+  };
+};
+
 /** Yeni danışan: a name, a phone, the notice; whom else to reach and who pays stand closed. */
 const NewPerson = (): ReactElement => {
   const { call, lower, term } = useEngine();
@@ -234,6 +264,10 @@ const NewPerson = (): ReactElement => {
       }))}
       onOpen={(id) => navigation.navigate({ view: "client", id })}
     />
+  );
+  // Whoever is registered has a file already: it is opened, not a second one.
+  const known = useKnown("client", ({ id }) =>
+    navigation.navigate({ view: "client", id })
   );
   const needsRelative = isChild(person.values["birth_date"]);
   const relation = (
@@ -317,7 +351,7 @@ const NewPerson = (): ReactElement => {
       }}
     >
       {notice}
-      {person.draw(PERSON)}
+      {person.draw(PERSON, true, { name: known, phone: known })}
       {needsRelative && relation}
       {told.content}
     </NewRecordPage>
@@ -338,6 +372,7 @@ const NewAnimal = ({
   const animal = useFields("animal");
   const told = useTold();
   const ask = useAsked();
+  const registered = useKnown("owner", setKnown);
   const phone = String(owner.values["phone"] ?? "");
   // eslint-disable-next-line handijit/form-waits-for-its-reads -- it only offers the owner who has that phone; the service asks again when the file is saved
   const same = useLoad(
@@ -390,18 +425,19 @@ const NewAnimal = ({
     >
       <Part
         title={term("owner")}
-        hint="Kayıtlıysa seçin; değilse bilgilerini yazın."
+        hint="Adını ya da telefonunu yazın; kayıtlıysa çıkan listeden seçin."
       >
-        <RecordChoice
-          channel="party.owner"
-          label={`Kayıtlı ${lower("owner")}`}
-          value={known}
-          onChange={setKnown}
-          placeholder="Ad ya da telefon"
-        />
-        {known === null && (
+        {known !== null ? (
+          <RecordChoice
+            channel="party.owner"
+            label={`Kayıtlı ${lower("owner")}`}
+            value={known}
+            onChange={setKnown}
+            placeholder="Ad ya da telefon"
+          />
+        ) : (
           <>
-            {owner.draw(OWNER)}
+            {owner.draw(OWNER, true, { name: registered, phone: registered })}
             <DuplicateNotice
               title="Bu telefon kayıtlı; onun hayvanı mı?"
               candidates={(same.data ?? []).map(({ id, name }) => ({

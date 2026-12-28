@@ -25,12 +25,12 @@ const INVOICE = defineRecord({
   title: "number",
   list: {
     columns: [
-      { field: "number" },
-      { field: "date" },
       { field: "party_name" },
-      { field: "status", sortable: false, priority: 1 },
       { field: "payable" },
-      { field: "e_document_number", sortable: false, priority: 2 },
+      { field: "status", sortable: false },
+      { field: "date" },
+      { field: "number" },
+      { field: "e_document_number", sortable: false },
     ],
     defaultSort: { field: "date", direction: "desc" },
     filters: [
@@ -92,12 +92,12 @@ const QUOTE = defineRecord({
   title: "number",
   list: {
     columns: [
-      { field: "number" },
-      { field: "date" },
       { field: "party_name" },
-      { field: "revision", sortable: false, priority: 2 },
       { field: "payable" },
       { field: "decision", sortable: false },
+      { field: "date" },
+      { field: "number" },
+      { field: "revision", sortable: false },
     ],
     defaultSort: { field: "date", direction: "desc" },
     filters: [

@@ -30,6 +30,8 @@ const ENCOUNTER = defineRecord({
     client: { ...CLIENT_REF, readOnly: true },
     staff: { ...STAFF_REF, readOnly: true },
     encounter_kind: { kind: "text", label: "Tür", readOnly: true },
+    total: { kind: "number", label: "Tutar", scale: "kurus", readOnly: true },
+    open: { kind: "number", label: "Kalan", scale: "kurus", readOnly: true },
     diagnoses: {
       kind: "text",
       label: { term: "diagnosisCode" },
@@ -51,12 +53,14 @@ const ENCOUNTER = defineRecord({
   title: "client",
   list: {
     columns: [
-      { field: "date" },
       { field: "client", sortable: false },
-      { field: "staff", sortable: false, priority: 1 },
-      { field: "encounter_kind", sortable: false, priority: 2 },
-      { field: "diagnoses", sortable: false, priority: 3 },
+      { field: "encounter_kind", sortable: false },
+      { field: "total", sortable: false },
+      { field: "open", sortable: false },
       { field: "encounter_status", sortable: false },
+      { field: "date" },
+      { field: "staff", sortable: false },
+      { field: "diagnoses", sortable: false },
     ],
     defaultSort: { field: "date", direction: "desc" },
     filters: [

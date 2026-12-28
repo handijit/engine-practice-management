@@ -46,14 +46,14 @@ const RECEPTION_VISIT = defineRecord({
   title: "queue_no",
   list: {
     columns: [
+      { field: "client", sortable: false },
+      { field: "services", sortable: false },
+      { field: "client_share", sortable: false },
+      { field: "reception_status", sortable: false },
       { field: "queue_no" },
       { field: "arrived_time", sortable: false },
-      { field: "client", sortable: false },
       { field: "staff", sortable: false },
-      { field: "services", sortable: false, priority: 1 },
-      { field: "institution", sortable: false, priority: 2 },
-      { field: "client_share", sortable: false, priority: 1 },
-      { field: "reception_status", sortable: false },
+      { field: "institution", sortable: false },
     ],
     defaultSort: { field: "queue_no", direction: "asc" },
     filters: [

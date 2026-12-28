@@ -1,3 +1,4 @@
+import type { Discount } from "@handijitcom/app-kit";
 import type { DataTable } from "@handijitcom/data";
 import type { StatementSource } from "@handijitcom/domain-party";
 import type {
@@ -382,6 +383,10 @@ type PracticeHooks = {
     encounterId: string,
     service: string
   ) => ChargeTerms & { readonly price?: number })[];
+  /** What was taken off the whole of an encounter's work, before its reopening takes it back. */
+  readonly takenOff: ((encounterId: string) => Discount | null)[];
+  /** Takes it off all that the encounter's end has just charged. */
+  readonly takeOff: ((encounterId: string, discount: Discount) => void)[];
   /** What an encounter's end used, before its reopening puts it back. */
   readonly usedAtClose: ((encounterId: string) => readonly KeptSupply[])[];
   /** What the client was charged for one of a use, in kuruş; null: nothing. */
@@ -407,6 +412,8 @@ const createHooks = (events: EventBus): PracticeHooks => ({
   workCost: [],
   chargedAtDesk: [],
   chargedFor: [],
+  takenOff: [],
+  takeOff: [],
   usedAtClose: [],
   usagePrice: [],
   disposalGroups: [],

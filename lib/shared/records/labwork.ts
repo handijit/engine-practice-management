@@ -42,12 +42,12 @@ const LAB_ORDER = defineRecord({
     columns: [
       { field: "client", sortable: false },
       { field: "work_type", sortable: false },
-      { field: "laboratory", sortable: false, priority: 1 },
-      { field: "sent_on", priority: 2 },
-      { field: "expected_on" },
-      { field: "late_days", sortable: false },
-      { field: "cost", sortable: false, priority: 1 },
+      { field: "cost", sortable: false },
       { field: "lab_status", sortable: false },
+      { field: "late_days", sortable: false },
+      { field: "laboratory", sortable: false },
+      { field: "expected_on" },
+      { field: "sent_on" },
     ],
     defaultSort: { field: "expected_on", direction: "asc" },
     filters: [

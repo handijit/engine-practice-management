@@ -2,10 +2,15 @@ import type { Row } from "@handijitcom/data";
 import { createStore } from "@handijitcom/data/sqlite";
 import { addDays } from "@handijitcom/date";
 import { rescale } from "@handijitcom/decimal";
+import type { Kurus, Pct2 } from "@handijitcom/decimal";
 import type { AccountId, OpenDebt } from "@handijitcom/domain-party";
+import type { Discount } from "@handijitcom/app-kit";
+import type { WholeDiscount } from "@handijitcom/engine-practice-management";
 import {
+  discountOf,
   practiceError,
   PRACTICE_RECORD_TYPES,
+  spreadDiscount,
 } from "@handijitcom/engine-practice-management";
 
 import { needFile } from "./client";
@@ -14,6 +19,36 @@ import type { PracticePrices } from "./modules/services";
 import { cardOf } from "./names";
 import { PRACTICE_TABLE } from "./schema";
 import type { PracticeWorld } from "./world";
+
+/** All that is taken off a charge, as it was said; a line's own beside it makes it an amount. */
+const discountSaid = (
+  row: Pick<ChargeRow, "discount" | "whole_discount" | "whole_rate">
+): Discount | null =>
+  row.discount === 0
+    ? null
+    : row.whole_rate !== null && ownDiscount(row) === 0
+      ? { rate: row.whole_rate as Pct2 }
+      : { amount: row.discount as Kurus };
+
+/** A discount of several works as each one's part; refused when it is more than they cost. */
+const sharesOf = (
+  costs: readonly number[],
+  discount: Discount | null
+): readonly (WholeDiscount | null)[] => {
+  if (discount === null) return costs.map(() => null);
+  if ("rate" in discount)
+    return costs.map(() => ({ rate: discount.rate, amount: 0 }));
+  if (discount.amount > costs.reduce((sum, cost) => sum + cost, 0))
+    throw practiceError(
+      "INVALID",
+      "İskonto toplamdan büyük olamaz.",
+      "discount"
+    );
+  return spreadDiscount(discount.amount, costs).map((amount) => ({
+    rate: null,
+    amount,
+  }));
+};
 
 const CHARGE_TYPE = PRACTICE_RECORD_TYPES.charge;
 /** Work charged by hand, or by a sector for its own record. */
@@ -45,7 +80,19 @@ type ChargeRow = {
   readonly planned_share: number;
   /** What a package cost before it was given up. */
   readonly full_total: number | null;
+  /** What of `discount` was taken off the whole work, and the share it was said as. */
+  readonly whole_discount: number | null;
+  readonly whole_rate: number | null;
 };
+/** What was taken off a charge by itself, and off the whole work it is of. */
+const ownDiscount = (
+  row: Pick<ChargeRow, "discount" | "whole_discount">
+): number => row.discount - (row.whole_discount ?? 0);
+const wholeDiscount = ({
+  whole_discount: amount,
+  whole_rate: rate,
+}: Pick<ChargeRow, "whole_discount" | "whole_rate">): WholeDiscount | null =>
+  amount === null && rate === null ? null : { rate, amount: amount ?? 0 };
 
 /** What a day adds up of a charge. */
 const DAY_SUMS = [
@@ -67,6 +114,8 @@ type ChargeInput = {
   /** In kuruş, for one, VAT included; the institution's list or the card when it is not said. */
   readonly price?: number | null | undefined;
   readonly discount?: number | undefined;
+  /** Off the whole work, after the line's own discount. */
+  readonly whole?: WholeDiscount | null | undefined;
   readonly source: ChargeSource;
   readonly staff?: string | null | undefined;
   /** The day its price and its policy are of, when it is not the day it is written on. */
@@ -108,7 +157,10 @@ type PracticeCharges = {
     patch: {
       readonly price?: number | undefined;
       readonly quantity?: number | undefined;
+      /** All that is taken off: what was said of the whole work goes with it. */
       readonly discount?: number | undefined;
+      /** Off the whole work, beside the charge's own discount; null: nothing any more. */
+      readonly whole?: WholeDiscount | null | undefined;
       readonly institution?: string | null | undefined;
       /** What it cost before it was brought down, to be put back; null: it is back. */
       readonly fullTotal?: number | null;
@@ -125,6 +177,16 @@ type PracticeCharges = {
     }
   ) => number;
   /**
+   * Takes so much off the whole of these charges, in the place of what was taken off them before;
+   * null: nothing any more. An amount is shared by what each costs. `isBeside`: what was taken off
+   * a line by itself stays beside it.
+   */
+  readonly takeOff: (
+    ids: readonly string[],
+    discount: Discount | null,
+    options?: { readonly isBeside?: boolean }
+  ) => void;
+  /**
    * Writes a charge anew as its work was agreed again, or takes it back (null). It answers by how
    * much what a payment plan carries of it changed.
    */
@@ -134,6 +196,7 @@ type PracticeCharges = {
       readonly quantity: number;
       readonly price: number;
       readonly discount: number;
+      readonly whole?: WholeDiscount | null;
     } | null
   ) => number;
   /** Moves so much of the client's share to a payment plan, or all of it back (null). */
@@ -224,7 +287,8 @@ const createCharges = (
     product,
     quantity,
     price,
-    discount,
+    discount: own,
+    whole = null,
     institution,
     isInstitutions,
   }: {
@@ -232,15 +296,19 @@ const createCharges = (
     readonly quantity: number;
     readonly price: number;
     readonly discount: number;
+    readonly whole?: WholeDiscount | null | undefined;
     readonly institution: string | null;
     readonly isInstitutions: boolean;
   }) => {
-    if (discount > price * quantity)
+    if (own > price * quantity)
       throw practiceError(
         "INVALID",
-        "İndirim tutardan büyük olamaz.",
+        "İskonto tutardan büyük olamaz.",
         "discount"
       );
+    const taken =
+      whole === null ? 0 : discountOf(price * quantity - own, whole);
+    const discount = own + taken;
     const total = price * quantity - discount;
     const share =
       institution === null || isService.get(product) === undefined
@@ -252,6 +320,8 @@ const createCharges = (
       quantity: quantity * 10_000,
       unit_price: rescale(price, 2, 4),
       discount,
+      whole_discount: whole === null ? null : taken,
+      whole_rate: whole?.rate ?? null,
       total,
       // A policy that pays nothing of it is no party to it.
       institution_account_id: share === 0 ? null : institution,
@@ -329,6 +399,7 @@ const createCharges = (
     quantity = 1,
     price = null,
     discount = 0,
+    whole,
     source,
     staff = null,
     pricedOn = on,
@@ -353,6 +424,7 @@ const createCharges = (
         product,
         quantity,
         discount,
+        whole,
         institution,
         isInstitutions,
         price:
@@ -380,7 +452,8 @@ const createCharges = (
         product: row.product_id,
         quantity,
         price,
-        discount: row.discount,
+        discount: ownDiscount(row),
+        whole: wholeDiscount(row),
         institution: covering.institution,
         isInstitutions: false,
       }).institution_share > 0;
@@ -392,7 +465,7 @@ const createCharges = (
         .price
         ? {}
         : { price }),
-      ...(row.discount === 0 ? {} : { discount: row.discount }),
+      ...(ownDiscount(row) === 0 ? {} : { discount: ownDiscount(row) }),
       ...(isTakenOff ||
       (institution !== null && institution !== covering?.institution)
         ? { institution }
@@ -424,7 +497,13 @@ const createCharges = (
           product: row.product_id,
           quantity: patch.quantity ?? row.quantity / 10_000,
           price: patch.price ?? rescale(row.unit_price, 4, 2),
-          discount: patch.discount ?? row.discount,
+          discount: patch.discount ?? ownDiscount(row),
+          whole:
+            patch.whole === undefined
+              ? patch.discount === undefined
+                ? wholeDiscount(row)
+                : null
+              : patch.whole,
           institution:
             patch.institution === undefined
               ? row.institution_account_id
@@ -440,6 +519,24 @@ const createCharges = (
     writeDay(row, -1, clock.today());
     writeDay(changed, 1, clock.today());
     settle(changed);
+  };
+
+  const takeOff: PracticeCharges["takeOff"] = (
+    ids,
+    discount,
+    { isBeside = false } = {}
+  ) => {
+    const costs = ids.map((id) => {
+      const row = needFree(needLive(id));
+      const cost = Math.round((row.unit_price * row.quantity) / 1_000_000);
+      return isBeside ? cost - ownDiscount(row) : cost;
+    });
+    const shares = sharesOf(costs, discount);
+    for (const [index, id] of ids.entries())
+      change(id, {
+        ...(isBeside ? {} : { discount: 0 }),
+        whole: shares[index] ?? null,
+      });
   };
 
   const agree: PracticeCharges["agree"] = (row, line) => {
@@ -525,6 +622,7 @@ const createCharges = (
     termsOf,
     post,
     change,
+    takeOff,
     agree,
     reassign,
     debtsOn,
@@ -571,4 +669,5 @@ const createCharges = (
 };
 
 export type { ChargeInput, ChargeRow, ChargeSource, PracticeCharges };
+export { discountSaid, ownDiscount, wholeDiscount };
 export { CHARGE_TYPE, MANUAL_SALE, createCharges };

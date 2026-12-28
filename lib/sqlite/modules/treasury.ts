@@ -215,14 +215,16 @@ const treasuryModule = (world: PracticeWorld): OperationTable => {
               })
             )
             .min(1),
+          accept: answers,
         }),
         write: true,
-        run: ({ counts }) => {
+        run: ({ accept, counts }) => {
           const closed = treasury.closeSessions(
             counts.map(
               (count) =>
                 ({
                   ...count,
+                  accept,
                   date: clock.today(),
                 }) as unknown as CloseSessionInput
             )

@@ -52,9 +52,17 @@ const CHARGE = defineRecord({
     },
     staff: { ...STAFF_REF, readOnly: true },
     institution: { ...INSTITUTION_REF, readOnly: true },
+    discount: money("İskonto"),
+    discount_rate: {
+      kind: "number",
+      label: "İskonto oranı",
+      scale: "pct2",
+      readOnly: true,
+    },
     total: money("Tutar"),
     institution_share: money("Kurum payı"),
     client_share: money("Ödeyecek"),
+    paid: money("Ödenen"),
     open: money("Kalan"),
     due_on: { kind: "date", label: "Ödeme tarihi", readOnly: true },
     external_no: { kind: "text", label: "Belge no", readOnly: true },
@@ -68,14 +76,17 @@ const CHARGE = defineRecord({
   title: "what",
   list: {
     columns: [
-      { field: "date" },
       { field: "client", sortable: false },
       { field: "what", sortable: false },
-      { field: "institution", sortable: false, priority: 3 },
-      { field: "total", sortable: false, priority: 1 },
+      { field: "discount", sortable: false },
+      { field: "total", sortable: false },
+      { field: "paid", sortable: false },
       { field: "open", sortable: false },
-      { field: "external_no", sortable: false, priority: 2 },
       { field: "charge_status", sortable: false },
+      { field: "date" },
+      { field: "staff", sortable: false },
+      { field: "institution", sortable: false },
+      { field: "external_no", sortable: false },
     ],
     defaultSort: { field: "date", direction: "desc" },
     filters: [
@@ -167,13 +178,13 @@ const PAYMENT = defineRecord({
   title: "number",
   list: {
     columns: [
-      { field: "date" },
-      { field: "number", sortable: false, priority: 2 },
       { field: "payer", sortable: false },
-      { field: "kind", sortable: false, priority: 1 },
-      { field: "method", sortable: false },
       { field: "amount", sortable: false },
-      { field: "payment_status", sortable: false, priority: 3 },
+      { field: "kind", sortable: false },
+      { field: "method", sortable: false },
+      { field: "payment_status", sortable: false },
+      { field: "date" },
+      { field: "number", sortable: false },
     ],
     defaultSort: { field: "date", direction: "desc" },
     filters: [
@@ -214,8 +225,10 @@ const INSTALMENT = defineRecord({
   fields: {
     due_on: { kind: "date", label: "Ödeme tarihi", readOnly: true },
     payer: { kind: "text", label: "Ödeyen", readOnly: true },
+    phone: { kind: "phone", label: "Telefon", readOnly: true },
     line: { kind: "text", label: "Taksit", readOnly: true },
     amount: money("Tutar"),
+    paid: money("Ödenen"),
     open: money("Kalan"),
     instalment_status: {
       kind: "choice",
@@ -227,12 +240,14 @@ const INSTALMENT = defineRecord({
   title: "line",
   list: {
     columns: [
-      { field: "due_on" },
       { field: "payer", sortable: false },
       { field: "line", sortable: false },
-      { field: "amount", sortable: false, priority: 1 },
+      { field: "amount", sortable: false },
+      { field: "paid", sortable: false },
       { field: "open", sortable: false },
       { field: "instalment_status", sortable: false },
+      { field: "due_on" },
+      { field: "phone", sortable: false },
     ],
     defaultSort: { field: "due_on", direction: "asc" },
     filters: [

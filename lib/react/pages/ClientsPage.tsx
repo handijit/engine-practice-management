@@ -14,13 +14,17 @@ import {
 } from "@handijitcom/app-kit/react";
 import type { DebtorRow } from "@handijitcom/app-kit/react";
 import type { Kurus } from "@handijitcom/decimal";
-import { GROUP_KINDS } from "@handijitcom/engine-practice-management";
+import {
+  ANIMAL_SPECIES,
+  GROUP_KINDS,
+} from "@handijitcom/engine-practice-management";
 import { formatPhone, StatusBadge } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { RecordTable } from "../cells";
+import { textOf } from "../columns";
 import { capital, labelOf, statusBadge, useEngine, useOpen } from "../kit";
 import type { ClientRow, Page, Row } from "../kit";
 import { searchTextOf, subjectOf } from "../menu";
@@ -154,7 +158,6 @@ const ClientsPage = ({
           },
         ]
       : []),
-    { key: "file_no", label: "Dosya no", render: (row) => row.file_no },
     {
       key: "phone",
       label: "Telefon",
@@ -164,6 +167,13 @@ const ClientsPage = ({
         phoneText(
           isAnimals ? row.owner_phone : (row.phone ?? row.relative_phone)
         ),
+    },
+    {
+      key: "balance",
+      label: isAnimals ? `${term("owner")} hesabı` : "Hesap",
+      isNumeric: true,
+      ...(isAnimals ? { readOnly: "page" as const } : {}),
+      render: (row) => formatBalance(row.balance ?? 0),
     },
     {
       key: "last_visit",
@@ -180,15 +190,31 @@ const ClientsPage = ({
       },
     },
     ...(isAnimals
-      ? []
-      : [
+      ? [
           {
-            key: "balance",
-            label: "Hesap",
-            isNumeric: true,
-            render: (row: ClientRow) => formatBalance(row.balance ?? 0),
+            key: "species",
+            label: "Tür",
+            render: (row: ClientRow) =>
+              labelOf(ANIMAL_SPECIES, row["species"]) || "–",
           },
-        ]),
+          {
+            key: "breed",
+            label: "Irk",
+            render: (row: ClientRow) => String(row["breed"] ?? "–"),
+          },
+        ]
+      : []),
+    {
+      key: "primary_staff",
+      label: term("staff"),
+      render: (row) => (
+        <Reference
+          text={textOf(row, "primary_staff_name")}
+          onOpen={open("employee", textOf(row, "primary_staff"))}
+        />
+      ),
+    },
+    { key: "file_no", label: "Dosya no", render: (row) => row.file_no },
   ];
   return (
     <>
@@ -325,15 +351,15 @@ const ClientsPage = ({
                 render: (row) => row.name,
               },
               {
-                key: "phone",
-                label: "Telefon",
-                render: (row) => phoneText(row.phone),
-              },
-              {
                 key: "animals",
                 label: term("animal.plural"),
                 isNumeric: true,
                 render: (row) => row.animals,
+              },
+              {
+                key: "phone",
+                label: "Telefon",
+                render: (row) => phoneText(row.phone),
               },
               {
                 key: "balance",

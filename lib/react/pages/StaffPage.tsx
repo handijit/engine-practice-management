@@ -137,7 +137,7 @@ const StaffPage = ({
       dialog={(onClose) => (
         <ProgramRecordDialog
           record="employee"
-          fields={["name", "title", "phone", "skills", "hired_on"]}
+          fields={["name", "title", "phone", "hired_on"]}
           title={`Yeni ${lower("staff")}`}
           onClose={onClose}
           onSaved={(row) => open(row.id)}

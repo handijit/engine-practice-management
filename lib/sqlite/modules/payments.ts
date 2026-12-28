@@ -26,6 +26,7 @@ import type { PracticeInstalments } from "../instalments";
 import type { PracticeCharges } from "../charges";
 import { isGivenBack, PAY_METHODS } from "../money";
 import type { PracticeMoney } from "../money";
+import { refuseWalkIn } from "../walk-in";
 import type { PracticeWorld } from "../world";
 
 const method = z.enum(PAY_METHODS);
@@ -110,7 +111,9 @@ const instalmentRecord = ({ clock, data }: PracticeWorld): RecordService => {
         JOIN party_account c ON c.id = p.account_id`,
       select:
         () => `t.due_date AS due_on, c.name AS payer, c.id AS account, t.seq AS seq, p.count AS count,
-        p.id AS plan, t.amount AS amount, ${open} AS open, ${status()} AS instalment_status`,
+        p.id AS plan, t.amount AS amount, t.amount - ${open} AS paid, ${open} AS open,
+        (SELECT NULLIF(k.phone_e164, '') FROM party_contact k WHERE k.id = c.contact_id) AS phone,
+        ${status()} AS instalment_status`,
       where: "p.status = 'active' AND t.status = 'accrued'",
       read: (row) => ({
         line: lineLabel(row["seq"] as number, row["count"] as number),
@@ -332,6 +335,7 @@ const paymentsModule = (
         input: z.object({ payment: id, reason }),
         write: true,
         run: ({ payment, reason: why }) => {
+          refuseWalkIn(world, money.movement(payment).partyAccountId);
           const back = money.takeBack(payment, why);
           // A payment of a closed day goes back with a receipt of its own.
           for (const row of back) if (row.number !== null) receiptOf(row);
@@ -347,7 +351,10 @@ const paymentsModule = (
           accept: answers,
         }),
         write: true,
-        run: (input) => receiptOf(money.refund(input)),
+        run: (input) => {
+          refuseWalkIn(world, money.movement(input.payment).partyAccountId);
+          return receiptOf(money.refund(input));
+        },
       }),
       /** What stands on an account as the client's goes back to where it was paid from. */
       "billing.credit.refund": operation({

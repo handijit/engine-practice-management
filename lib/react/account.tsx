@@ -26,6 +26,7 @@ import { useState } from "react";
 import { closed } from "./cells";
 import { ChargeAddDialog, ChargeDrawer } from "./dialogs/charge";
 import { CollectFor, DepositDialog, PayOutDialog } from "./dialogs/collect";
+import { DebtDrawer } from "./dialogs/debt";
 import { InstalmentDrawer, InstalmentPlanDialog } from "./dialogs/instalments";
 import { PackageSaleDialog } from "./dialogs/package-sale";
 import { PaymentDrawer } from "./dialogs/payment";
@@ -182,6 +183,7 @@ const AccountTab = ({
   const opens = ({ document, documentId }: StatementLine) =>
     document === "charge" ||
     document === "collection" ||
+    document === "debt" ||
     document === "instalmentPlan"
       ? () => setShown({ kind: "document", document, id: documentId })
       : undefined;
@@ -348,6 +350,13 @@ const AccountTab = ({
         <ChargeDrawer id={shown.id} onClose={close} onChanged={changed} />
       ) : shown.document === "collection" ? (
         <PaymentDrawer id={shown.id} onClose={close} onChanged={changed} />
+      ) : shown.document === "debt" ? (
+        <DebtDrawer
+          id={shown.id}
+          name={name}
+          onClose={close}
+          onChanged={changed}
+        />
       ) : (
         <InstalmentDrawer
           id={shown.id}

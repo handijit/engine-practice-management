@@ -1,6 +1,7 @@
 import { closed, RecordTable } from "../cells";
 import { withAlertNote } from "../alert-note";
 import {
+  discountName,
   formatDay,
   formatDateTime,
   ProgramRefusalError,
@@ -11,6 +12,7 @@ import {
   useLoad,
 } from "@handijitcom/app-kit/program-react";
 import {
+  ContentCard,
   RecordPage,
   Reference,
   TableCard,
@@ -42,6 +44,7 @@ import { useState } from "react";
 import { choice, day, money, state, text, textOf } from "../columns";
 import type { Column } from "../columns";
 import { BookingDialog } from "../dialogs/booking";
+import { DiscountDialog, discountOfRow } from "../dialogs/discount";
 import { InstalmentPlanDialog } from "../dialogs/instalments";
 import { LabWorkDialog } from "../dialogs/labwork";
 import {
@@ -61,6 +64,7 @@ import {
   WordInput,
 } from "../kit";
 import type { Page, Row } from "../kit";
+import { isDiscountOpen } from "./PlansPage";
 import { ITEM_TONES, PLAN_TONES, QUOTE_TONES } from "../plans";
 import type { Route } from "../routes";
 import { useSlots } from "../slots";
@@ -76,6 +80,8 @@ type PlanRow = Row & {
   readonly revision: number;
   readonly total: number;
   readonly open_total: number;
+  /** What is taken off the whole of it. */
+  readonly discount: number;
 };
 type Item = PlanItem & {
   readonly service: string;
@@ -125,6 +131,7 @@ type Dialog =
   | {
       readonly kind:
         | "decide"
+        | "discount"
         | "edit"
         | "instalments"
         | "labwork"
@@ -201,8 +208,8 @@ const PlanPage = ({
   /** Agreed at another price than its instalments were written with; accepted again, they follow. */
   const changedPrice = isDraft
     ? items.filter(
-        ({ charged, item_status, total }) =>
-          charged !== null && item_status !== "done" && charged !== total
+        ({ charged, item_status, net }) =>
+          charged !== null && item_status !== "done" && charged !== net
       )
     : [];
   // A dialog opened right after a write waits for what came of it: it opens on the plan as it is.
@@ -328,6 +335,7 @@ const PlanPage = ({
   const opens = (
     kind:
       | "decide"
+      | "discount"
       | "edit"
       | "instalments"
       | "labwork"
@@ -556,6 +564,9 @@ const PlanPage = ({
                       )
                         ? [opens("decide", "Kararı değiştir")]
                         : []),
+                      ...(isPriced && items.length > 0 && isDiscountOpen(plan)
+                        ? [opens("discount", "İskonto uygula")]
+                        : []),
                       opens("edit", "Bilgileri düzenle"),
                       ...(isDraft
                         ? [
@@ -624,8 +635,8 @@ const PlanPage = ({
                         <Alert tone="info" title="Taksitler eski fiyattan">
                           {`${changedPrice
                             .map(
-                              ({ charged, service_name, total }) =>
-                                `${service_name}: taksitlerde ${formatMoney(charged ?? 0)}, planda ${formatMoney(total)}`
+                              ({ charged, net, service_name }) =>
+                                `${service_name}: taksitlerde ${formatMoney(charged ?? 0)}, planda ${formatMoney(net)}`
                             )
                             .join(
                               " · "
@@ -698,6 +709,28 @@ const PlanPage = ({
                           </TableCard>
                         );
                       })}
+                      {plan !== null && plan.discount > 0 && (
+                        <ContentCard title="Plan toplamı">
+                          <TotalsList
+                            items={[
+                              {
+                                term: "Ara toplam",
+                                description: formatMoney(
+                                  plan.total + plan.discount
+                                ),
+                              },
+                              {
+                                term: discountName(discountOfRow(plan)),
+                                description: `−${formatMoney(plan.discount)}`,
+                              },
+                              {
+                                term: "Genel toplam",
+                                description: formatMoney(plan.total),
+                              },
+                            ]}
+                          />
+                        </ContentCard>
+                      )}
                     </>
                   ),
                 },
@@ -951,7 +984,7 @@ const PlanPage = ({
                     plan: id,
                     items: opened.accepts.map((item) => item.id),
                     total: opened.accepts.reduce(
-                      (sum, { total }) => sum + total,
+                      (sum, { net }) => sum + net,
                       0
                     ),
                   },
@@ -986,6 +1019,17 @@ const PlanPage = ({
             });
             close();
             navigation.navigate({ view: "plan", id: made });
+          }}
+        />
+      ) : opened.kind === "discount" ? (
+        <DiscountDialog
+          title={plan.title}
+          total={plan.total + plan.discount}
+          value={discountOfRow(plan)}
+          onClose={close}
+          onSave={async (discount) => {
+            await call("plans.discount.set", { plan: id, discount });
+            changed();
           }}
         />
       ) : opened.kind === "give" ? (

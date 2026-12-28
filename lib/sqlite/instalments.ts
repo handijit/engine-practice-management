@@ -142,7 +142,7 @@ const createInstalments = (
         on: clock.today(),
         quantity: item.quantity,
         price: item.unit_price,
-        discount: item.discount,
+        ...plans.discountsOf(item),
         source: { type: PLAN_ITEM, id: item.id },
         staff: plans.plan(item.plan_id).staff_id,
       })
@@ -283,10 +283,13 @@ const createInstalments = (
   hooks.events.on("practice.plan.decided", ({ items: decided }) => {
     for (const { decision, itemId } of decided)
       for (const row of charges.ofSource({ type: PLAN_ITEM, id: itemId })) {
-        const { discount, quantity, unit_price: price } = plans.item(itemId);
+        const item = plans.item(itemId);
+        const { quantity, unit_price: price } = item;
         const difference = charges.agree(
           row,
-          decision === "accepted" ? { discount, price, quantity } : null
+          decision === "accepted"
+            ? { ...plans.discountsOf(item), price, quantity }
+            : null
         );
         if (row.plan_id !== null && difference !== 0)
           resize(

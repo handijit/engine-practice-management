@@ -1,3 +1,4 @@
+import { discountName } from "@handijitcom/app-kit";
 import { clientSearchSql } from "@handijitcom/engine-practice-management";
 import type { RecordService } from "@handijitcom/engine-kit";
 import {
@@ -10,6 +11,7 @@ import {
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { newId } from "@handijitcom/data";
 import { rescale } from "@handijitcom/decimal";
+import type { Kurus, Pct2 } from "@handijitcom/decimal";
 import { createStore } from "@handijitcom/data/sqlite";
 import {
   CHARGE,
@@ -17,20 +19,27 @@ import {
   practiceError,
   PRACTICE_RECORD_TYPES,
 } from "@handijitcom/engine-practice-management";
-import { formatMoney } from "@handijitcom/tr";
 import { z } from "zod";
 
 import { takenBack } from "../account";
-import { CHARGE_TYPE, MANUAL_SALE } from "../charges";
+import {
+  CHARGE_TYPE,
+  MANUAL_SALE,
+  discountSaid,
+  ownDiscount,
+  wholeDiscount,
+} from "../charges";
 import type { ChargeRow, PracticeCharges } from "../charges";
 import { cancelling, whyOf } from "../cancelled-money";
 import type { CancelWork } from "../cancelled-money";
 import { needFile } from "../client";
-import { day, id } from "../input";
+import { day, discountInput, id } from "../input";
+import { lira } from "../lira";
 import type { PracticePlans } from "../plans";
 import { PRACTICE_TABLE } from "../schema";
 import { namesOf, staffNameOf } from "../names";
 import type { PracticeStock } from "../stock";
+import { refuseWalkIn, WALK_IN } from "../walk-in";
 import type { PracticeWorld } from "../world";
 
 const PACKAGE_SALE = "practice.package_sale";
@@ -50,6 +59,10 @@ const STATUS = `CASE WHEN t.status = 'cancelled' THEN 'cancelled'
   WHEN ${OPEN} > 0 THEN 'open'
   WHEN t.plan_id IS NOT NULL THEN 'planned' ELSE 'paid' END`;
 
+/** What was paid of it; not said of one the instalments took over, nor of one given up. */
+const PAID = `CASE WHEN t.status = 'live' AND t.plan_id IS NULL
+  THEN t.client_share + t.institution_share - ${OPEN} END`;
+
 const chargeRecord = ({ data }: PracticeWorld): RecordService => {
   const refuse = (): never => {
     throw practiceError(
@@ -62,11 +75,13 @@ const chargeRecord = ({ data }: PracticeWorld): RecordService => {
       table: PRACTICE_TABLE.charge,
       joins: `JOIN practice_client c ON c.id = t.client_id
         JOIN product_product p ON p.id = t.product_id`,
-      select: `t.charged_on AS date, t.client_id AS client, p.name AS what,
+      select: `t.charged_on AS date, CASE c.source WHEN '${WALK_IN}' THEN NULL ELSE t.client_id END AS client, p.name AS what,
         t.source_type AS source_kind, t.staff_id AS staff, t.payer_account_id AS payer,
         t.institution_account_id AS institution, t.total AS total,
+        t.discount AS discount,
+        CASE WHEN t.discount = COALESCE(t.whole_discount, 0) THEN t.whole_rate END AS discount_rate,
         t.institution_share AS institution_share, t.client_share AS client_share,
-        ${OPEN} AS open, NULLIF(t.external_no, '') AS external_no,
+        ${PAID} AS paid, ${OPEN} AS open, NULLIF(t.external_no, '') AS external_no,
         ${STATUS} AS charge_status${namesOf({ client: "t.client_id", staff: "t.staff_id", institution: "t.institution_account_id" })}`,
       search: clientSearchSql("c"),
       name: "t.charged_on",
@@ -265,7 +280,42 @@ const billingModule = (
     const { quantity } = data.db
       .prepare("SELECT quantity FROM practice_usage WHERE id = ?")
       .get(usageId) as { quantity: number };
-    return Math.round((row.total * 10_000) / quantity);
+    // Before what was taken off the whole work: that is taken off once more.
+    const price = row.total + (row.whole_discount ?? 0);
+    return Math.round((price * 10_000) / quantity);
+  });
+  const usedIn = data.db.prepare(
+    "SELECT id FROM practice_usage WHERE encounter_id = ? AND status = 'live' AND deleted_at IS NULL"
+  );
+  /** What an encounter charged of its own; what the desk or a plan charged has its own discount. */
+  const chargedIn = (encounterId: string): readonly ChargeRow[] =>
+    [
+      { type: encounter, id: encounterId },
+      ...(usedIn.all(encounterId) as { id: string }[]).map(({ id }) => ({
+        type: USAGE,
+        id,
+      })),
+    ].flatMap(charges.ofSource);
+  hooks.takenOff.push((encounterId) => {
+    const parts = chargedIn(encounterId).map(wholeDiscount);
+    const [first] = parts;
+    const rate = first?.rate ?? null;
+    if (rate !== null && parts.every((part) => part?.rate === rate))
+      return { rate: rate as Pct2 };
+    const amount = chargedIn(encounterId).reduce(
+      (sum, row) => sum + (row.whole_discount ?? 0),
+      0
+    );
+    return amount === 0 ? null : { amount: amount as Kurus };
+  });
+  hooks.takeOff.push((encounterId, discount) => {
+    charges.takeOff(
+      chargedIn(encounterId)
+        .filter(charges.isFree)
+        .map(({ id }) => id),
+      discount,
+      { isBeside: true }
+    );
   });
   hooks.events.on(
     "practice.encounter.reopened",
@@ -297,7 +347,9 @@ const billingModule = (
           taken === undefined
             ? item.unit_price
             : rescale(taken.unit_price, 4, 2),
-        discount: taken?.discount ?? item.discount,
+        ...(taken === undefined
+          ? plans.discountsOf(item)
+          : { discount: ownDiscount(taken), whole: wholeDiscount(taken) }),
         source,
         staff: staffId,
       });
@@ -477,7 +529,12 @@ const billingModule = (
       document: "charge",
       documentId: chargeId,
       number: "",
-      label: takenBack(nameOf(row.product_id), isReversal),
+      label: takenBack(
+        row.discount === 0
+          ? nameOf(row.product_id)
+          : `${nameOf(row.product_id)} · ${discountName(discountSaid(row))} ${lira(row.discount)}`,
+        isReversal
+      ),
     };
   });
   hooks.fileUses.push(
@@ -507,7 +564,7 @@ const billingModule = (
       ).map(({ total, ...entry }) => ({
         ...entry,
         kind: "charge",
-        detail: `${formatMoney(total as never, { symbol: false })} TL`,
+        detail: lira(total as number),
       })),
   });
 
@@ -587,17 +644,21 @@ const billingModule = (
         input: z.object({ charge: id }),
         run: ({ charge }) => {
           const row = charges.get(charge);
+          const file = needFile(world, row.client_id);
           return {
             id: row.id,
             version: row.version,
-            client: row.client_id,
-            clientName: needFile(world, row.client_id).display_name,
+            /** Null: sold to whoever has no file (Kayıtsız müşteri). */
+            client: file.source === WALK_IN ? null : row.client_id,
+            clientName: file.display_name,
             what: nameOf(row.product_id),
             on: row.charged_on,
             quantity: row.quantity / 10_000,
             // In kuruş, as it is charged and changed.
             unitPrice: rescale(row.unit_price, 4, 2),
             discount: row.discount,
+            /** As it was said: an amount, or a share. */
+            discountSaid: discountSaid(row),
             total: row.total,
             institution: row.institution_account_id,
             institutionName:
@@ -706,13 +767,37 @@ const billingModule = (
         input: z.object({
           charge: id,
           price: z.number().int().min(0).max(100_000_000_000).optional(),
-          discount: z.number().int().min(0).optional(),
+          /** All that is taken off it, in the place of every discount before. */
+          discount: discountInput.optional(),
           institution: id.nullable().optional(),
         }),
         write: true,
-        run: ({ charge, ...patch }) => {
-          charges.change(charge, patch);
+        run: ({ charge, discount, ...patch }) => {
+          refuseWalkIn(world, charges.get(charge).payer_account_id);
+          charges.change(
+            charge,
+            discount === undefined
+              ? patch
+              : { ...patch, discount: 0, whole: null }
+          );
+          // Once more, on the price as it is now.
+          if (discount !== undefined && discount !== null)
+            charges.takeOff([charge], discount);
           return { id: charge };
+        },
+      }),
+      /** İskonto uygula: off the whole of the work chosen, in the place of what was taken before. */
+      "billing.discount.set": operation({
+        input: z.object({
+          charges: z.array(id).min(1, "Ücret seçin.").max(200),
+          discount: discountInput,
+        }),
+        write: true,
+        run: ({ charges: chosen, discount }) => {
+          for (const each of chosen)
+            refuseWalkIn(world, charges.get(each).payer_account_id);
+          charges.takeOff(chosen, discount);
+          return { charges: chosen };
         },
       }),
       "billing.charge.cancel": operation({

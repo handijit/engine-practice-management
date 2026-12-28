@@ -44,6 +44,7 @@ const fileSelect = (alias: string): string => `${alias}.file_no AS file_no,
   NULLIF(${alias}.source, '') AS source_channel,
   NULLIF(${alias}.alert_note, '') AS alert_note,
   ${alias}.primary_staff_id AS primary_staff,
+  (SELECT s.name FROM employee_staff s WHERE s.id = ${alias}.primary_staff_id) AS primary_staff_name,
   ${lastVisitSql(alias)} AS last_visit`;
 
 /** A file's relatives by their cards, each bond that lives. */
@@ -186,7 +187,8 @@ const animalRecord = (world: PracticeWorld): RecordService => {
       NULLIF(c.phone_e164, '') AS owner_phone, t.birth_date AS birth_date,
       t.species AS species, NULLIF(t.breed, '') AS breed, t.neutered AS neutered,
       NULLIF(t.color, '') AS color, NULLIF(t.microchip, '') AS microchip,
-      NULLIF(t.passport_no, '') AS passport_no, ${fileSelect("t")}`,
+      NULLIF(t.passport_no, '') AS passport_no,
+      (SELECT b.debit - b.credit FROM party_balance b WHERE b.account_id = t.account_id) AS balance, ${fileSelect("t")}`,
     search: clientSearchSql("t"),
     name: "t.display_name_sort",
     sorts: { owner: "c.name_sort", file_no: "t.file_no", species: "t.species" },
@@ -265,7 +267,8 @@ const dossierRecord = ({ data }: PracticeWorld): RecordService => {
       table: PRACTICE_TABLE.client,
       joins: "JOIN party_contact c ON c.id = t.contact_id",
       select: `t.display_name AS name, t.file_no AS file_no, t.kind AS client_kind,
-        CASE WHEN t.kind = 'animal' THEN c.name END AS owner_name`,
+        CASE WHEN t.kind = 'animal' THEN c.name END AS owner_name,
+        NULLIF(c.phone_e164, '') AS phone`,
       search: clientSearchSql("t"),
       name: "t.display_name_sort",
       sorts: { file_no: "t.file_no" },

@@ -41,6 +41,7 @@ import { useState } from "react";
 
 import {
   day as dayColumn,
+  phone,
   state,
   text,
   textOf,
@@ -530,13 +531,17 @@ const CalendarLists = ({
                   onClick: () => setEditing("new"),
                 },
                 columns: [
-                  ref("client", term("client"), "client"),
+                  {
+                    ...ref("client", term("client"), "client"),
+                    isAlwaysVisible: true,
+                  },
                   ref("service", term("service"), "service"),
-                  ref("staff", term("staff"), "employee"),
+                  state("waitlist_status", WAITLIST_STATUSES, WAITING_TONES),
+                  phone(),
                   dayColumn("wanted_from", "Bu günden"),
                   dayColumn("wanted_to", "Bu güne"),
+                  ref("staff", term("staff"), "employee"),
                   text("note", "Not"),
-                  state("waitlist_status", WAITLIST_STATUSES, WAITING_TONES),
                   {
                     key: "actions",
                     srLabel: "İşlemler",

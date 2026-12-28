@@ -5,6 +5,7 @@ import {
 import { createStore } from "@handijitcom/data/sqlite";
 
 import { PRACTICE_TABLE } from "./schema";
+import { WALK_IN } from "./walk-in";
 import type { PracticeWorld } from "./world";
 
 /** A file as the modules that hang on it read it. */
@@ -23,6 +24,8 @@ type ClientFile = {
   readonly microchip: string;
   /** The written warning (an allergy), as it is kept: shown, never read into. */
   readonly alert_note: string;
+  /** How the file came to be. */
+  readonly source: string;
 };
 
 /** The live file of an id; refuses one that is gone. */
@@ -30,7 +33,10 @@ const needFile = (
   { data }: Pick<PracticeWorld, "data">,
   clientId: string
 ): ClientFile => {
-  const file = createStore(data, PRACTICE_TABLE.client).get(clientId);
+  const files = createStore(data, PRACTICE_TABLE.client);
+  const removed = files.get(clientId, { deleted: true });
+  // The file of whoever has none is kept as a removed one, which no list shows.
+  const file = removed?.["source"] === WALK_IN ? removed : files.get(clientId);
   if (file === undefined)
     throw practiceError("NOT_FOUND", "Dosya bulunamadı; silinmiş olabilir.");
   return file as unknown as ClientFile;

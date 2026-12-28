@@ -42,6 +42,17 @@ All notable changes to this package are documented here. The format follows
 - A paper's file is called by whose it is, what it is and its number or days ("ayse-demir-hesap-dokumu-…"), the PDF and
   the Excel file alike. It never says a plan's own title, a service or a diagnosis. Needs app-kit 8.32.0.
 - The practice's bank accounts (Ayarlar › Kurum bilgisi) are printed under an institution's statement.
+- "İskonto" on the whole of a work, as an amount or a share ("%10"): on a charge or several, on a plan, at an encounter's
+  end and at a sale; written in the list's own cell too. It adds to the discounts of the lines, never passes the total,
+  and is said under the lines of the invoice, the quote and the plan's paper (`billing.discount.set`,
+  `plans.discount.set`; migration step 9). The sums of the works before stay as they were.
+- "Borç yaz" on the page of a client, an owner or an institution: a debt that comes from no work, with its day and what
+  it is for. It is corrected and deleted from the statement, and either is taken back (`party.charge`, `.open`,
+  `.change`, `.reverse`). Needs app-kit 8.32.0.
+- "Kayıtsız müşteri" at "Ürün sat": something sold to whoever has no file is paid at once and leaves no debt
+  (`stock.sell`: `client: null` and `method`). "Ürün sat" is on the stock's page too.
+- The lists say more: who, their phone, what was done, the amount, what is paid and what is left.
+- A day end 1.000 TL or more away from the count is asked about (`large_difference`).
 - `lowerText`: a name inside a sentence keeps its abbreviations ("Yeni BEP").
 
 ### Changed
@@ -65,6 +76,9 @@ All notable changes to this package are documented here. The format follows
 - A collection suggests what is owed now, and pays it before the instalments of the months to come.
 - The instalments of a plan can be cancelled with payments made; the dialog says what stays owed.
 - An account shows what was cancelled and the line that took it back; the printed statement does not.
+- "Kullanım yaz" asks for no price; what is sold is written with "Ürün sat". The usages before keep theirs.
+- "Branş" is no longer asked of the staff; what was written before is still on the person's page.
+- `billing.charge.change`: `discount` is an amount or a share (`Discount`), or null.
 - "VAT column" is no longer a choice of a quote's paper: VAT is said once, under the lines, on every paper.
 - A receipt written by mistake is taken back though the till no longer has the money.
 

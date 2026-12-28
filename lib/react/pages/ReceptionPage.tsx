@@ -7,7 +7,15 @@ import type { StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { count, day, state, text, textOf, useRefColumn } from "../columns";
+import {
+  count,
+  day,
+  money,
+  state,
+  text,
+  textOf,
+  useRefColumn,
+} from "../columns";
 import type { Column } from "../columns";
 import { AdmitDialog } from "../dialogs/admit";
 import { useHolders, useStaff } from "../dialogs/booking";
@@ -330,25 +338,14 @@ const ReceptionPage = ({
   const again = (): void => setRevision((round) => round + 1);
   const today = { from: todayIso(), to: todayIso() };
   const columns: readonly Column[] = [
+    { ...refColumn("client", term("client"), "client"), isAlwaysVisible: true },
+    text("services", term("service.plural")),
+    money("client_share", "Ödeyeceği"),
+    state("reception_status", RECEPTION_STATUSES, RECEPTION_TONES),
     { ...count("queue_no", "Sıra no"), isAlwaysVisible: true },
     text("arrived_time", "Geliş"),
-    {
-      ...refColumn("client", term("client"), "client"),
-      isAlwaysVisible: true,
-    },
     refColumn("staff", term("staff"), "employee"),
-    text("services", term("service.plural")),
     text("institution_name", term("institution")),
-    {
-      key: "client_share",
-      label: "Ödeyeceği",
-      isMoney: true,
-      render: (row) =>
-        typeof row["client_share"] === "number"
-          ? formatMoney(row["client_share"])
-          : "–",
-    },
-    state("reception_status", RECEPTION_STATUSES, RECEPTION_TONES),
   ];
   const step = (
     label: string,
