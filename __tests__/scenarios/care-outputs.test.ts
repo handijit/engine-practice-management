@@ -76,7 +76,8 @@ describe("what a client takes home", () => {
     const read = (encounter: string) =>
       call<{ weight: unknown }>("encounters.get", { encounter }).weight;
     expect(read(first)).toBeNull();
-    expect(print("prescription-note", first)).toContain("KİLO –");
+    // Not weighed, there is no box for it.
+    expect(print("prescription-note", first)).not.toContain("KİLO");
     const kilo = add("forms.measure-type", {
       name: "Kilo",
       code: "kilo",

@@ -48,7 +48,7 @@ type Route =
       readonly tab?: CalendarTab;
       readonly date?: string;
     }
-  | { readonly view: "encounter"; readonly id: string }
+  | { readonly view: "encounter"; readonly id: string; readonly tab?: string }
   | { readonly view: "clients"; readonly tab?: ClientsTab }
   | { readonly view: "client"; readonly id: string; readonly tab?: string }
   | {
@@ -61,10 +61,14 @@ type Route =
   | { readonly view: "owner"; readonly id: string; readonly tab?: string }
   | { readonly view: "institution"; readonly id: string; readonly tab?: string }
   | { readonly view: "procedure"; readonly id: string }
-  | { readonly view: "form"; readonly id: string }
-  | { readonly view: "form-template"; readonly id: string }
-  | { readonly view: "employee"; readonly id: string }
-  | { readonly view: "service"; readonly id: string }
+  | { readonly view: "form"; readonly id: string; readonly tab?: string }
+  | {
+      readonly view: "form-template";
+      readonly id: string;
+      readonly tab?: string;
+    }
+  | { readonly view: "employee"; readonly id: string; readonly tab?: string }
+  | { readonly view: "service"; readonly id: string; readonly tab?: string }
   | { readonly view: "disposal"; readonly id: string }
   | { readonly view: "reception"; readonly tab?: ReceptionTab }
   | { readonly view: "labwork"; readonly tab?: LabWorkTab }

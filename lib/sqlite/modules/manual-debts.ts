@@ -101,6 +101,8 @@ const manualDebtsModule = (world: PracticeWorld): OperationTable => {
         description === "" ? "Borç" : `Borç · ${description}`,
         isReversal
       ),
+      type: takenBack("Borç", isReversal),
+      description,
     };
   });
 
@@ -159,4 +161,4 @@ const manualDebtsModule = (world: PracticeWorld): OperationTable => {
   });
 };
 
-export { manualDebtsModule };
+export { DEBT_TYPE, manualDebtsModule };

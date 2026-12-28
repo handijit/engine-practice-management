@@ -117,7 +117,11 @@ const createAccounts = ({
           rows: statement.rows.map((row) => {
             if (row.document !== "charge") return row;
             const { name } = ofCharge.get(row.documentId) as { name: string };
-            return { ...row, label: `${name} · ${row.label}` };
+            return {
+              ...row,
+              label: `${name} · ${row.label}`,
+              about: { label: name },
+            };
           }),
         };
   const chargesOn = data.db.prepare(
@@ -141,7 +145,18 @@ const createAccounts = ({
       const name = hooks.statementSources.get(CHARGE_TYPE)?.(charge, {
         ...(isCancelled && amount < 0 ? { isReversal: true } : {}),
       } as never);
-      return { charge, amount, isCancelled, label: name?.label ?? "" };
+      return {
+        charge,
+        amount,
+        isCancelled,
+        name: {
+          label: name?.label ?? "",
+          ...(name?.type === undefined ? {} : { type: name.type }),
+          ...(name?.description === undefined
+            ? {}
+            : { description: name.description }),
+        },
+      };
     });
   const plansOf = data.db.prepare(
     `SELECT id FROM billingschedule_plan

@@ -11,8 +11,8 @@ type ChargeChange = {
   /** Below zero when less is owed. */
   readonly amount: number;
   readonly isCancelled: boolean;
-  /** What the charge is called; one taken back says so. */
-  readonly label: string;
+  /** What the charge is called, what it is and what was done; one taken back says so. */
+  readonly name: Pick<CustomerStatementRow, "description" | "label" | "type">;
 };
 
 const signed = ({ credit, debit }: CustomerStatementRow): number =>
@@ -58,7 +58,7 @@ const foldDay = (
     moved.delete(charge);
     const change = real.get(charge);
     if (change === undefined || change.amount === 0) return [];
-    const { amount, isCancelled, label } = change;
+    const { amount, isCancelled, name } = change;
     return [
       {
         id: `${charge}|${date}`,
@@ -66,7 +66,7 @@ const foldDay = (
         document: "charge",
         documentId: charge,
         number: "",
-        label,
+        ...name,
         debit: Math.max(0, amount) as Kurus,
         credit: Math.max(0, -amount) as Kurus,
         balance: 0 as Kurus,

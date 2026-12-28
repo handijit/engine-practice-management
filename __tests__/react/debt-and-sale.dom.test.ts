@@ -46,7 +46,8 @@ test("writes a debt from the file's page, corrects it and deletes it from the st
   expect(owes()).toBe(tl(500));
   fireEvent.click(screen.getByRole("tab", { name: "Hesap" }));
   await settle();
-  await click(/Eski defterden/u);
+  // It has no number of its own: its row opens it.
+  fireEvent.click(screen.getByText("Eski defterden"));
   await settle();
   expect(screen.getByTestId("debt-drawer").textContent).toContain("500,00");
   await click("Düzelt");

@@ -70,12 +70,17 @@ const labworkModule = (
   const { bridge, data, hooks, operations, outputs, program, services } = world;
   const { clock } = world;
 
-  hooks.statementSources.set(LAB_TYPE, (orderId, { isReversal }) => ({
-    document: "labwork",
-    documentId: orderId,
-    number: "",
-    label: takenBack(labwork.need(orderId).work_type, isReversal),
-  }));
+  hooks.statementSources.set(LAB_TYPE, (orderId, { isReversal }) => {
+    const { work_type: work } = labwork.need(orderId);
+    return {
+      document: "labwork",
+      documentId: orderId,
+      number: "",
+      label: takenBack(work, isReversal),
+      type: takenBack(program.term("labOrder"), isReversal),
+      description: work,
+    };
+  });
   hooks.timeline.push({
     kind: "labwork",
     get label() {

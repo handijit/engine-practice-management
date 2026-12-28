@@ -53,12 +53,21 @@ All notable changes to this package are documented here. The format follows
   (`stock.sell`: `client: null` and `method`). "Ürün sat" is on the stock's page too.
 - The lists say more: who, their phone, what was done, the amount, what is paid and what is left.
 - A day end 1.000 TL or more away from the count is asked about (`large_difference`).
+- A receipt says the payer's phone and what the money is for ("Ne için": the works it closed, and whose they are when
+  somebody else pays). A plan's paper says the person's phone and its day. No paper has a box with nothing in it.
+- An account's statement says of each row what it is, its number, whose it is where the account pays for several, what was
+  done and how the money came; what was paid is written below zero. The screen, the paper and Excel have the same columns.
+  Needs domain-party 1.28.0.
 - `lowerText`: a name inside a sentence keeps its abbreviations ("Yeni BEP").
 
 ### Changed
 
+- The open tab of a service's, a member of staff's, a form's, a form template's and an encounter's page is in its route
+  (`tab`), as on the other pages: "Geri" comes back to it.
+- Takvim is one page: the appointments stand under the same row of tabs as the waiting list, the places and the rules,
+  so that a count stays where it is on every tab, and is read again after an appointment changes.
 - An account and an institution's statement open with everything there is, the newest first; the days are chosen when
-  wanted, one end alone too, and what was carried over is said only then (`billing.institution.statement`, `.print`:
+  wanted (Bugün, Bu ay, Geçen ay, Bu yıl, Geçen yıl or two days, one end alone too), and what was carried over is said only then (`billing.institution.statement`, `.print`:
   `from` and `to` optional).
 - In an account's statement, on paper and in Excel, work paid in instalments stands on its own day at its own amount.
   The move of its debt to the instalments and back, which adds up to nothing, is not shown; a price that changed is. The
@@ -84,9 +93,13 @@ All notable changes to this package are documented here. The format follows
 
 ### Fixed
 
+- A choice says a price only where money is written: a charge, a sale, a package, an encounter's end, a plan. It no longer
+  stands in the procedure's consent, an appointment, the wanted papers, the stock's use and the receiving of goods.
 - An encounter opened again keeps what was done: its services, the price, the discount, the payer and the payment day
-  written by hand, and the products it had used with their prices. Until now the next end wrote the price list's, or
-  nothing (migration step 9: `practice_encounter.supplies_json`).
+  written by hand, and the products it had used with their prices. In every version published so far the next end wrote
+  the price list's of that moment, or nothing (migration step 9: `practice_encounter.supplies_json`). Work charged at the
+  list's price keeps the price of its own day too, though the list changed meanwhile, unless another institution pays.
+  What was charged before is not touched.
 - The service an encounter is named after is offered when nothing else says what was done.
 - A price agreed again in a plan's new version changes the instalments and the debt too; they stayed at the old price.
 - Work whose debt its instalments wrote is not counted again in what an encounter's end says is owed.

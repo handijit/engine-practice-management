@@ -211,7 +211,13 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
           />
         );
       case "encounter":
-        return <EncounterPage key={route.id} id={route.id} />;
+        return (
+          <EncounterPage
+            key={route.id}
+            id={route.id}
+            {...(route.tab === undefined ? {} : { tab: route.tab })}
+          />
+        );
       case "clients":
         return (
           <ClientsPage
@@ -257,13 +263,37 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
       case "procedure":
         return <ProcedurePage key={route.id} id={route.id} />;
       case "form":
-        return <FormPage key={route.id} id={route.id} />;
+        return (
+          <FormPage
+            key={route.id}
+            id={route.id}
+            {...(route.tab === undefined ? {} : { tab: route.tab })}
+          />
+        );
       case "form-template":
-        return <TemplatePage key={route.id} id={route.id} />;
+        return (
+          <TemplatePage
+            key={route.id}
+            id={route.id}
+            {...(route.tab === undefined ? {} : { tab: route.tab })}
+          />
+        );
       case "employee":
-        return <EmployeePage key={route.id} id={route.id} />;
+        return (
+          <EmployeePage
+            key={route.id}
+            id={route.id}
+            {...(route.tab === undefined ? {} : { tab: route.tab })}
+          />
+        );
       case "service":
-        return <ServicePage key={route.id} id={route.id} />;
+        return (
+          <ServicePage
+            key={route.id}
+            id={route.id}
+            {...(route.tab === undefined ? {} : { tab: route.tab })}
+          />
+        );
       case "disposal":
         return <DisposalPage key={route.id} id={route.id} />;
       case "reception":

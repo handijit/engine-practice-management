@@ -314,6 +314,8 @@ const registerOutputs = (
     }),
   });
 
+  /** Whose work a row is, where the account pays for several. */
+  const aboutLabel = program.term("client");
   /** An account's statement (ORTAK section 17): a person's, an owner's or an institution's. */
   const statementOf = (accountId: string, params: unknown) => {
     const range = read(
@@ -333,14 +335,19 @@ const registerOutputs = (
         ...(range.from === undefined ? {} : { from: range.from }),
         ...(range.to === undefined ? {} : { to: range.to }),
       }),
-      customer: { name: contact.name, phone: contact.phoneE164 || null },
+      customer: {
+        name: contact.name,
+        phone: contact.phoneE164 || null,
+      },
       today: clock.today(),
     };
   };
   outputs.register({
     code: "account-statement",
     layouts: {
-      A4: withInstalments(accountStatementTemplate({ partyLabel: "Ad" })),
+      A4: withInstalments(
+        accountStatementTemplate({ partyLabel: "Ad", aboutLabel })
+      ),
     },
     data: (accountId, company, params) => {
       const asked = statementOf(accountId, params);
@@ -356,7 +363,7 @@ const registerOutputs = (
     excel: (accountId, params) => {
       const asked = statementOf(accountId, params);
       const { instalments } = asked.statement;
-      const { tables } = accountStatementFile(asked);
+      const { tables } = accountStatementFile({ ...asked, aboutLabel });
       return instalments.length === 0
         ? { tables }
         : {

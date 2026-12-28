@@ -176,7 +176,7 @@ const billingModule = (
         price,
         quantity,
         service,
-        terms: { discount, dueOn, givenPrice, institution } = {},
+        terms: { discount, dueOn, givenPrice, institution, listed } = {},
       } of done) {
         const work = {
           client: clientId,
@@ -193,6 +193,7 @@ const billingModule = (
           charges.post({
             ...work,
             price,
+            listed,
             discount,
             institution,
             quantity: quantity - covered - charged,
@@ -271,7 +272,8 @@ const billingModule = (
       termsIn(source) ??
       // Taken off by hand, it does not come back with the next end.
       (charges.lastTaken(source, service) === undefined ? {} : { price: 0 });
-    const { price: givenPrice } = termsIn(givenSource(encounterId)) ?? {};
+    const given = termsIn(givenSource(encounterId));
+    const givenPrice = given?.price ?? given?.listed?.price;
     return { ...own, ...(givenPrice === undefined ? {} : { givenPrice }) };
   });
   hooks.usagePrice.push((usageId) => {
@@ -525,16 +527,17 @@ const billingModule = (
   // --- What the others read of it -------------------------------------------------------------
   hooks.statementSources.set(CHARGE_TYPE, (chargeId, { isReversal }) => {
     const row = charges.get(chargeId);
+    const work =
+      row.discount === 0
+        ? nameOf(row.product_id)
+        : `${nameOf(row.product_id)} · ${discountName(discountSaid(row))} ${lira(row.discount)}`;
     return {
       document: "charge",
       documentId: chargeId,
       number: "",
-      label: takenBack(
-        row.discount === 0
-          ? nameOf(row.product_id)
-          : `${nameOf(row.product_id)} · ${discountName(discountSaid(row))} ${lira(row.discount)}`,
-        isReversal
-      ),
+      label: takenBack(work, isReversal),
+      type: takenBack(program.term("charge"), isReversal),
+      description: work,
     };
   });
   hooks.fileUses.push(

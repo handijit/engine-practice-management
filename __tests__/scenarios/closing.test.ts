@@ -117,12 +117,115 @@ describe("an encounter opened again to correct its note", () => {
       debts: [{ dueOn: "2027-02-01" }],
     });
 
-    // Once more, and the price is said to be the list's.
+    // Once more, and the price is said to be the list's: the discount is of the whole work and has a
+    // box of its own, so it stays until it is taken off there.
+    const atList = [{ service: clinic.exam.id, quantity: 1, price: null }];
     clinic.reopen(visit);
-    clinic.close(visit, [
-      { service: clinic.exam.id, quantity: 1, price: null },
-    ]);
+    clinic.close(visit, atList);
+    expect(clinic.owes()).toBe(tl(950));
+    clinic.reopen(visit);
+    clinic.call("encounters.close", {
+      encounter: visit,
+      services: atList,
+      discount: null,
+    });
     expect(clinic.owes()).toBe(tl(1000));
+  });
+
+  it("keeps the price of its own day, whatever the list became since", () => {
+    const clinic = openClinic();
+    const { add, exam } = clinic;
+    const control = clinic.service("Kontrol", 400);
+    const visit = clinic.begin();
+    // One price written by hand, the other the list's; 100 TL off the whole of it.
+    clinic.call("encounters.close", {
+      encounter: visit,
+      services: [
+        { service: exam.id, quantity: 1, price: tl(900) },
+        { service: control.id, quantity: 1 },
+      ],
+      discount: { amount: tl(100) },
+    });
+    expect(clinic.owes()).toBe(tl(1200));
+    const relist = (lira: number): void => {
+      for (const { id } of [exam, control])
+        add("services.service", {
+          id,
+          version: clinic.get("services.service", id).version,
+          sale_price: lira * 10_000,
+        });
+    };
+    const standing = (): unknown[] =>
+      clinic
+        .charges()
+        .map(
+          ({
+            product_id: product,
+            unit_price: price,
+            total,
+            whole_discount: part,
+          }) => [product, price, total, part]
+        )
+        .toSorted();
+    const before = standing();
+    for (const raise of [0, 200]) {
+      clinic.reopen(visit);
+      const start = clinic.start({ encounter: visit });
+      expect(start.services).toMatchObject([
+        { service: exam.id, price: tl(900) },
+        { service: control.id },
+      ]);
+      expect(start).toMatchObject({ discount: { amount: tl(100) } });
+      // The list changes once more while it is open.
+      relist(700 + raise);
+      // What the step shows before it is pressed is what it writes.
+      expect(
+        clinic.preview({
+          encounter: visit,
+          services: start.services.map(({ service, quantity }) => ({
+            service,
+            quantity,
+          })),
+        })
+      ).toMatchObject({
+        client: tl(1200),
+        discount: tl(100),
+      });
+      clinic.closeAgain(visit);
+      expect(clinic.owes()).toBe(tl(1200));
+      expect(standing()).toEqual(before);
+    }
+  });
+
+  it("takes a line's own discount and the whole one off once each", () => {
+    const clinic = openClinic();
+    const visit = clinic.begin();
+    clinic.close(visit, [{ service: clinic.exam.id, quantity: 1 }]);
+    const [charge] = clinic.charges() as [Row];
+    clinic.call("billing.charge.change", {
+      charge: charge.id,
+      discount: { amount: tl(150) },
+    });
+    // As it was kept before there was a discount of the whole work: the line's own.
+    clinic
+      .engine()
+      .data.db.exec(
+        "UPDATE practice_charge SET whole_discount = NULL, whole_rate = NULL"
+      );
+    clinic.reopen(visit);
+    clinic.call("encounters.close", {
+      encounter: visit,
+      services: [{ service: clinic.exam.id, quantity: 1 }],
+      discount: { rate: 1000 },
+    });
+    // 1.000 − 150 = 850, and a tenth of it.
+    const owed = tl(765);
+    expect(clinic.owes()).toBe(owed);
+    for (const discounted of [owed, owed]) {
+      clinic.reopen(visit);
+      clinic.closeAgain(visit);
+      expect(clinic.owes()).toBe(discounted);
+    }
   });
 
   it("does not bring back a charge taken off by hand", () => {

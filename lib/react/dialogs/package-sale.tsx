@@ -77,6 +77,7 @@ const PackageSaleDialog = ({
         <FormGridItem span={12}>
           <RecordChoice
             channel="services.package"
+            isPriced
             filters={{ active: true }}
             label={term("package")}
             placeholder="Ad"
@@ -191,6 +192,7 @@ const GrantDialog = ({
         <FormGridItem span={12}>
           <RecordChoice
             channel="services.service"
+            isPriced
             label={term("service")}
             placeholder="Ad ya da kod"
             value={service}

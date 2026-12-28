@@ -105,7 +105,7 @@ const registerCareOutputs = (
 
   const weightText = (weight: Weight | null): string =>
     weight === null
-      ? "–"
+      ? ""
       : `${(weight.value / 10_000).toLocaleString("tr-TR")} ${weight.unit}`;
 
   // --- The visit -------------------------------------------------------------------------------

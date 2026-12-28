@@ -682,12 +682,17 @@ type Dialog =
   | "reopen";
 
 /** Görüşme: written while the person is there, closed with what was done, then paid. */
-const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
+const EncounterPage = ({
+  id,
+  tab = "notes",
+}: {
+  readonly id: string;
+  readonly tab?: string;
+}): ReactElement => {
   const { call, print, profile, term } = useEngine();
   const navigation = useNavigation<Route>();
   const open = useOpen();
   const slots = useSlots();
-  const [tab, setTab] = useState("notes");
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [sectorDialog, setSectorDialog] = useState<string | null>(null);
   const save = useSave();
@@ -913,7 +918,9 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
             : {})}
         actions={actions}
         activeTabId={tab}
-        onTabChange={setTab}
+        onTabChange={(to) =>
+          navigation.replace({ view: "encounter", id, tab: to })
+        }
         isLoading={load.isLoading && encounter === null}
         error={load.error}
         onRetry={load.reload}

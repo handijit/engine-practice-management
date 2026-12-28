@@ -58,10 +58,15 @@ type EmployeeRow = Row & {
 const CARD_FIELDS = ["name", "title", "phone", "hired_on", "note"] as const;
 
 /** Uzman: the card with the hours, whose files are theirs, and their leaving. */
-const EmployeePage = ({ id }: { readonly id: string }): ReactElement => {
+const EmployeePage = ({
+  id,
+  tab = "card",
+}: {
+  readonly id: string;
+  readonly tab?: string;
+}): ReactElement => {
   const { call, lower, print, profile, term } = useEngine();
   const navigation = useNavigation<Route>();
-  const [tab, setTab] = useState("card");
   const [dialog, setDialog] = useState<
     "card" | "hours" | "leave" | "remove" | null
   >(null);
@@ -151,7 +156,9 @@ const EmployeePage = ({ id }: { readonly id: string }): ReactElement => {
               ]
         }
         activeTabId={tab}
-        onTabChange={setTab}
+        onTabChange={(to) =>
+          navigation.replace({ view: "employee", id, tab: to })
+        }
         isLoading={load.isLoading && person === null}
         error={load.error}
         onRetry={load.reload}

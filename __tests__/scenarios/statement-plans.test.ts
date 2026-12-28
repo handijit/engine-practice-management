@@ -9,6 +9,9 @@ import { DAY, openPractice, tl } from "../support/practice";
 import type { Practice, Values } from "../support/practice";
 
 type Line = {
+  readonly type: string;
+  readonly no?: string;
+  readonly description: string;
   readonly date: string;
   readonly label: string;
   readonly debit: number;
@@ -267,13 +270,13 @@ describe("work that is paid in instalments", () => {
       .replace(/\s+/gu, " ");
     expect(body).not.toContain("geri alındı");
     for (const text of [
-      "Paket 3.200,00",
+      "Ücret Paket 3.200,00",
+      "Tahsilat TH-2026-000001 Nakit −700,00",
       "TAKSİTLER",
       "bu tutarlar borca ayrıca eklenmez",
     ])
       expect(body).toContain(text);
-    for (const { label } of [...rows, ...instalments])
-      expect(body).toContain(label);
+    for (const { label } of instalments) expect(body).toContain(label);
     const { tables } = call<{
       tables: { name: string; rows: unknown[][] }[];
     }>("outputs.excel", item);
@@ -281,14 +284,27 @@ describe("work that is paid in instalments", () => {
       { rows: unknown[][] },
       { name: string; rows: unknown[][] },
     ];
-    // The first row of the sheet is what was carried over.
+    // Nothing was carried over, and no row says so.
+    expect(sheet.rows).toEqual([
+      [expect.any(String), "Ücret", "", "Paket", 3200, null, 3200],
+      [
+        expect.any(String),
+        "Tahsilat",
+        "TH-2026-000001",
+        "Nakit",
+        null,
+        -700,
+        2500,
+      ],
+    ]);
     expect(
-      sheet.rows
-        .slice(1)
-        .map(([, label, debit, credit]) => [label, debit ?? 0, credit ?? 0])
-    ).toEqual(
-      rows.map(({ credit, debit, label }) => [label, debit / 100, credit / 100])
-    );
+      rows.map(({ balance, description, no, type }) => [
+        type,
+        no ?? "",
+        description,
+        balance / 100,
+      ])
+    ).toEqual(sheet.rows.map((row) => [row[1], row[2], row[3], row.at(-1)]));
     expect(plan.name).toBe("Taksitler (borcun içinde)");
     expect(plan.rows).toEqual(
       instalments.map(({ amount, dueOn, label, open, paid }) => [

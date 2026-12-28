@@ -499,11 +499,12 @@ const createEncounters = (
       ({ service, quantity, planItem = null, price: said }): KeptService => {
         const known = before.get(service);
         const price = said === undefined ? (known?.price ?? null) : said;
-        // A price said now is the whole price: a discount off the one before is not taken off it.
+        // A price said now is the whole price: a discount off the one before is not taken off it, and
+        // an empty one is the list's of today.
         const terms =
           said === undefined || known?.terms === undefined
             ? known?.terms
-            : { ...known.terms, discount: 0 };
+            : { ...known.terms, discount: 0, listed: undefined };
         const charged =
           planItem === null ? Math.min(deskOf(service), quantity) : 0;
         return {

@@ -15,6 +15,7 @@ import {
   INSTALMENT,
   PAYMENT,
   practiceError,
+  PAY_METHOD_OPTIONS,
 } from "@handijitcom/engine-practice-management";
 import { z } from "zod";
 
@@ -161,6 +162,10 @@ const paymentsModule = (
       documentId: row.id,
       number,
       label: takenBack([name, number].filter(Boolean).join(" "), isReversal),
+      type: takenBack(name, isReversal),
+      description:
+        PAY_METHOD_OPTIONS.find(({ value }) => value === row.method)?.label ??
+        "",
     };
   });
   hooks.statementSources.set(ACCRUAL_TYPE, (accrual, { isReversal }) => {
@@ -170,6 +175,8 @@ const paymentsModule = (
       documentId: plan,
       number: "",
       label: takenBack(label, isReversal),
+      type: takenBack("Taksit", isReversal),
+      description: label,
     };
   });
   hooks.timeline.push({

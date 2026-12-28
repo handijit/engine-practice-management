@@ -1,9 +1,11 @@
-import { formatDay } from "@handijitcom/app-kit";
+import { EVERY_DAY, formatDay } from "@handijitcom/app-kit";
+import type { Period } from "@handijitcom/app-kit";
 import { useLoad } from "@handijitcom/app-kit/program-react";
 import {
   ContentCard,
   Page as ScreenPage,
   PatternState,
+  PeriodPicker,
   Reference,
   TableCard,
   useNavigation,
@@ -12,8 +14,6 @@ import {
 import {
   Checkbox,
   DataTable,
-  DateRange,
-  Field,
   FormGrid,
   FormGridItem,
   formatMoney,
@@ -27,6 +27,7 @@ import { ExternalDocDialog } from "../dialogs/charge";
 import { InvoiceDraftDialog } from "../dialogs/invoice";
 import { RecordChoice, useEngine, useLoadOf, useOpen } from "../kit";
 import type { Named } from "../kit";
+import { chosenDays } from "../period";
 import type { Route } from "../routes";
 
 type StatementRow = {
@@ -49,12 +50,12 @@ type Statement = {
 };
 
 /** A month's days; every day there is when no month was asked for. */
-const daysOf = (asked?: string): { start: string; end: string } => {
-  if (asked === undefined) return { start: "", end: "" };
+const daysOf = (asked?: string): Period => {
+  if (asked === undefined) return EVERY_DAY;
   const [year, month] = asked.split("-").map(Number) as [number, number];
   return {
-    start: `${asked}-01`,
-    end: new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10),
+    from: `${asked}-01`,
+    to: new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10),
   };
 };
 
@@ -82,10 +83,7 @@ const StatementPage = ({
   );
   const institution = chosen ?? given.data;
   const account = institution?.id ?? null;
-  const days = {
-    ...(period.start === "" ? {} : { from: period.start }),
-    ...(period.end === "" ? {} : { to: period.end }),
-  };
+  const days = chosenDays(period);
   const statement = useLoadOf(
     () =>
       account === null
@@ -94,7 +92,7 @@ const StatementPage = ({
             account,
             ...days,
           }),
-    [account, period.start, period.end].join("|")
+    [account, period.from, period.to].join("|")
   );
   const reads = [given, statement];
   const rows = statement.data?.rows ?? [];
@@ -164,17 +162,7 @@ const StatementPage = ({
             />
           </FormGridItem>
           <FormGridItem span={6}>
-            <Field label="Dönem" hint="Boşken bütün zamanlar gösterilir.">
-              {({ id: field }) => (
-                <DateRange
-                  id={field}
-                  startLabel="Başlangıç"
-                  endLabel="Bitiş"
-                  value={period}
-                  onChange={setPeriod}
-                />
-              )}
-            </Field>
+            <PeriodPicker value={period} onChange={setPeriod} />
           </FormGridItem>
           <FormGridItem span={12}>
             <Checkbox

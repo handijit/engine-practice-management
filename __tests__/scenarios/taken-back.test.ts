@@ -283,6 +283,9 @@ it("is offered beside a done message for nothing else", () => {
   expect(offered.toSorted()).toEqual([
     "party.${record}:restore",
     "party.${subject}:restore",
+    // A debt that comes from no work: taken away again, or what it was before the change.
+    "party.charge.change",
+    "party.charge.reverse",
     "plans.entitlement.restore",
     "plans.item.retreat",
     "plans.item:restore",

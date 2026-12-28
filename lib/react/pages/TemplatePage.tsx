@@ -64,10 +64,15 @@ type Dialog =
 const COUNTED = ["choice", "measurement", "number", "scale", "yes_no"];
 
 /** Form şablonu: its questions as a draft, published as a version, and what is counted of it. */
-const TemplatePage = ({ id }: { readonly id: string }): ReactElement => {
+const TemplatePage = ({
+  id,
+  tab = "questions",
+}: {
+  readonly id: string;
+  readonly tab?: string;
+}): ReactElement => {
   const { call, print } = useEngine();
   const navigation = useNavigation<Route>();
-  const [tab, setTab] = useState("questions");
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const load = useLoad(async () => {
     const [template, draft, profile] = await Promise.all([
@@ -195,7 +200,9 @@ const TemplatePage = ({ id }: { readonly id: string }): ReactElement => {
         error={load.error}
         onRetry={load.reload}
         activeTabId={tab}
-        onTabChange={setTab}
+        onTabChange={(to) =>
+          navigation.replace({ view: "form-template", id, tab: to })
+        }
         testId="form-template"
         tabs={[
           {

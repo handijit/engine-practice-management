@@ -183,6 +183,7 @@ const ChargeAddDialog = ({
           <RecordChoice
             key={kind}
             channel={channel}
+            isPriced
             filters={{ active: true }}
             label={term(kind)}
             placeholder="Ad ya da kod"

@@ -106,10 +106,15 @@ const Filling = ({
 };
 
 /** Form: filled in on its own page, then read, scored and put beside the earlier ones. */
-const FormPage = ({ id }: { readonly id: string }): ReactElement => {
+const FormPage = ({
+  id,
+  tab = "answers",
+}: {
+  readonly id: string;
+  readonly tab?: string;
+}): ReactElement => {
   const { call, print } = useEngine();
   const navigation = useNavigation<Route>();
-  const [tab, setTab] = useState("answers");
   const [dialog, setDialog] = useState<"remove" | "reopen" | null>(null);
   const load = useLoad(async () => {
     const opened = await call<Opened>("forms.response.get", { id });
@@ -174,7 +179,7 @@ const FormPage = ({ id }: { readonly id: string }): ReactElement => {
         error={load.error}
         onRetry={load.reload}
         activeTabId={tab}
-        onTabChange={setTab}
+        onTabChange={(to) => navigation.replace({ view: "form", id, tab: to })}
         testId="form"
         tabs={[
           {

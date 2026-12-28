@@ -1,4 +1,5 @@
-import { formatDay, todayIso } from "@handijitcom/app-kit";
+import { EVERY_DAY, formatDay, todayIso } from "@handijitcom/app-kit";
+import type { Period } from "@handijitcom/app-kit";
 import { useLoad } from "@handijitcom/app-kit/program-react";
 import {
   AccountState,
@@ -7,11 +8,7 @@ import {
   TableCard,
   WriteButton,
 } from "@handijitcom/app-kit/react";
-import type {
-  AccountBalance,
-  StatementRange,
-  StatementRow,
-} from "@handijitcom/app-kit/react";
+import type { AccountBalance, StatementRow } from "@handijitcom/app-kit/react";
 import {
   Alert,
   DataTable,
@@ -33,11 +30,13 @@ import { PaymentDrawer } from "./dialogs/payment";
 import { useHolder } from "./holder";
 import { act, useEngine } from "./kit";
 import type { AccountNow, Named } from "./kit";
+import { chosenDays } from "./period";
 
 type StatementLine = Omit<StatementRow, "document"> & {
   readonly document: string;
   readonly documentId: string;
-  readonly label: string;
+  /** Its number; none where the document has none. */
+  readonly no?: string;
 };
 type Instalment = {
   readonly id: string;
@@ -48,14 +47,6 @@ type Instalment = {
   readonly paid: number;
   readonly open: number;
 };
-
-/** Every movement there is: whoever wants fewer days chooses them. */
-const ALL_TIME: StatementRange = { from: "", to: "" };
-/** The ends that were chosen; one left out is open. */
-const chosenDays = ({ from, to }: StatementRange): Partial<StatementRange> => ({
-  ...(from === "" ? {} : { from }),
-  ...(to === "" ? {} : { to }),
-});
 
 /** An account's state as app-kit draws it. */
 const balanceOf = (state: AccountNow | null): AccountBalance => ({
@@ -133,7 +124,7 @@ const AccountTab = ({
   const hasPackages = profile.isModuleOn("plans");
   const { holder, load: holding } = useHolder(account);
   const [shown, setShown] = useState<Shown | null>(null);
-  const [range, setRange] = useState<StatementRange>(ALL_TIME);
+  const [range, setRange] = useState<Period>(EVERY_DAY);
   const state = useLoad(
     () => call<AccountNow>("party.account.state", { account }),
     [account]
@@ -228,17 +219,18 @@ const AccountTab = ({
         </div>
       </ContentCard>
       <StatementTable
+        aboutLabel={term("client")}
         rows={(statement.data?.rows ?? []).map((line) => ({
           ...line,
           document: {
-            label: line.label,
+            label: line.no ?? "",
             ...(opens(line) === undefined
               ? {}
               : { onOpen: opens(line) as () => void }),
           },
         }))}
         // Without a first day there is nothing before it.
-        opening={range.from === "" ? undefined : statement.data?.opening}
+        opening={range.from === null ? undefined : statement.data?.opening}
         range={range}
         isSupplier={isSupplier}
         onRangeChange={setRange}
@@ -248,7 +240,7 @@ const AccountTab = ({
         error={statement.error}
         onRetry={statement.reload}
         emptyText={
-          range.from === "" && range.to === ""
+          range.from === null && range.to === null
             ? "Henüz hareket yok."
             : "Bu tarihler arasında hareket yok."
         }

@@ -4,8 +4,14 @@ import {
   sessionPrintData,
   treasuryTemplates,
 } from "@handijitcom/domain-treasury";
-import { OUTPUT_NAMES } from "@handijitcom/engine-practice-management";
+import { workText } from "@handijitcom/engine-kit/sqlite";
+import {
+  OUTPUT_NAMES,
+  PRACTICE_RECORD_TYPES,
+} from "@handijitcom/engine-practice-management";
 
+import { ACCRUAL_TYPE } from "./instalments";
+import { DEBT_TYPE } from "./modules/manual-debts";
 import type { PracticeWorld } from "./world";
 
 /** What each receipt is by law, said on it. */
@@ -16,12 +22,48 @@ const SENTENCES: Readonly<Record<string, string>> = {
     "Bu tutar bağlanma parasıdır ve toplam bedelden düşülür. Cayma parası değildir. Bu makbuz fatura yerine geçmez.",
 };
 
+type PaidFor = {
+  readonly what: string | null;
+  /** Whose work it was, where somebody else pays for it. */
+  readonly whose: string | null;
+};
+
 /** The papers of money: a receipt and a day's end. The look is domain-treasury's. */
 const registerMoneyOutputs = ({
   data,
   outputs,
-  services: { treasury },
+  services: { party, treasury },
 }: PracticeWorld): void => {
+  const paidFor = data.db.prepare(
+    `SELECT CASE m.source_type
+         WHEN '${PRACTICE_RECORD_TYPES.charge}' THEN p.name
+         WHEN '${DEBT_TYPE}' THEN COALESCE(NULLIF(m.description, ''), 'Borç')
+         WHEN '${ACCRUAL_TYPE}' THEN 'Taksit'
+         ELSE 'Önceki borç' END AS what,
+       CASE WHEN f.kind = 'animal' OR f.contact_id <> a.contact_id THEN f.display_name END AS whose
+     FROM party_movement m JOIN party_account a ON a.id = m.account_id
+     LEFT JOIN practice_charge c ON m.source_type = '${PRACTICE_RECORD_TYPES.charge}' AND c.id = m.source_id
+     LEFT JOIN product_product p ON p.id = c.product_id
+     LEFT JOIN practice_client f ON f.id = c.client_id
+     WHERE m.id = ?`
+  );
+  /** "Ne için": the work the money closed, by its name, as the invoice says it. */
+  const purposeOf = (movement: string | null): string => {
+    const rows =
+      movement === null
+        ? []
+        : party.ledger
+            .allocations(movement as never)
+            .map(({ debitId }) => paidFor.get(debitId) as PaidFor);
+    const distinct = (names: readonly (string | null)[]): string[] =>
+      [...new Set(names)].filter((name) => name !== null);
+    return [
+      workText(distinct(rows.map(({ what }) => what))),
+      workText(distinct(rows.map(({ whose }) => whose))),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  };
   const templates = treasuryTemplates();
   outputs.register({
     code: "receipt",
@@ -33,7 +75,12 @@ const registerMoneyOutputs = ({
       `${OUTPUT_NAMES["receipt"] as string} ${treasury.receiptData(id as never).number}`,
     data: (id, company) => {
       const row = treasury.receiptData(id as never);
-      const sentence = SENTENCES[treasury.getMovement(id as never).kind];
+      const movement = treasury.getMovement(id as never);
+      const sentence = SENTENCES[movement.kind];
+      const payer =
+        movement.partyAccountId === null
+          ? null
+          : party.accounts.get(movement.partyAccountId as never);
       return receiptPrintData(
         {
           ...row,
@@ -41,7 +88,14 @@ const registerMoneyOutputs = ({
             .filter(Boolean)
             .join(" "),
         },
-        { company }
+        {
+          company,
+          purpose: purposeOf(movement.partyMovementId),
+          partyPhone:
+            payer === null
+              ? null
+              : (party.contacts.get(payer.contactId)?.phoneE164 ?? null),
+        }
       );
     },
     frozen: () => true,

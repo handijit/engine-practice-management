@@ -462,6 +462,7 @@ const ClosingForm = ({
           <RecordChoice
             key={done.length}
             channel="services.service"
+            isPriced
             label={`Yapılan ${lower("service")} ekle`}
             value={null}
             placeholder="Ad ya da kod"
@@ -625,6 +626,7 @@ const ClosingForm = ({
             <RecordChoice
               key={shown.length}
               channel="catalog.product"
+              isPriced
               label="Başka malzeme ya da ürün ekle"
               value={null}
               placeholder="Ad ya da barkod"

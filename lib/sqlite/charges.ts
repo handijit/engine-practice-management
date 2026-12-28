@@ -14,7 +14,7 @@ import {
 } from "@handijitcom/engine-practice-management";
 
 import { needFile } from "./client";
-import type { ChargeTerms } from "./hooks";
+import type { ChargeTerms, ListedPrice } from "./hooks";
 import type { PracticePrices } from "./modules/services";
 import { cardOf } from "./names";
 import { PRACTICE_TABLE } from "./schema";
@@ -113,6 +113,8 @@ type ChargeInput = {
   readonly quantity?: number;
   /** In kuruş, for one, VAT included; the institution's list or the card when it is not said. */
   readonly price?: number | null | undefined;
+  /** The list's price it had before, kept while the same institution, or nobody, pays. */
+  readonly listed?: ListedPrice | undefined;
   readonly discount?: number | undefined;
   /** Off the whole work, after the line's own discount. */
   readonly whole?: WholeDiscount | null | undefined;
@@ -398,6 +400,7 @@ const createCharges = (
     on,
     quantity = 1,
     price = null,
+    listed,
     discount = 0,
     whole,
     source,
@@ -429,8 +432,10 @@ const createCharges = (
         isInstitutions,
         price:
           price ??
-          prices.resolve({ service: product, institution, date: pricedOn })
-            .price,
+          (listed?.institution === institution
+            ? listed.price
+            : prices.resolve({ service: product, institution, date: pricedOn })
+                .price),
       }),
     });
     writeDay(rowOf(row), 1, on);
@@ -459,11 +464,20 @@ const createCharges = (
       }).institution_share > 0;
     const [debt] = debtsOn(row.id, row.payer_account_id);
     const dueOn = debt?.dueOn;
+    const isCovered =
+      covering !== undefined && covering.writtenAt <= row.created_at;
     return {
       ...(price ===
       prices.resolve({ service: row.product_id, institution, date: pricedOn })
         .price
-        ? {}
+        ? {
+            listed: {
+              price,
+              institution:
+                institution ??
+                (isCovered && !isTakenOff ? covering.institution : null),
+            },
+          }
         : { price }),
       ...(ownDiscount(row) === 0 ? {} : { discount: ownDiscount(row) }),
       ...(isTakenOff ||

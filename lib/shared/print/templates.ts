@@ -179,10 +179,10 @@ const LAB_FORM: TemplateDefinition = {
     `<div class="hd-boxes">
 ${box("LABORATUVAR", "{{laboratory}}", " hd-field--2")}
 ${box("DOSYA NO", "{{fileNo}}")}
-${box("İSTEYEN", '{{staff | default:"–"}}')}
+{{#if staff}}${box("İSTEYEN", "{{staff}}")}{{/if}}
 ${box("YAPILACAK İŞ", "{{workType}}", " hd-field--2")}
-${box("RENK", '{{shade | default:"–"}}')}
-${box("{{areaLabel}}", '{{area | default:"–"}}')}
+{{#if shade}}${box("RENK", "{{shade}}")}{{/if}}
+{{#if area}}${box("{{areaLabel}}", "{{area}}")}{{/if}}
 ${box("GÖNDERİM", "{{sentOn | day}}", " hd-field--2")}
 ${box("BEKLENEN", "{{expectedOn | day}}", " hd-field--2")}
 </div>
@@ -221,10 +221,10 @@ const QUEUE_SLIP: TemplateDefinition = {
 const VISIT_BOXES = `<div class="hd-boxes">
 ${box("{{clientLabel}}", "{{person}}", " hd-field--2")}
 ${box("TARİH", "{{on | day}}")}
-${box("{{staffLabel}}", '{{staff | default:"–"}}')}
+{{#if staff}}${box("{{staffLabel}}", "{{staff}}")}{{/if}}
 {{#if owner}}${box("SAHİP", "{{owner}}", " hd-field--2")}
-${box("KİLO", "{{weight}}")}
-${box("TÜR", '{{animal | default:"–"}}')}{{/if}}
+{{#if weight}}${box("KİLO", "{{weight}}")}{{/if}}
+{{#if animal}}${box("TÜR", "{{animal}}")}{{/if}}{{/if}}
 </div>`;
 const small = (
   code: string,

@@ -115,10 +115,15 @@ const ConsentTexts = ({
 };
 
 /** Hizmet: its price and length, the papers it needs and the words of its consent form. */
-const ServicePage = ({ id }: { readonly id: string }): ReactElement => {
+const ServicePage = ({
+  id,
+  tab = "card",
+}: {
+  readonly id: string;
+  readonly tab?: string;
+}): ReactElement => {
   const { call, has, term } = useEngine();
   const navigation = useNavigation<Route>();
-  const [tab, setTab] = useState("card");
   const [dialog, setDialog] = useState<Edited | "remove" | null>(null);
   const load = useLoad(async () => {
     const row = await call<ServiceRow>("services.service:get", id);
@@ -180,7 +185,9 @@ const ServicePage = ({ id }: { readonly id: string }): ReactElement => {
           },
         ]}
         activeTabId={tab}
-        onTabChange={setTab}
+        onTabChange={(to) =>
+          navigation.replace({ view: "service", id, tab: to })
+        }
         isLoading={load.isLoading && row === null}
         error={load.error}
         onRetry={load.reload}

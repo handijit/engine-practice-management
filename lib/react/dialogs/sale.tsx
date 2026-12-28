@@ -73,7 +73,7 @@ const SaleDialog = ({
   const [lines, setLines] = useState<readonly Line[]>([]);
   const [added, setAdded] = useState(0);
   const [debt, setDebt] = useState<Debt | null>(null);
-  const save = useSave(["client", "lines", "discount", "method"]);
+  const save = useSave(["client", "lines", "discount"]);
   const adding = useAdding();
   const change = (product: string, patch: Partial<Line>): void =>
     setLines(
@@ -209,6 +209,7 @@ const SaleDialog = ({
           <RecordChoice
             key={added}
             channel="catalog.product"
+            isPriced
             filters={{ active: true }}
             label={`${term("product")} ekle`}
             value={null}

@@ -187,18 +187,21 @@ const unfilled = (
 /** The choice that adds instead of choosing. */
 const ADD = "+";
 
-/** A record picked by searching its name: a file, an institution, a service. */
 /** What tells a record from its like in a choice: a person's phone, the price of what is sold. */
-const detailOf = (row: Row): { readonly description?: string } => {
+const detailOf = (
+  row: Row,
+  isPriced: boolean
+): { readonly description?: string } => {
   const phone = row["phone"] ?? row["owner_phone"];
   const price = row["sale_price"];
   if (typeof phone === "string" && phone !== "")
     return { description: formatPhone(phone) };
-  return typeof price === "number" && price > 0
+  return isPriced && typeof price === "number" && price > 0
     ? { description: formatMoney(Math.round(price / 100)) }
     : {};
 };
 
+/** A record picked by searching its name: a file, an institution, a service. */
 const RecordChoice = ({
   channel = "",
   source = `${channel}:list`,
@@ -212,6 +215,7 @@ const RecordChoice = ({
   placeholder = "Ad ya da numara",
   isRequired = false,
   none = "Seçin",
+  isPriced = false,
   add,
 }: {
   /** The record's channels (`party.dossier`). */
@@ -230,6 +234,8 @@ const RecordChoice = ({
   readonly isRequired?: boolean;
   /** What stands there until one is chosen. */
   readonly none?: string;
+  /** Says the price beside the name: where money is written (a sale, a charge, a plan), nowhere else. */
+  readonly isPriced?: boolean;
   /** Adds the one whose name was written and not found; a person of the staff is by itself. */
   readonly add?: {
     readonly one: string;
@@ -265,7 +271,7 @@ const RecordChoice = ({
     label: [row.name, row["file_no"], row["owner_name"], row["detail"]]
       .filter((part) => typeof part === "string" && part !== "")
       .join(" · "),
-    ...detailOf(row),
+    ...detailOf(row, isPriced),
   }));
   const isNew =
     adding !== undefined &&

@@ -14,6 +14,12 @@ type ClientKeys = {
   readonly accountId: string;
 };
 
+/** The list's price of the day a work was charged, in kuruş, and whose list it was. */
+type ListedPrice = {
+  readonly price: number;
+  readonly institution: string | null;
+};
+
 /** What was agreed of a charge by hand: a part left out is as the lists and the rules say. */
 type ChargeTerms = {
   /** In kuruş, off the whole line. */
@@ -24,6 +30,8 @@ type ChargeTerms = {
   readonly dueOn?: string | null;
   /** For one of those an institution gave, in kuruş. */
   readonly givenPrice?: number;
+  /** What it was charged at from the list: a list that changed since is not for this work. */
+  readonly listed?: ListedPrice;
 };
 
 /** What the engine tells its later modules, inside the write's transaction. */
@@ -421,6 +429,7 @@ const createHooks = (events: EventBus): PracticeHooks => ({
 
 export type {
   ChargeTerms,
+  ListedPrice,
   ClientKeys,
   DestroyedFiles,
   KeptSupply,
