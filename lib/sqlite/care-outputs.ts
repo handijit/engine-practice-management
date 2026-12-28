@@ -261,6 +261,11 @@ const registerCareOutputs = (
         person: file.display_name,
         fileNo: file.file_no,
         countLabel: upper("encounter"),
+        // An animal's sheet is signed by whom it belongs to.
+        signerLabel:
+          file.kind === "person"
+            ? `${labels.clientLabel} YA DA VELİSİ`
+            : upper("owner"),
         count: String(rows.length),
         sessions: rows.map(sessionOf),
         summary: one?.shareable_summary ?? "",

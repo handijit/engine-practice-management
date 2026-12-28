@@ -174,6 +174,10 @@ describe("what a client takes home", () => {
     const paper = clinic.print("prescription-note", encounter);
     expect(paper).toContain("Boncuk");
     expect(paper).not.toContain("e-Reçete");
+    // Its sheet is signed by its owner; it has no parent to sign for it.
+    const sheet = clinic.print("session-sheet", encounter);
+    expect(sheet).toContain("SAHİP");
+    expect(sheet).not.toContain("VELİSİ");
   });
 
   it("is a card without an address while the practice wrote none", () => {

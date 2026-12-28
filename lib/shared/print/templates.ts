@@ -333,7 +333,7 @@ ${box("{{countLabel}}", "{{count}}")}
 </table>
 {{#if summary}}<div class="hd-section">ÖZET</div><p class="hd-text">{{summary}}</p>{{/if}}
 <div class="hd-signs">
-${sign("{{clientLabel}} YA DA VELİSİ")}
+${sign("{{signerLabel}}")}
 ${sign("{{staffLabel}}", "{{staff}}")}
 </div>`
 );
