@@ -32,6 +32,8 @@ type PracticeMoney = {
     readonly method: PayMethod;
     readonly debts?: readonly DebtPart[] | undefined;
     readonly note?: string | undefined;
+    /** The questions answered with yes already: more than is owed. */
+    readonly accept?: readonly string[] | undefined;
   }) => Movement;
   /** Money taken before there is a debt; it closes the first one that is written. */
   readonly deposit: (input: {
@@ -52,10 +54,18 @@ type PracticeMoney = {
     readonly amount: number;
     readonly method: PayMethod;
     readonly reason: string;
+    readonly accept?: readonly string[] | undefined;
   }) => Movement;
+  /** Gives back what stands on an account as theirs, out of where it was paid to. */
+  readonly giveBack: (input: {
+    readonly account: string;
+    readonly amount: number;
+    readonly note: string;
+    readonly accept?: readonly string[] | undefined;
+  }) => readonly Movement[];
   /** Whether the whole of it can still be taken back: once, and with none of it given back. */
   readonly canTakeBack: (id: string) => boolean;
-  /** Takes a whole receipt back; one of a closed day with a refund dated today. */
+  /** Takes a whole receipt back, one of a closed day with a refund dated today; or a refund. */
   readonly takeBack: (id: string, reason: string) => readonly Movement[];
 };
 
@@ -66,8 +76,9 @@ const isGivenBack = ({ amount }: Pick<MovementListRow, "amount">): boolean =>
 /** The money of the practice: domain-treasury's receipts over domain-party's one ledger. */
 const createMoney = ({
   clock,
+  data,
   services: { party, treasury },
-}: Pick<PracticeWorld, "clock" | "services">): PracticeMoney => {
+}: Pick<PracticeWorld, "clock" | "data" | "services">): PracticeMoney => {
   const { ledger } = party;
 
   const movement: PracticeMoney["movement"] = (id) => {
@@ -92,13 +103,19 @@ const createMoney = ({
       sourceId: id,
       onlyStanding: true,
     }).rows;
+  /** What of a receipt went back with the rest of an account's credit. */
+  const givenBackOf = data.db.prepare(
+    `SELECT COALESCE(SUM(amount), 0) AS amount FROM treasury_movement
+     WHERE document_ref_type = 'treasury.refund_of' AND document_ref_id = ?
+       AND reversed_by IS NULL AND reversal_of IS NULL`
+  );
   const refundable: PracticeMoney["refundable"] = (id) => {
     const row = payment(id);
     return row.reversedBy !== null || row.takenBackBy !== null
       ? 0
       : refundsOf(id).reduce<number>(
           (left, { amount }) => left + amount,
-          row.amount
+          row.amount + (givenBackOf.get(id) as { amount: number }).amount
         );
   };
 
@@ -108,6 +125,7 @@ const createMoney = ({
     method,
     debts = [],
     note = "",
+    accept = [],
   }) => {
     if (debts.reduce((sum, part) => sum + part.amount, 0) > amount)
       throw practiceError(
@@ -122,6 +140,7 @@ const createMoney = ({
       cashAccountId: treasury.accountFor({ method }).id,
       method,
       description: note,
+      accept,
       allocate:
         debts.length === 0
           ? "oldest"
@@ -154,12 +173,13 @@ const createMoney = ({
   };
 
   const isPartlyRefunded = (id: string): boolean =>
-    refundsOf(id).length > 0 && refundable(id) !== payment(id).amount;
+    refundable(id) !== payment(id).amount;
   const refund: PracticeMoney["refund"] = ({
     payment: id,
     amount,
     method,
     reason,
+    accept = [],
   }) => {
     const row = payment(id);
     if (amount > refundable(id))
@@ -181,6 +201,7 @@ const createMoney = ({
       description: reason,
       sourceType: REFUND_TYPE,
       sourceId: id,
+      accept,
     });
     // The refund takes its part out of the receipt it gives back: first what the receipt had left
     // over, then what it paid last. That debt is open again.
@@ -216,15 +237,30 @@ const createMoney = ({
     payment,
     refundable,
     refund,
+    giveBack: ({ account, amount, note, accept = [] }) =>
+      treasury.refundParty({
+        partyAccountId: account as never,
+        amount: amount as Kurus,
+        description: noteOf(note),
+        accept,
+      }),
     canTakeBack: (id) => {
-      const { reversedBy, takenBackBy } = payment(id);
+      const row = movement(id);
+      if (isGivenBack(row)) return row.undo !== null;
+      const { reversedBy, takenBackBy } = row;
       return (
         reversedBy === null && takenBackBy === null && !isPartlyRefunded(id)
       );
     },
     takeBack: (id, reason) => {
-      const { partyAccountId } = payment(id);
-      if (isPartlyRefunded(id))
+      const row = movement(id);
+      const { partyAccountId } = row;
+      if (isGivenBack(row) && row.undo === null)
+        throw practiceError(
+          "WRONG_STATUS",
+          "Bu iade geri alınamıyor; parayı yeniden tahsil edin."
+        );
+      if (!isGivenBack(row) && isPartlyRefunded(id))
         throw practiceError(
           "WRONG_STATUS",
           "Bu tahsilatın bir kısmı iade edildi; kalanını da iadeyle geri verin."

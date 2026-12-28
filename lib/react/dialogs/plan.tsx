@@ -60,8 +60,19 @@ const NewPlanDialog = ({
 
 type Item = Row & {
   readonly service_name: string;
+  readonly area?: string | null;
+  readonly detail?: string | null;
   readonly total: number;
+  readonly item_status: string;
+  readonly reason: string;
+  readonly remind_on: string | null;
 };
+/** What a decision can still be written for: work that has not begun. */
+const isDecidable = ({ item_status }: Item): boolean =>
+  ["planned", "accepted", "postponed", "declined"].includes(item_status);
+/** Whether what was said of an item is known already. */
+const isDecided = (item: Item): boolean =>
+  isDecidable(item) && item.item_status !== "planned";
 type Decision = "accepted" | "declined" | "postponed";
 type Answer = {
   readonly decision: Decision | "waiting";
@@ -86,7 +97,10 @@ const REMIND_IN: Readonly<Record<string, number>> = {
 const needsReason = (decision: Answer["decision"]): boolean =>
   decision in REMIND_IN;
 
-/** Kararı yaz: every waiting item with its answer; "Kabul etti" is the usual one. */
+/**
+ * Kararı yaz: every item that has not begun, with its answer. The first time "Kabul etti" is the
+ * usual one; later each stands as it was said, and only what is changed is written.
+ */
 const DecisionDialog = ({
   plan,
   items,
@@ -100,8 +114,29 @@ const DecisionDialog = ({
 }): ReactElement => {
   const { call, profile } = useEngine();
   const [answers, setAnswers] = useState<Readonly<Record<string, Answer>>>({});
+  const isFirst = !items.some(isDecided);
+  const saidOf = (id: string): Answer => {
+    const item = items.find((each) => each.id === id) as Item;
+    return isDecided(item)
+      ? {
+          decision: item.item_status as Decision,
+          reason: item.reason,
+          remindOn: item.remind_on ?? "",
+        }
+      : { decision: "waiting", reason: "", remindOn: "" };
+  };
   const answerOf = (id: string): Answer =>
-    answers[id] ?? { decision: "accepted", reason: "", remindOn: "" };
+    answers[id] ??
+    (isFirst ? { decision: "accepted", reason: "", remindOn: "" } : saidOf(id));
+  const isChanged = (id: string): boolean => {
+    const now = answerOf(id);
+    const before = saidOf(id);
+    return (
+      now.decision !== before.decision ||
+      now.reason !== before.reason ||
+      now.remindOn !== before.remindOn
+    );
+  };
   const set = (id: string, part: Partial<Answer>): void =>
     setAnswers((now) => ({ ...now, [id]: { ...answerOf(id), ...part } }));
   const save = useSave([
@@ -111,12 +146,20 @@ const DecisionDialog = ({
   const accepted = items
     .filter(({ id }) => answerOf(id).decision === "accepted")
     .reduce((sum, { total }) => sum + total, 0);
+  const isTakenBack = items.some(
+    ({ id, item_status }) =>
+      item_status === "accepted" && answerOf(id).decision !== "accepted"
+  );
   return (
     <WriteFormDialog
       isOpen
       onClose={onClose}
-      title="Kararı yaz"
-      description="Bekletilen ve vazgeçilen iş, yazdığınız günde aranacaklar arasına düşer."
+      title={isFirst ? "Kararı yaz" : "Kararı değiştir"}
+      description={
+        isTakenBack
+          ? "Vazgeçilen işin ücreti taksitlerden düşer. Bu iş için alınmış para hesabında kalır; Hesap sekmesindeki “Para geri ver” ile verilir."
+          : "Bekletilen ve vazgeçilen iş, yazdığınız günde aranacaklar arasına düşer."
+      }
       submitLabel="Kararı yaz"
       isSubmitting={save.isSaving}
       isDirty={Object.keys(answers).length > 0}
@@ -125,12 +168,12 @@ const DecisionDialog = ({
       onSubmit={async () => {
         const decided = items.flatMap(({ id }) => {
           const { decision, reason, remindOn } = answerOf(id);
-          return decision === "waiting"
+          return !isChanged(id)
             ? []
             : [
                 {
                   item: id,
-                  decision,
+                  decision: decision === "waiting" ? "undecided" : decision,
                   ...(needsReason(decision) ? { reason, remindOn } : {}),
                 },
               ];
@@ -138,12 +181,21 @@ const DecisionDialog = ({
         const isDone = await save.run(
           () => call("plans.decide", { plan, items: decided }),
           decided.length === 0
-            ? [{ field: "items", message: "En az bir kalemin kararını seçin." }]
+            ? [
+                {
+                  field: "items",
+                  message: isFirst
+                    ? "En az bir kalemin kararını seçin."
+                    : "Değişen bir karar yok.",
+                },
+              ]
             : items.flatMap(({ id }) => {
                 const { decision, reason, remindOn } = answerOf(id);
-                return needsReason(decision)
+                return needsReason(decision) && isChanged(id)
                   ? [
-                      ...unfilled(`reason-${id}`, reason, "Nedenini yazın."),
+                      ...(decision === "postponed"
+                        ? unfilled(`reason-${id}`, reason, "Nedenini yazın.")
+                        : []),
                       ...unfilled(
                         `remindOn-${id}`,
                         remindOn,
@@ -161,7 +213,13 @@ const DecisionDialog = ({
       <FormGrid>
         {items.map((item) => {
           const { decision, reason, remindOn } = answerOf(item.id);
-          const name = `${item.service_name} · ${formatMoney(item.total)}`;
+          const name = [
+            item.service_name,
+            [item.area, item.detail].filter(Boolean).join(" "),
+            formatMoney(item.total),
+          ]
+            .filter(Boolean)
+            .join(" · ");
           return [
             <FormGridItem key={item.id} span={12}>
               <Field label={name}>
@@ -187,12 +245,16 @@ const DecisionDialog = ({
               ? [
                   <FormGridItem key={`${item.id}-reason`} span={6}>
                     <WordField
-                      label="Nedeni"
+                      label={
+                        decision === "declined"
+                          ? "Nedeni (isteğe bağlı)"
+                          : "Nedeni"
+                      }
                       words={profile.lists.declineReasons}
                       value={reason}
                       onChange={(next) => set(item.id, { reason: next })}
                       error={save.fieldError(`reason-${item.id}`)}
-                      isRequired
+                      isRequired={decision === "postponed"}
                     />
                   </FormGridItem>,
                   <FormGridItem key={`${item.id}-remind`} span={6}>
@@ -297,4 +359,11 @@ const QuoteDialog = ({
 };
 
 export type { Item as PlanItem };
-export { DecisionDialog, inDays, NewPlanDialog, QuoteDialog };
+export {
+  DecisionDialog,
+  inDays,
+  isDecidable,
+  isDecided,
+  NewPlanDialog,
+  QuoteDialog,
+};

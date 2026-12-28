@@ -60,7 +60,8 @@ type PlanItemRow = {
 /** What a person says of an item of a plan. */
 type PlanDecision = {
   readonly item: string;
-  readonly decision: "accepted" | "declined" | "postponed";
+  /** Undecided: what was said before is taken back. */
+  readonly decision: "accepted" | "declined" | "postponed" | "undecided";
   readonly reason?: string | undefined;
   readonly remindOn?: string | undefined;
 };
@@ -212,8 +213,20 @@ const createPlans = ({
           "WRONG_STATUS",
           "Başlamış, yapılmış ya da iptal edilmiş kalemin kararı değişmez."
         );
+      if (decision === "undecided") {
+        items.update(itemId, chosen.version, {
+          status: "planned",
+          reason: "",
+          remind_on: null,
+        });
+        continue;
+      }
       const isOpen = decision === "accepted";
-      if (!isOpen && reason.trim() === "")
+      const why =
+        reason.trim() === "" && decision === "declined"
+          ? "Nedeni yazılmadı"
+          : reason.trim();
+      if (!isOpen && why === "")
         throw practiceError("INVALID", "Nedenini yazın.", "reason");
       if (!isOpen && (remindOn === undefined || remindOn <= today))
         throw practiceError(
@@ -223,7 +236,7 @@ const createPlans = ({
         );
       items.update(itemId, chosen.version, {
         status: decision,
-        reason: isOpen ? "" : reason.trim(),
+        reason: isOpen ? "" : why,
         remind_on: isOpen ? null : (remindOn as string),
       });
     }

@@ -20,6 +20,7 @@ import { createAccounts } from "./account";
 import { PRACTICE_MIGRATION_CHAIN } from "./chain";
 import { createCommission } from "./commission";
 import { createCalendar } from "./calendar";
+import { createCancelling } from "./cancelled-money";
 import { registerCareOutputs } from "./care-outputs";
 import { createCharges } from "./charges";
 import { createEncounters } from "./encounters";
@@ -167,6 +168,7 @@ const createPracticeDataHost = ({
       const charges = createCharges(world, createPrices(world));
       const invoices = createInvoices(world, charges);
       const money = createMoney(world);
+      const cancelWork = createCancelling(world, money);
       engine.context.transaction(() => {
         world.services.invoices.ensureSeries();
         ensureQuoteSeries(world);
@@ -184,14 +186,14 @@ const createPracticeDataHost = ({
         ...formsModule(world),
         ...staffModule(world),
         ...servicesModule(world),
-        ...plansModule(world, { plans, rights }),
-        ...calendarModule(world, { calendar, plans, rights }),
-        ...encountersModule(world, encounters),
+        ...plansModule(world, { cancelWork, plans, rights }),
+        ...calendarModule(world, { calendar, cancelWork, plans, rights }),
+        ...encountersModule(world, encounters, cancelWork),
         ...closingModule(world, { charges, encounters, rights, stock }),
         ...messagingModule(world),
         ...followupsModule(world),
         ...quotesModule(world, plans),
-        ...billingModule(world, { charges, plans }),
+        ...billingModule(world, { cancelWork, charges, plans }),
         ...paymentsModule(world, {
           charges,
           money,

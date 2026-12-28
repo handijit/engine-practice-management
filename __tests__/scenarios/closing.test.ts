@@ -243,6 +243,7 @@ describe("an encounter opened again to correct its note", () => {
     // Until step 9 an encounter did not say what it had used.
     clinic.engine().db.raw.exec(`
       ALTER TABLE practice_encounter DROP COLUMN supplies_json;
+      ALTER TABLE practice_charge DROP COLUMN full_total;
       UPDATE practice_schema SET version = 8`);
     const kept = () =>
       clinic.read(

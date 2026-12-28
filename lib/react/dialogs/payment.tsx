@@ -129,7 +129,11 @@ const PaymentDrawer = ({
       {shown === "reverse" && (
         <ReasonDialog
           title={`${kind} geri alınsın mı?`}
-          description="Para aynı kasadan ya da bankadan geri çıkar ve borç yeniden açılır."
+          description={
+            (payment?.amount ?? 0) < 0
+              ? "İade edilen para kasaya ya da bankaya geri yazılır."
+              : "Para aynı kasadan ya da bankadan geri çıkar ve borç yeniden açılır."
+          }
           submitLabel="Geri al"
           onSubmit={async (reason) => {
             await call("billing.collect.reverse", { payment: id, reason });

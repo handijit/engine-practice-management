@@ -365,6 +365,7 @@ describe("the till", () => {
       account: clinic.account,
       amount: tl(50),
       method: "cash",
+      accept: ["over_debt"],
     });
     expect(
       clinic.says("treasury.transfer", {
@@ -376,11 +377,15 @@ describe("the till", () => {
     expect(
       clinic.says("treasury.pay.reverse", { payment: id, reason: "Yanlış" })
     ).toBe("Bu bir ödeme değil.");
+    const cash = { from: "cash", amount: tl(60), note: "Bankaya" };
+    // More than the till has written in it: it is asked, not refused.
+    expect(clinic.says("treasury.transfer", cash)).toContain(
+      "Yine de kaydedilsin mi?"
+    );
     expect(
       call<{ movements: string[] }>("treasury.transfer", {
-        from: "wire_transfer",
-        amount: tl(10),
-        note: "Bozuk para",
+        ...cash,
+        accept: ["insufficient_balance"],
       }).movements
     ).toHaveLength(2);
   });

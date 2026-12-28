@@ -139,6 +139,7 @@ describe("a delivery", () => {
       account: store.file(store.ayse.id).accountId,
       amount: tl(500),
       method: "cash",
+      accept: ["over_debt"],
     });
     const pay = { account: debt, method: "cash" };
     expect(store.refusal("treasury.pay", { ...pay, amount: tl(400) })).toBe(

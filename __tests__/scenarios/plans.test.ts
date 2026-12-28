@@ -181,7 +181,9 @@ describe("a plan from its first item to its end", () => {
     expect(
       refusal(
         "plans.decide",
-        decide([{ item: one.id, decision: "declined", remindOn: "2027-01-10" }])
+        decide([
+          { item: one.id, decision: "postponed", remindOn: "2027-01-10" },
+        ])
       ).message
     ).toBe("Nedenini yazın.");
     expect(
@@ -260,7 +262,7 @@ describe("a plan from its first item to its end", () => {
     accept(made, crown);
     expect(planOf(made.id)["plan_status"]).toBe("accepted");
     const advance = () => call("plans.item.advance", { item: crown.id });
-    expect(advance()).toEqual({ status: "in_progress", stage: 1 });
+    expect(advance()).toMatchObject({ status: "in_progress", stage: 1 });
     expect(planOf(made.id)["plan_status"]).toBe("in_progress");
     expect(
       refusal("plans.decide", {
@@ -269,7 +271,7 @@ describe("a plan from its first item to its end", () => {
       }).code
     ).toBe("WRONG_STATUS");
     advance();
-    expect(advance()).toEqual({ status: "done", stage: 3 });
+    expect(advance()).toMatchObject({ status: "done", stage: 3 });
     expect(planOf(made.id)).toMatchObject({
       plan_status: "completed",
       open_total: 0,
@@ -853,4 +855,53 @@ describe("what a plan adds to the file it is of", () => {
     });
     expect(planOf(made.id)["staff"]).toBe(can.id);
   });
+});
+
+it("takes an item off a plan being prepared, and puts it back", () => {
+  const { add, answer, call, client, list } = openPractice();
+  const service = add("services.service", {
+    name: "Dolgu",
+    sale_price: 30_000_000,
+    vat_rate: 1000,
+    duration: 30,
+  });
+  const ayse = client("Ayşe Demir");
+  const plan = add("plans.plan", { client: ayse.id, title: "Plan" });
+  const item = add("plans.item", {
+    plan: plan.id,
+    service: service.id,
+    quantity: 1,
+  });
+  const rows = () => list("plans.item", { filters: { plan: [plan.id] } }).rows;
+  const gone = call<{ version: number }>("plans.item:remove", {
+    id: item.id,
+    version: item.version,
+  });
+  expect(rows()).toHaveLength(0);
+  call("plans.item:restore", { id: item.id, version: gone.version });
+  expect(rows()).toMatchObject([{ service_name: "Dolgu" }]);
+  // Once it is agreed the plan is prepared again, and the item stays while it is in instalments.
+  call("plans.present", { plan: plan.id });
+  call("plans.decide", {
+    plan: plan.id,
+    items: [{ item: item.id, decision: "accepted" }],
+  });
+  call("billing.plan.create", {
+    client: ayse.id,
+    planItems: [item.id],
+    count: 2,
+    firstDue: "2027-06-01",
+  });
+  call("plans.revise", { plan: plan.id, reason: "Fiyat" });
+  const moved = call<{ version: number; charged: number; total: number }>(
+    "plans.item:get",
+    item.id
+  );
+  expect(moved.charged).toBe(moved.total);
+  expect(
+    answer<{ message: string }>("plans.item:remove", {
+      id: item.id,
+      version: moved.version,
+    }).message
+  ).toContain("taksitlere yazılmış");
 });

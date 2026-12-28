@@ -237,6 +237,7 @@ describe("what an encounter charges", () => {
       call("billing.charge.cancel", {
         charge: before.id,
         reason: "Yanlış hizmet",
+        money: "keep",
       });
       expect(parts()).toEqual([]);
       expect(clinic.balance()).toBe(-tl(700));

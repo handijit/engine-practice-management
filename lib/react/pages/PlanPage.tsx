@@ -40,7 +40,12 @@ import type { Column } from "../columns";
 import { BookingDialog } from "../dialogs/booking";
 import { InstalmentPlanDialog } from "../dialogs/instalments";
 import { LabWorkDialog } from "../dialogs/labwork";
-import { DecisionDialog, QuoteDialog } from "../dialogs/plan";
+import {
+  DecisionDialog,
+  isDecidable,
+  isDecided,
+  QuoteDialog,
+} from "../dialogs/plan";
 import type { PlanItem } from "../dialogs/plan";
 import {
   act,
@@ -70,9 +75,8 @@ type PlanRow = Row & {
 };
 type Item = PlanItem & {
   readonly service: string;
-  readonly item_status: string;
-  readonly reason: string;
-  readonly remind_on: string | null;
+  /** What is written of it as a debt already: it is in a payment plan, or done. */
+  readonly charged: number | null;
   readonly stage: string | null;
   readonly stage_index: number;
   readonly stages: readonly { readonly title: string }[];
@@ -188,6 +192,14 @@ const PlanPage = ({
   const agreed = items.filter(({ item_status }) =>
     ["accepted", "in_progress"].includes(item_status)
   );
+  const decidable = isOld ? [] : items.filter(isDecidable);
+  /** Agreed at another price than its instalments were written with; accepted again, they follow. */
+  const changedPrice = isDraft
+    ? items.filter(
+        ({ charged, item_status, total }) =>
+          charged !== null && item_status !== "done" && charged !== total
+      )
+    : [];
   // A dialog opened right after a write waits for what came of it: it opens on the plan as it is.
   const opened = load.isLoading ? null : dialog;
   const close = (): void => setDialog(null);
@@ -195,6 +207,50 @@ const PlanPage = ({
     close();
     load.reload();
   };
+  /** The next stage; the last one says what is owed from now on. */
+  const advance = (row: Item): Promise<void> =>
+    act(async () => {
+      const { owed, status: reached } = await call<{
+        owed: number;
+        status: string;
+      }>("plans.item.advance", { item: row.id });
+      load.reload();
+      if (reached === "done")
+        toast.success(
+          owed > 0
+            ? `${row.service_name} yapıldı, ${formatMoney(owed)} borç yazıldı.`
+            : `${row.service_name} yapıldı.`,
+          {
+            action: {
+              label: "Geri al",
+              onClick: () =>
+                void run(
+                  "plans.item.retreat",
+                  { item: row.id },
+                  "Geri alındı."
+                ),
+            },
+          }
+        );
+    });
+  const removeItem = (row: Item): Promise<void> =>
+    act(async () => {
+      const gone = await call<{ version: number }>("plans.item:remove", {
+        id: row.id,
+        version: row.version,
+      });
+      load.reload();
+      toast.success(`${row.service_name} plandan çıkarıldı.`, {
+        action: {
+          label: "Geri al",
+          onClick: () =>
+            void run("plans.item:restore", {
+              id: row.id,
+              version: gone.version,
+            }),
+        },
+      });
+    });
   const run = (channel: string, input: object, said?: string): Promise<void> =>
     act(async () => {
       await call(channel, input);
@@ -265,6 +321,11 @@ const PlanPage = ({
     onSelect: () => setDialog({ kind }),
     ...more,
   });
+  /** Taken off the plan while it is being prepared; begun work stays. */
+  const removeButton = (row: Item): ReactElement | null =>
+    isDraft && row.item_status !== "in_progress" ? (
+      <RowButton reads={[load]} label="Sil" onClick={() => removeItem(row)} />
+    ) : null;
   const itemColumns: Column[] = [
     {
       key: "service",
@@ -318,7 +379,8 @@ const PlanPage = ({
       : []),
     // The last item done is taken back here too: the plan is then complete, and nothing is agreed.
     ...(isOld ||
-    (agreed.length === 0 &&
+    (!isDraft &&
+      agreed.length === 0 &&
       !items.some(({ item_status }) => item_status === "done"))
       ? []
       : [
@@ -346,8 +408,9 @@ const PlanPage = ({
                         ? "Aşama bitti"
                         : "Yapıldı"
                     }
-                    onClick={() => run("plans.item.advance", { item: row.id })}
+                    onClick={() => advance(row as Item)}
                   />
+                  {removeButton(row as Item)}
                 </span>
               ) : item_status === "done" ? (
                 <RowButton
@@ -355,7 +418,9 @@ const PlanPage = ({
                   label="Yapılmadı"
                   onClick={() => run("plans.item.retreat", { item: row.id })}
                 />
-              ) : null;
+              ) : (
+                removeButton(row as Item)
+              );
             },
           } as Column,
         ]),
@@ -462,6 +527,13 @@ const PlanPage = ({
                               ? [opens("labwork", "Laboratuvara gönder")]
                               : []),
                           ]),
+                      // Said already of some of it, or a plan being prepared again: it can change.
+                      ...((isDraft || waiting.length === 0) &&
+                      decidable.some(
+                        (item) => isDecided(item) || item.charged !== null
+                      )
+                        ? [opens("decide", "Kararı değiştir")]
+                        : []),
                       opens("edit", "Bilgileri düzenle"),
                       ...(isDraft
                         ? [
@@ -515,6 +587,18 @@ const PlanPage = ({
                             {textOf(plan, "decline_reason")}
                           </Alert>
                         )}
+                      {changedPrice.length > 0 && (
+                        <Alert tone="info" title="Taksitler eski fiyattan">
+                          {`${changedPrice
+                            .map(
+                              ({ charged, service_name, total }) =>
+                                `${service_name}: taksitlerde ${formatMoney(charged ?? 0)}, planda ${formatMoney(total)}`
+                            )
+                            .join(
+                              " · "
+                            )}. Kabul edildiğinde taksitler yeni fiyata göre değişir.`}
+                        </Alert>
+                      )}
                       {(phases.length === 0
                         ? [{ name: "", items: [] }]
                         : phases
@@ -797,7 +881,7 @@ const PlanPage = ({
       ) : opened.kind === "decide" ? (
         <DecisionDialog
           plan={id}
-          items={waiting}
+          items={decidable}
           onClose={close}
           onDone={() => {
             toast.success("Karar yazıldı.");

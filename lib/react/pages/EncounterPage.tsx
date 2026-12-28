@@ -41,6 +41,7 @@ import { useState } from "react";
 import { useAutosave } from "../autosave";
 import { BookingDialog } from "../dialogs/booking";
 import { CollectFor } from "../dialogs/collect";
+import { CancelDialog } from "../dialogs/cancel";
 import { EncounterCloseDialog } from "../dialogs/encounter-close";
 import {
   MeasurementDialog,
@@ -824,9 +825,22 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
                   action("Ek not yaz", () => setDialog("addendum")),
                   ...(encounter.isLocked
                     ? []
-                    : [action("Yeniden aç", () => setDialog("reopen"))]),
+                    : [
+                        action("Yeniden aç", () => setDialog("reopen")),
+                        action("İptal et", () => setDialog("cancel"), {
+                          isDanger: true,
+                        }),
+                      ]),
                 ]
-              : []),
+              : [
+                  action("İptali geri al", () =>
+                    act(async () => {
+                      await call("encounters.restore", { encounter: id });
+                      load.reload();
+                      toast.success(`${term("encounter")} geri geldi.`);
+                    })
+                  ),
+                ]),
         ];
   const client = {
     id: encounter?.client ?? "",
@@ -1191,25 +1205,28 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
           onClose={close}
           onDone={changed}
         />
+      ) : opened === "cancel" ? (
+        <CancelDialog
+          title={`${term("encounter")} iptal edilsin mi?`}
+          description={
+            encounter.status === "closed"
+              ? "Yazılan ücret, kullanılan hak ve sarf geri alınır; kayıt listelerde ve raporlarda görünmez."
+              : "Yanlış açılan kayıt için; yazılanlar listelerde ve raporlarda görünmez."
+          }
+          onClose={close}
+          onCancel={async (said) => {
+            await call("encounters.cancel", { encounter: id, ...said });
+            changed();
+          }}
+        />
       ) : (
         <ReasonDialog
-          title={
-            opened === "cancel"
-              ? `${term("encounter")} iptal edilsin mi?`
-              : `${term("encounter")} yeniden açılsın mı?`
-          }
-          description={
-            opened === "cancel"
-              ? "Yanlış açılan kayıt için; yazılanlar listelerde ve raporlarda görünmez."
-              : "Notu düzeltip yeniden bitirin; yapılanlar ve ücret olduğu gibi hazır gelir. Bitirene kadar ücret hesapta görünmez."
-          }
-          submitLabel={opened === "cancel" ? "İptal et" : "Yeniden aç"}
+          title={`${term("encounter")} yeniden açılsın mı?`}
+          description="Notu düzeltip yeniden bitirin; yapılanlar ve ücret olduğu gibi hazır gelir. Bitirene kadar ücret hesapta görünmez."
+          submitLabel="Yeniden aç"
           onClose={close}
           onSubmit={async (reason) => {
-            await call(
-              opened === "cancel" ? "encounters.cancel" : "encounters.reopen",
-              { encounter: id, reason }
-            );
+            await call("encounters.reopen", { encounter: id, reason });
             changed();
           }}
         />

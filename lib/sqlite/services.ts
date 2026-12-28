@@ -328,13 +328,7 @@ const createServices = (
     ledger: () => party.ledger,
     onEvent,
     requireReversalReason: true,
-    texts: {
-      errors: {
-        // No screen lets the till go below zero, so the sentence does not send anybody to one.
-        INSUFFICIENT_BALANCE:
-          "“{name}” içinde yeterli para yok (içindeki {balance}). Önce bankadan kasaya para aktarın.",
-      },
-    },
+    ask: { overDebt: true },
   });
   const party = createPartyStore(data, {
     cash: treasury.cashBridge,
@@ -412,7 +406,15 @@ const createServices = (
       ])
     ),
   });
-  const entitlement = createEntitlementService(data, { onEvent });
+  const entitlement = createEntitlementService(data, {
+    onEvent,
+    texts: {
+      errors: {
+        packageClosed:
+          "Bu paket iptal edilmiş. Önce dosyanın planlar sekmesinde paketin satırındaki “İptali geri al”a basın.",
+      },
+    },
+  });
   const commission = createCommissionService(data, {
     staff: employee.staff as never,
     texts: COMMISSION_WORDS,

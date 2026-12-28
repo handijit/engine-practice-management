@@ -116,6 +116,8 @@ type PracticeCalendar = {
     clientId?: string | null,
     reason?: string
   ) => void;
+  /** Puts a cancelled appointment back at its own hour; refused while another one holds it. */
+  readonly restore: (id: string) => void;
   readonly cancel: (
     id: string,
     how: { readonly reason: string; readonly by: "client" | "practice" }
@@ -754,6 +756,11 @@ const createCalendar = ({
     });
   };
 
+  const peopleOf = ({ client, group }: Visit): readonly string[] =>
+    client === null
+      ? membersOf(group as string).map(({ client: member }) => member)
+      : [client];
+
   const cancel: PracticeCalendar["cancel"] = (id, { reason, by }) => {
     const found = needOpen(id);
     const hours = settings.read("calendar.cancelHours") as number;
@@ -768,14 +775,30 @@ const createCalendar = ({
     hooks.events.emit({
       type: "practice.appointment.cancelled",
       appointmentId: id,
-      clientIds:
-        found.client === null
-          ? membersOf(found.group as string).map(({ client }) => client)
-          : [found.client],
+      clientIds: peopleOf(found),
       cancelClass,
       on: found.startsAt.slice(0, 10),
     });
     return cancelClass;
+  };
+
+  const restore: PracticeCalendar["restore"] = (id) => {
+    const found = visit(id);
+    if (found.status !== "cancelled")
+      throw practiceError("WRONG_STATUS", "Bu randevu iptal edilmemiş.");
+    if (found.isGroup)
+      sessions.reopen(found.sourceId, sessions.get(found.sourceId).version);
+    else
+      appointments.reopen(
+        found.sourceId,
+        appointments.get(found.sourceId).version
+      );
+    table.update(id, found.version, { cancel_class: null });
+    hooks.events.emit({
+      type: "practice.appointment.restored",
+      appointmentId: id,
+      clientIds: peopleOf(found),
+    });
   };
 
   const suggest: PracticeCalendar["suggest"] = ({
@@ -850,6 +873,7 @@ const createCalendar = ({
     reopen,
     noShow,
     cancel,
+    restore,
     suggest,
     resourceOf,
     membersOf,

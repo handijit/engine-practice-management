@@ -57,6 +57,7 @@ const openTill = () => {
         account,
         amount: tl(lira),
         method: "cash",
+        accept: ["over_debt"],
         ...more,
       }),
     openOf: (id: string): number =>
@@ -135,7 +136,11 @@ describe("a collection", () => {
         charges: [{ charge: first, amount: tl(150) }],
       })
     ).toBe("Borçlara dağıtılan tutar alınan paradan fazla.");
-    till.call("billing.charge.cancel", { charge: first, reason: "Yanlış" });
+    till.call("billing.charge.cancel", {
+      charge: first,
+      reason: "Yanlış",
+      money: "keep",
+    });
     expect(
       till.refusal("billing.collect", {
         account: till.account,
@@ -205,7 +210,7 @@ describe("a collection", () => {
         payment: back.id,
         reason: "Yine",
       })
-    ).toBe("Tahsilat bulunamadı.");
+    ).toBe("Bu iade geri alınamıyor; parayı yeniden tahsil edin.");
     const daily = till
       .call<{ rows: { values: Values }[] }>("dashboard.report.page", {
         id: "daily",
@@ -257,7 +262,7 @@ describe("a refund", () => {
       kind: "refund",
       number: refund.number,
       refundable: 0,
-      canTakeBack: false,
+      canTakeBack: true,
     });
   });
 
@@ -470,6 +475,7 @@ describe("a payment plan", () => {
       DROP TABLE practice_plan_item_day;
       ALTER TABLE practice_charge_day DROP COLUMN staff_id;
       ALTER TABLE practice_encounter DROP COLUMN supplies_json;
+      ALTER TABLE practice_charge DROP COLUMN full_total;
       UPDATE practice_schema SET version = 4`);
     const kept = () => [
       till.read("SELECT * FROM party_movement ORDER BY id"),
@@ -556,9 +562,138 @@ describe("a payment plan", () => {
     expect(
       till.refusal("billing.charge.cancel", { charge, reason: "Vazgeçti" })
     ).toContain("ödeme planına bağlandı");
-    expect(
-      till.refusal("billing.plan.cancel", { plan: id, reason: "Vazgeçti" })
-    ).toMatch(/önce o tahsilatı geri alın/u);
+    // Taken back with some of it paid: what was paid pays the charge itself.
+    till.call("billing.plan.cancel", { plan: id, reason: "Vazgeçti" });
+    expect([till.balance(), till.openOf(charge)]).toEqual([tl(2000), tl(2000)]);
+    expect(till.payment(payment).amount).toBe(tl(1000));
+  });
+
+  describe("follows what is agreed of the work", () => {
+    /** Two accepted works, 3.000 and 6.000, paid in 1.000 at once and four times 2.000. */
+    const openAgreed = (downPayment = 1000) => {
+      const till = openTill();
+      const plan = till.add("plans.plan", {
+        client: till.ayse.id,
+        title: "Tedavi",
+        plan_kind: "treatment",
+      });
+      const [filling, crown] = [3000, 6000].map((lira) =>
+        till.add("plans.item", {
+          plan: plan.id,
+          service: till.exam.id,
+          quantity: 1,
+          unit_price: tl(lira),
+        })
+      ) as [Row, Row];
+      const decide = (of: string, decision: string, ...items: Row[]): void => {
+        till.call("plans.decide", {
+          plan: of,
+          items: items.map(({ id }) => ({
+            item: id,
+            decision,
+            ...(decision === "declined" ? { remindOn: "2027-06-01" } : {}),
+          })),
+        });
+      };
+      decide(plan.id, "accepted", filling, crown);
+      const { id } = till.call<{ id: string }>("billing.plan.create", {
+        ...terms(till, {
+          planItems: [filling.id, crown.id],
+          downPayment: tl(downPayment),
+          count: 4,
+        }),
+        ...(downPayment === 0 ? {} : { method: "cash" }),
+      });
+      return {
+        ...till,
+        id,
+        plan,
+        filling,
+        crown,
+        decide,
+        opened: () =>
+          till.call<Plan & { isCancelled: boolean }>("billing.plan.open", {
+            plan: id,
+          }),
+      };
+    };
+
+    it("falls with a price lowered in a new version, once that is accepted (A2)", () => {
+      const till = openAgreed();
+      expect(till.balance()).toBe(tl(8000));
+      const { id: next } = till.call<{ id: string }>("plans.revise", {
+        plan: till.plan.id,
+        reason: "İndirim",
+      });
+      till.change("plans.item", till.get("plans.item", till.filling.id), {
+        unit_price: tl(500),
+      });
+      expect(till.balance()).toBe(tl(8000));
+      till.decide(next, "accepted", till.filling);
+      expect(till.balance()).toBe(tl(5500));
+      const plan = till.opened();
+      // The last ones first; the days of the others stay.
+      expect(plan.lines.map(({ dueOn, open }) => [dueOn, open])).toEqual([
+        [DAY, 0],
+        ["2027-01-22", tl(2000)],
+        ["2027-02-22", tl(2000)],
+        ["2027-03-22", tl(1500)],
+      ]);
+      expect(plan.lines.at(-1)?.label).toBe("3/3. taksit");
+      till.later(40);
+      expect(
+        till.call("party.account.state", { account: till.account })
+      ).toMatchObject({ overdueAmount: tl(2000) });
+      // Raised again, the last one carries it.
+      const { id: third } = till.call<{ id: string }>("plans.revise", {
+        plan: next,
+        reason: "Zor diş",
+      });
+      till.change("plans.item", till.get("plans.item", till.filling.id), {
+        unit_price: tl(1000),
+      });
+      till.decide(third, "accepted", till.filling);
+      expect(till.balance()).toBe(tl(6000));
+      expect(till.opened().lines.at(-1)?.open).toBe(tl(2000));
+      // The work itself is charged once, at what was agreed last.
+      till.call("plans.item.advance", { item: till.filling.id });
+      expect(till.balance()).toBe(tl(6000));
+      expect(till.list("billing.charge").rows).toHaveLength(2);
+    });
+
+    it("falls with a work given up, and grows by nothing when it is taken back (B4)", () => {
+      const till = openAgreed();
+      till.decide(till.plan.id, "declined", till.filling);
+      expect(till.balance()).toBe(tl(5000));
+      expect(till.get("plans.item", till.filling.id)).toMatchObject({
+        item_status: "declined",
+        reason: "Nedeni yazılmadı",
+      });
+      expect(till.opened().charges).toHaveLength(1);
+      till.decide(till.plan.id, "undecided", till.filling);
+      expect(till.get("plans.item", till.filling.id)["item_status"]).toBe(
+        "planned"
+      );
+      // Said yes to again, it is owed as it is done.
+      till.decide(till.plan.id, "accepted", till.filling);
+      till.call("plans.item.advance", { item: till.filling.id });
+      expect(till.balance()).toBe(tl(8000));
+    });
+
+    it("ends when nothing of it is left, and what was paid stays the client's", () => {
+      const till = openAgreed(0);
+      till.collect(7000);
+      till.decide(till.plan.id, "declined", till.crown);
+      expect(till.balance()).toBe(tl(-7000));
+      expect(till.opened().isCancelled).toBe(true);
+      till.call("plans.item.advance", { item: till.filling.id });
+      expect(till.balance()).toBe(tl(-4000));
+
+      const unpaid = openAgreed(0);
+      unpaid.decide(unpaid.plan.id, "declined", unpaid.filling, unpaid.crown);
+      expect(unpaid.balance()).toBe(0);
+      expect(unpaid.opened().isCancelled).toBe(true);
+    });
   });
 
   it("charges the accepted items it is agreed for, once (S04)", () => {
@@ -820,5 +955,112 @@ describe("the day's end", () => {
     expect(till.call<{ total: number }>("treasury.movements", {}).total).toBe(
       8
     );
+  });
+});
+
+describe("what is taken and given back beside the work", () => {
+  type State = { balance: number; payNow: number };
+  type Line = { label: string; debit: number; credit: number };
+  const openCredit = () => {
+    const till = openTill();
+    return {
+      ...till,
+      state: () =>
+        till.call<State>("party.account.state", { account: till.account }),
+      lines: () =>
+        till.call<{ rows: Line[] }>("party.account.statement", {
+          account: till.account,
+        }).rows,
+    };
+  };
+
+  it("asks for today's work, not for the instalments of later months", () => {
+    const { ayse, call, collect, openOf, owe, state } = openCredit();
+    const old = owe(3000);
+    call("billing.plan.create", {
+      client: ayse.id,
+      charges: [old],
+      count: 3,
+      firstDue: addDays(DAY, 30),
+    });
+    // Nothing is due yet: the next instalment is what may be paid.
+    expect(state()).toMatchObject({ balance: tl(3000), payNow: tl(1000) });
+    const today = owe(800);
+    expect(state()).toMatchObject({ balance: tl(3800), payNow: tl(800) });
+    collect(800);
+    expect(openOf(today)).toBe(0);
+    expect(state().balance).toBe(tl(3000));
+  });
+
+  it("asks before more than what is owed is taken, and takes it when told yes", () => {
+    const { account, answer, collect, owe, state } = openCredit();
+    owe(1000);
+    const refused = answer("billing.collect", {
+      account,
+      amount: tl(1500),
+      method: "cash",
+    }) as unknown as { details: { accept: string } };
+    expect(refused).toMatchObject({
+      ok: false,
+      details: { accept: "over_debt" },
+    });
+    expect(state().balance).toBe(tl(1000));
+    collect(1500, { accept: [refused.details.accept] });
+    expect(state().balance).toBe(-tl(500));
+  });
+
+  it("gives back what stands on the account, and takes that back too", () => {
+    const { account, answer, call, collect, owe, payment, state } =
+      openCredit();
+    owe(1000);
+    const taken = collect(1500, { accept: ["over_debt"] });
+    expect(
+      answer("billing.credit.refund", { account, amount: tl(600) })
+    ).toMatchObject({ ok: false });
+    const { payments } = call<{ payments: string[] }>("billing.credit.refund", {
+      account,
+      amount: tl(500),
+    });
+    expect(state().balance).toBe(0);
+    expect(payment(taken.id)).toMatchObject({
+      refundable: tl(1000),
+      canTakeBack: false,
+    });
+    const [back = ""] = payments;
+    expect(payment(back)).toMatchObject({ kind: "refund", canTakeBack: true });
+    call("billing.collect.reverse", { payment: back, reason: "Yanlış" });
+    expect(state().balance).toBe(-tl(500));
+    expect(payment(taken.id)).toMatchObject({
+      refundable: tl(1500),
+      canTakeBack: true,
+    });
+  });
+
+  it("takes a part given back of a receipt back: its debt is paid again", () => {
+    const { call, collect, openOf, owe, state } = openCredit();
+    const exam = owe(1000);
+    const taken = collect(1000);
+    const { id } = call<Taken>("billing.refund", {
+      payment: taken.id,
+      amount: tl(400),
+      method: "cash",
+      reason: "Fazla alınmış",
+    });
+    expect(openOf(exam)).toBe(tl(400));
+    call("billing.collect.reverse", { payment: id, reason: "Yanlış" });
+    expect(openOf(exam)).toBe(0);
+    expect(state().balance).toBe(0);
+  });
+
+  it("leaves what was taken back on the account's page", () => {
+    const { call, collect, lines, owe } = openCredit();
+    owe(1000);
+    const { id } = collect(1000);
+    call("billing.collect.reverse", { payment: id, reason: "Yanlış" });
+    expect(lines().map(({ debit, credit }) => [debit, credit])).toEqual([
+      [tl(1000), 0],
+      [0, tl(1000)],
+      [tl(1000), 0],
+    ]);
   });
 });

@@ -113,6 +113,7 @@ const openTill = () => {
         account,
         amount: tl(600),
         method,
+        accept: ["over_debt"],
       }).id,
     deposit: (): string =>
       practice.call<{ id: string }>("billing.deposit.take", {
@@ -276,13 +277,15 @@ it("is offered beside a done message for nothing else", () => {
       readFileSync(resolve(folder, file), "utf8")
         .split(/action: \{\s+label: "Geri al"/u)
         .slice(1)
-        .map((part) => /call\(\s*["`]([^"`]+)/u.exec(part)?.[1])
+        .map((part) => /(?:call|run)\(\s*["`]([^"`]+)/u.exec(part)?.[1])
     );
   // `record` is an owner or an institution, `subject` a client or an animal.
   expect(offered.toSorted()).toEqual([
     "party.${record}:restore",
     "party.${subject}:restore",
     "plans.entitlement.restore",
+    "plans.item.retreat",
+    "plans.item:restore",
     "staff.employee:restore",
   ]);
 });

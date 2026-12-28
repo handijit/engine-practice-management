@@ -158,13 +158,14 @@ const Expense = ({
       }))}
       today={todayIso()}
       port={{
-        save: ({ accountId, amount, categoryId, date, description }) =>
+        save: ({ accept, accountId, amount, categoryId, date, description }) =>
           call("treasury.expense", {
             method: accountId,
             amount,
             kind: categoryId,
             on: date,
             description: description ?? "",
+            accept,
           }),
       }}
       onClose={onClose}
@@ -194,12 +195,19 @@ const Transfer = ({
         ] as never
       }
       port={{
-        transfer: async ({ amount, date, description, fromAccountId }) => {
+        transfer: async ({
+          accept,
+          amount,
+          date,
+          description,
+          fromAccountId,
+        }) => {
           await call("treasury.transfer", {
             from: fromAccountId,
             amount,
             on: date,
             note: description ?? "",
+            accept,
           });
           onDone();
         },

@@ -1,5 +1,5 @@
 import { formatDay } from "@handijitcom/app-kit";
-import { ReasonDialog, useLoad } from "@handijitcom/app-kit/program-react";
+import { useLoad } from "@handijitcom/app-kit/program-react";
 import {
   PatternState,
   TableCard,
@@ -9,6 +9,7 @@ import {
 import { DataTable, StatusBadge, toast, UIVariant } from "@handijitcom/ui";
 import type { StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
+import { CancelDialog } from "../dialogs/cancel";
 import { useState } from "react";
 
 import { closed, RecordTable } from "../cells";
@@ -34,6 +35,8 @@ type Right = {
   readonly remaining: number;
   readonly state: string;
   readonly canRemove: boolean;
+  /** A package given up after some of it was used. */
+  readonly canRestore: boolean;
 };
 const SOURCES: Readonly<Record<string, string>> = {
   package: "Paket",
@@ -193,8 +196,18 @@ const PlansTab = ({
               key: "actions",
               srLabel: "İşlemler",
               isAlwaysVisible: true,
-              render: ({ canRemove, id, saleId, state }) =>
-                canRemove ? (
+              render: ({ canRemove, canRestore, id, saleId, state }) =>
+                canRestore ? (
+                  <RowButton
+                    label="İptali geri al"
+                    onClick={() =>
+                      act(async () => {
+                        await call("plans.entitlement.restore", { right: id });
+                        done("Paket yeniden kullanılıyor.")();
+                      })
+                    }
+                  />
+                ) : canRemove ? (
                   <RowButton
                     label="Sil"
                     onClick={() =>
@@ -229,19 +242,20 @@ const PlansTab = ({
           onDone={done("Hak yüklendi.")}
         />
       ) : (
-        <ReasonDialog
+        <CancelDialog
           title="Paket iptal edilsin mi?"
-          description="Kullanılmayan seanslar silinir; ücret, kullanılan kadarına iner."
+          description="Kullanılmayan seanslar silinir; ücret, kullanılan kadarına iner. Taksitlendirildiyse ödeme planı da kalkar."
           submitLabel="Paketi iptal et"
           onClose={close}
-          onSubmit={async (reason) => {
-            const { right, used } = await call<{ right: string; used: number }>(
+          onCancel={async (said) => {
+            const { right } = await call<{ right: string }>(
               "plans.package.cancel",
-              { sale: dialog.sale, reason }
+              { sale: dialog.sale, ...said }
             );
-            // What was used stays charged: such a package is over, not undone.
-            if (used === 0) gone("Paket iptal edildi.", right);
-            else done("Paket iptal edildi.")();
+            close();
+            load.reload();
+            onChanged();
+            gone("Paket iptal edildi.", right);
           }}
         />
       )}

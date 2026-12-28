@@ -379,6 +379,10 @@ const partyModule = (
           return {
             name,
             isInstitution: roles.includes("institution"),
+            // Whom the practice pays: what is owed to them is a payment, not money given back.
+            isSupplier: ["institution_laboratory", "institution_supplier"].some(
+              (role) => roles.includes(role)
+            ),
             files: paidFor.map(({ id: fileId, name: fileName }) => ({
               id: fileId,
               name: fileName,
@@ -401,6 +405,7 @@ const partyModule = (
         }),
         run: ({ account: accountId, from, to }) =>
           account.statement(accountId, {
+            cancelled: true,
             ...(from === undefined ? {} : { from }),
             ...(to === undefined ? {} : { to }),
           }),

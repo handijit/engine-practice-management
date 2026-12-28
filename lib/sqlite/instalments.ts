@@ -1,6 +1,6 @@
 import type { Kurus } from "@handijitcom/decimal";
 import { BILLING_SCHEDULE_RECORD_TYPES } from "@handijitcom/domain-billing-schedule";
-import type { PlanDetail } from "@handijitcom/domain-billing-schedule";
+import type { PlanDetail, PlanId } from "@handijitcom/domain-billing-schedule";
 import type { AccountId, MovementId } from "@handijitcom/domain-party";
 import type { Movement } from "@handijitcom/domain-treasury";
 import {
@@ -10,6 +10,7 @@ import {
 
 import type { ChargeRow, PracticeCharges } from "./charges";
 import { needFile } from "./client";
+import { ENTITLEMENT_SOURCES } from "./rights";
 import type { PayMethod, PracticeMoney } from "./money";
 import type { PracticePlans } from "./plans";
 import type { PracticeWorld } from "./world";
@@ -46,7 +47,10 @@ type PracticeInstalments = {
       readonly note: string;
     }
   ) => { readonly plan: PlanDetail; readonly payment: Movement | null };
-  /** Takes back a plan nothing of which is paid: its charges are owed as they were. */
+  /**
+   * Takes back a plan: its charges are owed as they were, and what was paid of it stays on the
+   * account, where it pays them.
+   */
   readonly cancel: (plan: string, reason: string) => void;
   /** The instalment a movement of the ledger is, by the accrual that posted it. */
   readonly labelOf: (accrual: string) => {
@@ -64,7 +68,7 @@ const lineLabel = (seq: number, count: number): string =>
  * them and is owed by the instalments instead, so the client owes the same as before.
  */
 const createInstalments = (
-  { clock, data, services: { billingSchedule, party } }: PracticeWorld,
+  { clock, data, hooks, services: { billingSchedule, party } }: PracticeWorld,
   {
     charges,
     money,
@@ -169,7 +173,133 @@ const createInstalments = (
     };
   };
 
+  /** Each instalment's day is the one agreed on: past it, it is late, on the account and everywhere. */
+  const dateLines = (plan: PlanId) => {
+    const debts = data.db
+      .prepare(
+        `SELECT a.party_movement_id AS debt, i.due_date AS dueOn, i.kind AS kind
+         FROM billingschedule_installment i
+         JOIN billingschedule_accrual a ON a.id = i.accrual_id
+         WHERE i.plan_id = ? AND i.deleted_at IS NULL ORDER BY i.seq`
+      )
+      .all(plan) as { debt: MovementId; dueOn: string; kind: string }[];
+    for (const { debt, dueOn } of debts) {
+      const { date, openAmount } = ledger.get(debt) as {
+        date: string;
+        openAmount: number;
+      };
+      // One an advance has paid already waits for no day; one written anew is not due before it.
+      if (openAmount > 0)
+        ledger.setDue({ movementId: debt, dueOn: dueOn < date ? date : dueOn });
+    }
+    return debts;
+  };
+
+  /** What was paid of a plan's lines pays nothing for now: the receipts keep only their other debts. */
+  const freePayments = (plan: PlanId): void => {
+    const lines = new Set<string>(dateLines(plan).map(({ debt }) => debt));
+    const receipts = new Set(
+      [...lines].flatMap((debt) =>
+        ledger.allocations(debt as MovementId).map(({ creditId }) => creditId)
+      )
+    );
+    for (const receipt of receipts)
+      ledger.reallocate(
+        receipt,
+        ledger
+          .allocations(receipt)
+          .filter(({ debitId }) => !lines.has(debitId))
+          .map(({ amount, debitId }) => ({ movementId: debitId, amount }))
+      );
+  };
+
+  const cancel: PracticeInstalments["cancel"] = (id, reason) => {
+    freePayments(id as PlanId);
+    const plan = billingSchedule.getPlan(id as PlanId);
+    billingSchedule.cancelPlan(plan.id, plan.version, reason);
+    for (const row of chargesOf(id)) {
+      charges.plan(row.id, null);
+      // Charged for the agreement alone: the work is not done yet.
+      if (
+        row.source_type === PLAN_ITEM &&
+        plans.item(row.source_id).status !== "done"
+      )
+        charges.cancel(row.id, reason);
+    }
+    ledger.settle(plan.accountId);
+  };
+
+  /** Adds to what is unpaid of a plan, or takes it off the last instalments first. */
+  const resize = (id: PlanId, difference: number, reason: string): void => {
+    const { lines, open, paid } = billingSchedule.getPlanStanding(id, {
+      asOf: clock.today(),
+    });
+    // Nothing is left to pay less of: what was paid too much is the client's again.
+    if (
+      open + difference < 0 ||
+      open === 0 ||
+      (open + difference === 0 && paid === 0)
+    ) {
+      cancel(id, reason);
+      return;
+    }
+    const unpaid = lines
+      .filter((line) => line.open > 0)
+      .map(({ dueDate, open: amount }) => ({
+        dueDate,
+        amount: amount as number,
+      }));
+    let left = difference;
+    for (const line of unpaid.toReversed()) {
+      const amount = Math.max(0, line.amount + left);
+      left += line.amount - amount;
+      line.amount = amount;
+    }
+    const kept = unpaid.filter(({ amount }) => amount > 0);
+    billingSchedule.changePlan({
+      planId: id,
+      version: billingSchedule.getPlan(id).version,
+      date: clock.today(),
+      difference,
+      reason,
+      ...(kept.length === 0
+        ? {}
+        : {
+            method: "manual",
+            lines: kept as { dueDate: string; amount: Kurus }[],
+          }),
+    });
+    dateLines(id);
+  };
+
+  hooks.events.on("practice.package.cancelling", ({ reason, saleId }) => {
+    const source = { type: ENTITLEMENT_SOURCES.package, id: saleId };
+    for (const { plan_id: plan } of charges.ofSource(source))
+      if (plan !== null) cancel(plan, reason);
+  });
+  // Charged for the agreement, a plan's item is owed as it is agreed now: for less when its price
+  // came down, and not at all when it was given up.
+  hooks.events.on("practice.plan.decided", ({ items: decided }) => {
+    for (const { decision, itemId } of decided)
+      for (const row of charges.ofSource({ type: PLAN_ITEM, id: itemId })) {
+        const { discount, quantity, unit_price: price } = plans.item(itemId);
+        const difference = charges.agree(
+          row,
+          decision === "accepted" ? { discount, price, quantity } : null
+        );
+        if (row.plan_id !== null && difference !== 0)
+          resize(
+            row.plan_id as PlanId,
+            difference,
+            decision === "accepted"
+              ? "Planın fiyatı değişti."
+              : "Plandaki işten vazgeçildi."
+          );
+      }
+  });
+
   return {
+    cancel,
     chargesOf,
     preview: (terms) => {
       const { owed, items } = amountOf(terms);
@@ -222,22 +352,7 @@ const createInstalments = (
       const plan = billingSchedule.createPlan(planOf(terms, total, note));
       for (const [id, share] of shares)
         if (share > 0) charges.plan(id, plan.id, share);
-      const debts = data.db
-        .prepare(
-          `SELECT a.party_movement_id AS debt, i.due_date AS dueOn, i.kind AS kind
-           FROM billingschedule_installment i
-           JOIN billingschedule_accrual a ON a.id = i.accrual_id
-           WHERE i.plan_id = ? AND i.deleted_at IS NULL ORDER BY i.seq`
-        )
-        .all(plan.id) as { debt: string; dueOn: string; kind: string }[];
-      // Its day is the one agreed on: past it the instalment is late, on the account and everywhere.
-      for (const { debt, dueOn } of debts)
-        // One an advance has paid already waits for no day.
-        if (
-          (ledger.get(debt as MovementId) as { openAmount: number })
-            .openAmount > 0
-        )
-          ledger.setDue({ movementId: debt as MovementId, dueOn });
+      const debts = dateLines(plan.id);
       const down = debts.find(({ kind }) => kind === "down_payment");
       const paid =
         method === null || down === undefined
@@ -254,19 +369,6 @@ const createInstalments = (
         plan: billingSchedule.getPlan(plan.id),
         payment: paid,
       };
-    },
-    cancel: (id, reason) => {
-      const plan = billingSchedule.getPlan(id as never);
-      billingSchedule.cancelPlan(plan.id, plan.version, reason);
-      for (const row of chargesOf(id)) {
-        charges.plan(row.id, null);
-        // Charged for the agreement alone: the work is not done yet.
-        if (
-          row.source_type === PLAN_ITEM &&
-          plans.item(row.source_id).status !== "done"
-        )
-          charges.cancel(row.id, reason);
-      }
     },
     labelOf: (accrual) => {
       const row = data.db

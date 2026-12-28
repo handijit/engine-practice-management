@@ -138,7 +138,10 @@ type PracticeEncounters = {
     }
   ) => { readonly appointment: string | null };
   readonly reopen: (id: string, reason: string) => void;
+  /** A finished one is opened first: its charges, rights and supplies go back with it. */
   readonly cancel: (id: string, reason: string) => void;
+  /** Puts a cancelled encounter back, open, with all that was written in it. */
+  readonly restore: (id: string) => void;
   readonly addendum: (what: {
     readonly encounter: string;
     readonly staff: string;
@@ -601,6 +604,7 @@ const createEncounters = (
   };
 
   const cancel: PracticeEncounters["cancel"] = (id, reason) => {
+    if (need(id).status === "closed") reopen(id, reason);
     const row = needOpen(id);
     table.update(id, row.version, { status: "cancelled" }, { reason });
     hooks.events.emit({
@@ -609,6 +613,24 @@ const createEncounters = (
       clientId: row.client_id,
       reason,
     });
+  };
+
+  const restore: PracticeEncounters["restore"] = (id) => {
+    const row = need(id);
+    if (row.status !== "cancelled")
+      throw practiceError("WRONG_STATUS", "Bu görüşme iptal edilmemiş.");
+    if (
+      row.appointment_id !== null &&
+      table.count({
+        where: "appointment_id = ? AND client_id = ? AND status <> 'cancelled'",
+        params: [row.appointment_id, row.client_id],
+      }) > 0
+    )
+      throw practiceError(
+        "WRONG_STATUS",
+        "Bu randevu için başka bir görüşme açılmış; önce onu iptal edin."
+      );
+    table.update(id, row.version, { status: "open" });
   };
 
   const addendum: PracticeEncounters["addendum"] = ({
@@ -640,6 +662,7 @@ const createEncounters = (
     close,
     reopen,
     cancel,
+    restore,
     addendum,
   };
 };

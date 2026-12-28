@@ -20,6 +20,7 @@ import {
 import { z } from "zod";
 
 import {
+  answers,
   day,
   id,
   kurus,
@@ -272,9 +273,10 @@ const treasuryModule = (world: PracticeWorld): OperationTable => {
           description: optionalText,
           on: day.optional(),
           paidTo: z.string().trim().max(120).default(""),
+          accept: answers,
         }),
         write: true,
-        run: ({ amount, method, kind, description, on, paidTo }) => ({
+        run: ({ accept, amount, method, kind, description, on, paidTo }) => ({
           id: treasury.recordMovement({
             kind: "expense",
             accountId: treasury.accountFor({ method }).id,
@@ -283,6 +285,7 @@ const treasuryModule = (world: PracticeWorld): OperationTable => {
             method,
             categoryId: kind as never,
             description: noteOf(description),
+            accept,
             ...(paidTo === "" ? {} : { partyName: paidTo }),
           }).id,
         }),
@@ -294,9 +297,10 @@ const treasuryModule = (world: PracticeWorld): OperationTable => {
           amount: kurus,
           method: z.enum(["cash", "wire_transfer"]),
           note: optionalText,
+          accept: answers,
         }),
         write: true,
-        run: ({ account, amount, method, note }) => {
+        run: ({ accept, account, amount, method, note }) => {
           const { balance } = party.ledger.balance(account as never);
           if (amount > -balance)
             throw practiceError(
@@ -312,6 +316,7 @@ const treasuryModule = (world: PracticeWorld): OperationTable => {
             method,
             partyAccountId: account as never,
             description: noteOf(note),
+            accept,
           });
           party.ledger.settle(account as never);
           return { id: paid };
@@ -336,9 +341,10 @@ const treasuryModule = (world: PracticeWorld): OperationTable => {
           amount: kurus,
           on: day.optional(),
           note: optionalText,
+          accept: answers,
         }),
         write: true,
-        run: ({ from, amount, note, on }) => ({
+        run: ({ accept, from, amount, note, on }) => ({
           movements: treasury
             .transfer({
               fromAccountId: treasury.accountFor({ method: from }).id,
@@ -348,6 +354,7 @@ const treasuryModule = (world: PracticeWorld): OperationTable => {
               amount: amount as Kurus,
               date: untilToday(on),
               description: noteOf(note) as string,
+              accept,
             })
             .map((row) => row.id),
         }),

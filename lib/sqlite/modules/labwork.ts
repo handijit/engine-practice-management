@@ -14,6 +14,7 @@ import {
 } from "@handijitcom/engine-practice-management";
 import { z } from "zod";
 
+import { takenBack } from "../account";
 import { needFile } from "../client";
 import { day, id, reason } from "../input";
 import { AWAY, LAB_TYPE } from "../labwork";
@@ -69,11 +70,11 @@ const labworkModule = (
   const { bridge, data, hooks, operations, outputs, program, services } = world;
   const { clock } = world;
 
-  hooks.statementSources.set(LAB_TYPE, (orderId) => ({
+  hooks.statementSources.set(LAB_TYPE, (orderId, { isReversal }) => ({
     document: "labwork",
     documentId: orderId,
     number: "",
-    label: labwork.need(orderId).work_type,
+    label: takenBack(labwork.need(orderId).work_type, isReversal),
   }));
   hooks.timeline.push({
     kind: "labwork",

@@ -85,6 +85,8 @@ type ClientRow = Row & {
 /** An account now (`party.account.state`). */
 type AccountNow = {
   readonly balance: number;
+  /** What is due by today, or next: offered when money is taken. */
+  readonly payNow: number;
   readonly overdueAmount: number;
   readonly dueDate: string | null;
 };

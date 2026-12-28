@@ -125,6 +125,7 @@ const quotesModule = (
   };
   // What the client decides, item by item or by the paper, answers the quote.
   hooks.events.on("practice.plan.decided", ({ planId, items }) => {
+    if (items.every(({ decision }) => decision === "undecided")) return;
     const isAccepted = items.some(({ decision }) => decision === "accepted");
     for (const quote of openOf(planId))
       documents.setOutcome(quote.id, isAccepted ? "accepted" : "rejected");

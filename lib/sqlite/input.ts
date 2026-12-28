@@ -17,4 +17,7 @@ const optionalText = z.string().trim().max(300).default("");
 /** A note as a row keeps it: nothing where nothing was written. */
 const noteOf = (text: string): string | null => (text === "" ? null : text);
 
-export { day, id, kurus, noteOf, nothing, optionalText, reason };
+/** The questions of a refusal (`details.accept`) that were answered with yes. */
+const answers = z.array(z.string().max(60)).max(5).default([]);
+
+export { answers, day, id, kurus, noteOf, nothing, optionalText, reason };

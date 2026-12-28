@@ -20,10 +20,13 @@ import {
 import { formatMoney } from "@handijitcom/tr";
 import { z } from "zod";
 
+import { takenBack } from "../account";
 import { CHARGE_TYPE } from "../charges";
 import type { ChargeRow, PracticeCharges } from "../charges";
+import { cancelling, whyOf } from "../cancelled-money";
+import type { CancelWork } from "../cancelled-money";
 import { needFile } from "../client";
-import { day, id, reason } from "../input";
+import { day, id } from "../input";
 import type { PracticePlans } from "../plans";
 import { PRACTICE_TABLE } from "../schema";
 import { namesOf, staffNameOf } from "../names";
@@ -88,7 +91,15 @@ const chargeRecord = ({ data }: PracticeWorld): RecordService => {
  */
 const billingModule = (
   world: PracticeWorld,
-  { charges, plans }: { charges: PracticeCharges; plans: PracticePlans }
+  {
+    cancelWork,
+    charges,
+    plans,
+  }: {
+    readonly cancelWork: CancelWork;
+    readonly charges: PracticeCharges;
+    readonly plans: PracticePlans;
+  }
 ): OperationTable => {
   const {
     bridge,
@@ -276,11 +287,20 @@ const billingModule = (
         charges.change(row.id, {
           price: Math.round((row.total * used) / granted),
           discount: 0,
+          fullTotal: row.total,
         });
     }
   );
-  hooks.events.on("practice.package.restored", ({ saleId }) => {
-    charges.revive({ type: PACKAGE_SALE, id: saleId });
+  hooks.events.on("practice.package.restored", ({ granted, saleId, used }) => {
+    const source = { type: PACKAGE_SALE, id: saleId };
+    if (used === 0) charges.revive(source);
+    else
+      for (const row of charges.ofSource(source))
+        charges.change(row.id, {
+          // One given up before that was kept is worked out from what its sessions cost.
+          price: row.full_total ?? Math.round((row.total * granted) / used),
+          fullTotal: null,
+        });
   });
   hooks.events.on(
     "practice.usage.recorded",
@@ -367,6 +387,13 @@ const billingModule = (
     }
   );
   hooks.events.on(
+    "practice.appointment.restored",
+    ({ appointmentId, clientIds }) => {
+      for (const member of [null, ...clientIds])
+        cancelAll(feeSource(appointmentId, member), "İptal geri alındı.");
+    }
+  );
+  hooks.events.on(
     "practice.appointment.no_show",
     ({ appointmentId, clientId }) => {
       fee("calendar.noShowFee", appointmentId, [clientId]);
@@ -396,13 +423,13 @@ const billingModule = (
   });
 
   // --- What the others read of it -------------------------------------------------------------
-  hooks.statementSources.set(CHARGE_TYPE, (chargeId) => {
+  hooks.statementSources.set(CHARGE_TYPE, (chargeId, { isReversal }) => {
     const row = charges.get(chargeId);
     return {
       document: "charge",
       documentId: chargeId,
       number: "",
-      label: nameOf(row.product_id),
+      label: takenBack(nameOf(row.product_id), isReversal),
     };
   });
   hooks.fileUses.push(
@@ -626,12 +653,13 @@ const billingModule = (
         },
       }),
       "billing.charge.cancel": operation({
-        input: z.object({ charge: id, reason }),
+        input: z.object({ charge: id, ...cancelling }),
         write: true,
-        run: ({ charge, reason: why }) => {
-          charges.cancel(charge, why);
-          return { id: charge };
-        },
+        run: ({ charge, ...said }) =>
+          cancelWork(charges.get(charge).payer_account_id, said, () => {
+            charges.cancel(charge, whyOf(said));
+            return { id: charge };
+          }),
       }),
       "billing.charge.setDue": operation({
         input: z.object({ charge: id, dueOn: day.nullable() }),

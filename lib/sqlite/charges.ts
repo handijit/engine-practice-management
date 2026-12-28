@@ -41,6 +41,8 @@ type ChargeRow = {
   readonly created_at: string;
   readonly plan_id: string | null;
   readonly planned_share: number;
+  /** What a package cost before it was given up. */
+  readonly full_total: number | null;
 };
 
 /** What a day adds up of a charge. */
@@ -104,6 +106,8 @@ type PracticeCharges = {
       readonly quantity?: number | undefined;
       readonly discount?: number | undefined;
       readonly institution?: string | null | undefined;
+      /** What it cost before it was brought down, to be put back; null: it is back. */
+      readonly fullTotal?: number | null;
     }
   ) => void;
   /** Says who did it: from today on, for a day gone by keeps whom it named. */
@@ -115,6 +119,18 @@ type PracticeCharges = {
       readonly price: number;
       readonly discount: number;
     }
+  ) => number;
+  /**
+   * Writes a charge anew as its work was agreed again, or takes it back (null). It answers by how
+   * much what a payment plan carries of it changed.
+   */
+  readonly agree: (
+    row: ChargeRow,
+    line: {
+      readonly quantity: number;
+      readonly price: number;
+      readonly discount: number;
+    } | null
   ) => number;
   /** Moves so much of the client's share to a payment plan, or all of it back (null). */
   readonly plan: (id: string, plan: string | null, share?: number) => void;
@@ -168,13 +184,8 @@ const createCharges = (
     return row;
   };
   const { invoices } = services;
-  /** What was agreed or invoiced stands until it is taken back; its charge does not move under it. */
-  const needFree = (row: ChargeRow): ChargeRow => {
-    if (row.plan_id !== null)
-      throw practiceError(
-        "WRONG_STATUS",
-        "Bu ücret ödeme planına bağlandı; önce ödeme planını iptal edin."
-      );
+  /** What was invoiced stands until it is taken back; its charge does not move under it. */
+  const needUninvoiced = (row: ChargeRow): ChargeRow => {
     const [paper] = invoices.liveInvoices({
       origin: { type: CHARGE_TYPE, id: row.id },
     });
@@ -186,6 +197,15 @@ const createCharges = (
           : "Bu ücretin faturası kesildi; önce faturayı iptal edin."
       );
     return row;
+  };
+  /** So does what was agreed to be paid in instalments. */
+  const needFree = (row: ChargeRow): ChargeRow => {
+    if (row.plan_id !== null)
+      throw practiceError(
+        "WRONG_STATUS",
+        "Bu ücret ödeme planına bağlandı; önce ödeme planını iptal edin."
+      );
+    return needUninvoiced(row);
   };
   const institutionOn: PracticeCharges["institutionOn"] = (clientId, on) =>
     (policy.get(clientId, on) as { institution: string } | undefined)
@@ -388,10 +408,11 @@ const createCharges = (
   const change: PracticeCharges["change"] = (id, patch) => {
     const row = needFree(needLive(id));
     const changed = rowOf(
-      table.update(
-        id,
-        row.version,
-        amountsOf({
+      table.update(id, row.version, {
+        ...(patch.fullTotal === undefined
+          ? {}
+          : { full_total: patch.fullTotal }),
+        ...amountsOf({
           product: row.product_id,
           quantity: patch.quantity ?? row.quantity / 10_000,
           price: patch.price ?? rescale(row.unit_price, 4, 2),
@@ -405,12 +426,43 @@ const createCharges = (
             patch.institution === undefined &&
             row.institution_share > 0 &&
             row.client_share === 0,
-        })
-      )
+        }),
+      })
     );
     writeDay(row, -1, clock.today());
     writeDay(changed, 1, clock.today());
     settle(changed);
+  };
+
+  const agree: PracticeCharges["agree"] = (row, line) => {
+    needUninvoiced(row);
+    const amounts =
+      line === null
+        ? null
+        : amountsOf({
+            ...line,
+            product: row.product_id,
+            institution: row.institution_account_id,
+            isInstitutions: row.institution_share > 0 && row.client_share === 0,
+          });
+    if (amounts !== null && amounts.total === row.total) return 0;
+    const planned =
+      amounts === null
+        ? 0
+        : Math.max(
+            0,
+            row.planned_share + amounts.client_share - row.client_share
+          );
+    const changed = rowOf(
+      table.update(row.id, row.version, {
+        ...(amounts ?? { status: "cancelled", plan_id: null }),
+        planned_share: planned,
+      })
+    );
+    writeDay(row, -1, clock.today());
+    if (amounts !== null) writeDay(changed, 1, clock.today());
+    settle(changed);
+    return planned - row.planned_share;
   };
 
   const reassign: PracticeCharges["reassign"] = (row, staff) => {
@@ -441,6 +493,7 @@ const createCharges = (
     termsOf,
     post,
     change,
+    agree,
     reassign,
     debtsOn,
     openShare,

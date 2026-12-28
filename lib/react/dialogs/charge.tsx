@@ -1,5 +1,5 @@
 import { formatDay, todayIso } from "@handijitcom/app-kit";
-import { ReasonDialog, useLoad } from "@handijitcom/app-kit/program-react";
+import { useLoad } from "@handijitcom/app-kit/program-react";
 import {
   useNavigation,
   WholeNumberInput,
@@ -31,6 +31,7 @@ import {
 } from "../kit";
 import type { Named } from "../kit";
 import type { Route } from "../routes";
+import { CancelDialog } from "./cancel";
 import { CollectFor } from "./collect";
 import { InstalmentDrawer } from "./instalments";
 import { InvoiceDraftDialog } from "./invoice";
@@ -599,12 +600,11 @@ const ChargeDrawer = ({
           onDone={done}
         />
       ) : (
-        <ReasonDialog
+        <CancelDialog
           title="Ücreti iptal et"
-          description="Borç kalkar; bu ücret için alınan para sonraki borca sayılır."
-          submitLabel="İptal et"
-          onSubmit={async (reason) => {
-            await call("billing.charge.cancel", { charge: id, reason });
+          description="Borç kalkar."
+          onCancel={async (said) => {
+            await call("billing.charge.cancel", { charge: id, ...said });
             toast.success("Ücret iptal edildi.");
             done();
           }}

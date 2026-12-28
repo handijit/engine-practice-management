@@ -14,6 +14,8 @@ import {
 } from "@handijitcom/engine-practice-management";
 import { z } from "zod";
 
+import { cancelling, whyOf } from "../cancelled-money";
+import type { CancelWork } from "../cancelled-money";
 import { needFile, weightOf } from "../client";
 import { ENCOUNTER_TYPE } from "../encounters";
 import type { PracticeEncounters } from "../encounters";
@@ -21,6 +23,7 @@ import { wallCell } from "../files";
 import { day, id, reason } from "../input";
 import { PRACTICE_TABLE } from "../schema";
 import { namesOf, staffNameOf } from "../names";
+import { undoable } from "../undoable";
 import type { PracticeWorld } from "../world";
 
 const wallTime = z
@@ -134,7 +137,8 @@ const endingOf = (
 /** `encounters`: what was seen, said and done, and its lock a day after it is closed. */
 const encountersModule = (
   world: PracticeWorld,
-  encounters: PracticeEncounters
+  encounters: PracticeEncounters,
+  cancelWork: CancelWork
 ): OperationTable => {
   const { bridge, clock, data, hooks, operations, program, services } = world;
   const all = <Row>(sql: string, ...params: (string | number)[]): Row[] =>
@@ -480,10 +484,27 @@ const encountersModule = (
         },
       }),
       "encounters.cancel": operation({
-        input: z.object({ encounter: id, reason }),
-        undo: "Görüşme iptal edildi",
-        run: ({ encounter, reason: why }) => {
-          encounters.cancel(encounter, why);
+        input: z.object({ encounter: id, ...cancelling }),
+        write: true,
+        run: ({ encounter, ...said }) => {
+          const { client_id: client, status } = encounters.need(encounter);
+          return undoable(
+            operations,
+            "Görüşme iptal edildi",
+            status === "closed",
+            () =>
+              cancelWork(needFile(world, client).account_id, said, () => {
+                encounters.cancel(encounter, whyOf(said));
+                return { id: encounter };
+              })
+          );
+        },
+      }),
+      "encounters.restore": operation({
+        input: z.object({ encounter: id }),
+        undo: "Görüşme iptali geri alındı",
+        run: ({ encounter }) => {
+          encounters.restore(encounter);
           return { id: encounter };
         },
       }),

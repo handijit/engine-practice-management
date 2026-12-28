@@ -100,9 +100,8 @@ const InstalmentDrawer = ({
             ? undefined
             : { label: "Tahsil et", onClick: () => setShown("collect") }
         }
-        // A plan with money on it is not given up: what was paid stands in its lines.
         acts={
-          plan === null || plan.isCancelled || plan.paid > 0
+          plan === null || plan.isCancelled
             ? []
             : [
                 {
@@ -178,7 +177,14 @@ const InstalmentDrawer = ({
       {shown === "cancel" && (
         <ReasonDialog
           title="Ödeme planını iptal et"
-          description="Taksitler kalkar; borç bir bütün olarak geri gelir."
+          description={[
+            "Taksitler kalkar. Yapılmış işlerin borcu bir bütün olarak geri gelir; henüz yapılmamış işler borçtan düşer.",
+            ...((plan?.paid ?? 0) > 0
+              ? [
+                  `Ödenen ${formatMoney(plan?.paid ?? 0)} hesabında kalır ve borcunu kapatır; artanı Hesap sekmesinden geri verilir.`,
+                ]
+              : []),
+          ].join(" ")}
           submitLabel="İptal et"
           onSubmit={async (reason) => {
             await call("billing.plan.cancel", { plan: id, reason });

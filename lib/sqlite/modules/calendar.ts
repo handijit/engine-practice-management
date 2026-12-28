@@ -46,9 +46,11 @@ import {
   VISIT_JOINS,
 } from "../calendar";
 import type { PracticeCalendar, Visit } from "../calendar";
+import { cancelling } from "../cancelled-money";
+import type { CancelWork } from "../cancelled-money";
 import { needFile } from "../client";
 import { ALL_DAY_CALENDAR, companyCalendar } from "../company-calendar";
-import { day, id, nothing, reason } from "../input";
+import { day, id, nothing } from "../input";
 import { PRACTICE_TABLE } from "../schema";
 import { undoable } from "../undoable";
 import { fileNameOf, namesOf, staffNameOf } from "../names";
@@ -303,10 +305,12 @@ const calendarModule = (
   world: PracticeWorld,
   {
     calendar,
+    cancelWork,
     plans,
     rights,
   }: {
     readonly calendar: PracticeCalendar;
+    readonly cancelWork: CancelWork;
     readonly plans: PracticePlans;
     readonly rights: PracticeRights;
   }
@@ -682,6 +686,17 @@ const calendarModule = (
       return { startsAt, id: null, message };
     }
   };
+
+  /** Whether a client's money may be waiting for another hour of theirs. */
+  const hasAnother = (client: string, but: string): boolean =>
+    data.db
+      .prepare(
+        `SELECT 1 FROM practice_appointment t
+         JOIN scheduling_appointment s ON s.id = t.source_id
+         WHERE t.client_id = ? AND t.id <> ? AND t.deleted_at IS NULL
+           AND s.status = 'booked' AND s.starts_at >= ? LIMIT 1`
+      )
+      .get(client, but, clock.today()) !== undefined;
 
   /** What stands so was charged: a stay's nights, and an hour nobody came to when that has a fee. */
   const isOwed = ({ kind, status }: Visit): boolean =>
@@ -1118,17 +1133,30 @@ const calendarModule = (
       "calendar.cancel": operation({
         input: z.object({
           appointment: id,
-          reason,
           by: z.enum(["client", "practice"]),
+          ...cancelling,
         }),
         write: true,
-        run: ({ appointment, reason: why, by }) => {
+        run: ({ appointment, by, ...said }) => {
           const found = calendar.visit(appointment);
+          const work = () =>
+            calendar.cancel(appointment, { reason: said.reason, by });
           const cancelClass = undoable(
             operations,
             "Randevu iptal edildi",
-            by === "client" && settings.read("calendar.lateCancelFee") !== 0,
-            () => calendar.cancel(appointment, { reason: why, by })
+            said.money === "give_back" ||
+              (by === "client" &&
+                settings.read("calendar.lateCancelFee") !== 0),
+            () =>
+              found.client === null || hasAnother(found.client, appointment)
+                ? work()
+                : cancelWork(
+                    needFile(world, found.client).account_id,
+                    said,
+                    work,
+                    // A deposit waited for this hour.
+                    true
+                  )
           );
           const line = detail(appointment);
           const staff = line.holds.find((held) => held.staff !== null)?.staff;
@@ -1152,6 +1180,14 @@ const calendarModule = (
             /** Who waits for the hour that came free. */
             waiting: suitable(found.startsAt, staff ?? null, found.service),
           };
+        },
+      }),
+      "calendar.restore": operation({
+        input: z.object({ appointment: id }),
+        write: true,
+        run: ({ appointment }) => {
+          calendar.restore(appointment);
+          return { id: appointment };
         },
       }),
       "calendar.waitlist.candidates": operation({

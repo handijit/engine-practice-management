@@ -46,7 +46,8 @@ type PracticeEvent =
       readonly clientId: string;
       readonly items: readonly {
         readonly itemId: string;
-        readonly decision: "accepted" | "declined" | "postponed";
+        /** Undecided: what was said before is taken back. */
+        readonly decision: "accepted" | "declined" | "postponed" | "undecided";
       }[];
     }
   /** The last stage of a plan's item is done. */
@@ -74,11 +75,20 @@ type PracticeEvent =
       readonly on: string;
       readonly dueOn: string | null;
     }
-  /** A sold package was taken back with this many of its sessions used. */
+  /** A package given up is the client's again, at what it cost. */
   | {
       readonly type: "practice.package.restored";
       readonly saleId: string;
+      readonly used: number;
+      readonly granted: number;
     }
+  /** Before a sold package is taken back: its instalments go first. */
+  | {
+      readonly type: "practice.package.cancelling";
+      readonly saleId: string;
+      readonly reason: string;
+    }
+  /** A sold package was taken back with this many of its sessions used. */
   | {
       readonly type: "practice.package.cancelled";
       readonly saleId: string;
@@ -117,6 +127,12 @@ type PracticeEvent =
       readonly clientIds: readonly string[];
       readonly cancelClass: "late" | "on_time";
       readonly on: string;
+    }
+  /** A cancelled appointment stands again, at its own hour. */
+  | {
+      readonly type: "practice.appointment.restored";
+      readonly appointmentId: string;
+      readonly clientIds: readonly string[];
     }
   | {
       readonly type: "practice.appointment.no_show";

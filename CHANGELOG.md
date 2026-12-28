@@ -15,9 +15,20 @@ All notable changes to this package are documented here. The format follows
   `encounters.preview`).
 - "Bitti" of an appointment and of an admission opens the same step; neither ends any more without its charge.
 - An encounter's note writes itself, as a box is left and a moment after the last letter.
+- Cancelling work somebody paid for asks what becomes of the money, "Geri verdim" or "Hesabında kalsın": an appointment
+  with a deposit, an encounter, a package, a charge. The reason may stay unsaid (`details.ask: "money"`).
+- "İptali geri al" for an appointment, an encounter and a package. A finished encounter is cancelled in one step.
+- "Para geri ver" on an account in credit (`billing.credit.refund`) and "Ödeme yap" on the account of a laboratory or a
+  supplier. A refund written by mistake is taken back.
+- Money above the debt, and cash the till does not have, are questions; the second press is the yes.
+- A plan's item that was accepted can be given up or decided again, and one written by mistake is deleted, with
+  "Geri al"; the instalments follow (`plans.decide`: `undecided`).
 
 ### Changed
 
+- A collection suggests what is owed now, and pays it before the instalments of the months to come.
+- The instalments of a plan can be cancelled with payments made; the dialog says what stays owed.
+- An account shows what was cancelled and the line that took it back; the printed statement does not.
 - "VAT column" is no longer a choice of a quote's paper: VAT is said once, under the lines, on every paper.
 - A receipt written by mistake is taken back though the till no longer has the money.
 
@@ -27,6 +38,8 @@ All notable changes to this package are documented here. The format follows
   written by hand, and the products it had used with their prices. Until now the next end wrote the price list's, or
   nothing (migration step 9: `practice_encounter.supplies_json`).
 - The service an encounter is named after is offered when nothing else says what was done.
+- A price agreed again in a plan's new version changes the instalments and the debt too; they stayed at the old price.
+- A sold package goes with its instalments, and comes back at its whole price (`practice_charge.full_total`).
 
 ## [1.2.12] - 2026-12-28
 

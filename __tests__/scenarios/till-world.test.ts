@@ -160,6 +160,11 @@ const exec = (world: World, { draws, op }: WorldStep): unknown => {
     return null;
   };
   const reason = "deneme";
+  /** What becomes of the money of what is given up. */
+  const money = () => ({
+    money: one(["give_back", "keep"]),
+    accept: ["insufficient_balance"],
+  });
   const who = draw(2);
   const client = world.clients[who];
   switch (op) {
@@ -190,6 +195,18 @@ const exec = (world: World, { draws, op }: WorldStep): unknown => {
         "SELECT id, version FROM practice_encounter WHERE status = 'closed' AND deleted_at IS NULL ORDER BY id"
       );
       return found && ask("encounters.reopen", { encounter: found.id, reason });
+    }
+    case "cancel-visit": {
+      const back = draw(3) === 0;
+      const found = row(
+        `SELECT id, version FROM practice_encounter WHERE status ${back ? "= 'cancelled'" : "<> 'cancelled'"} AND deleted_at IS NULL ORDER BY id`
+      );
+      return (
+        found &&
+        (back
+          ? ask("encounters.restore", { encounter: found.id })
+          : ask("encounters.cancel", { encounter: found.id, ...money() }))
+      );
     }
     case "admit":
       return ask("reception.admit", {
@@ -276,6 +293,19 @@ const exec = (world: World, { draws, op }: WorldStep): unknown => {
     }
     case "package":
       return ask("plans.package.sell", { client, package: world.packageId });
+    case "cancel-package": {
+      const back = draw(3) === 0;
+      const { rights } = ask<{
+        rights: { id: string; saleId: string | null; canRestore: boolean }[];
+      }>("plans.entitlement.balance", { client }) ?? { rights: [] };
+      const right = one(rights.filter(({ canRestore }) => canRestore === back));
+      return (
+        right &&
+        (back
+          ? ask("plans.entitlement.restore", { right: right.id })
+          : ask("plans.package.cancel", { sale: right.saleId, ...money() }))
+      );
+    }
     case "receive":
       return ask("stock.receive", {
         supplier: draw(3) === 0 ? null : world.depot,
@@ -358,7 +388,7 @@ const exec = (world: World, { draws, op }: WorldStep): unknown => {
         "SELECT id, version FROM practice_charge WHERE status = 'live' ORDER BY id"
       );
       return (
-        found && ask("billing.charge.cancel", { charge: found.id, reason })
+        found && ask("billing.charge.cancel", { charge: found.id, ...money() })
       );
     }
     case "collect":
@@ -366,15 +396,22 @@ const exec = (world: World, { draws, op }: WorldStep): unknown => {
         account: draw(4) === 0 ? world.insurance : world.payers[who],
         amount: 1 + draw(90_000),
         method: one(["cash", "card", "wire_transfer"]),
+        accept: ["over_debt"],
       });
     case "uncollect": {
       const found = row(
-        "SELECT id, version FROM treasury_movement WHERE kind IN ('collection','down_payment') AND reversal_of IS NULL ORDER BY id"
+        "SELECT id, version FROM treasury_movement WHERE kind IN ('collection','down_payment','refund') AND reversal_of IS NULL ORDER BY id"
       );
       return (
         found && ask("billing.collect.reverse", { payment: found.id, reason })
       );
     }
+    case "give-back":
+      return ask("billing.credit.refund", {
+        account: world.payers[who],
+        amount: 1 + draw(20_000),
+        accept: ["insufficient_balance"],
+      });
     case "refund": {
       const found = row(
         "SELECT id, version FROM treasury_movement WHERE kind IN ('collection','down_payment') AND reversal_of IS NULL ORDER BY id"
@@ -467,6 +504,7 @@ const OPS = [
   "close",
   "close",
   "reopen",
+  "cancel-visit",
   "admit",
   "desk",
   "plan",
@@ -475,6 +513,7 @@ const OPS = [
   "instalments",
   "cancel-instalments",
   "package",
+  "cancel-package",
   "receive",
   "return-goods",
   "use",
@@ -491,6 +530,7 @@ const OPS = [
   "collect",
   "uncollect",
   "refund",
+  "give-back",
   "deposit",
   "spend",
   "pay",
@@ -525,46 +565,52 @@ it(
     if (process.env["WORLDS"] !== undefined) return;
     // Every kind of write went through at least once.
     expect([...done].sort()).toMatchInlineSnapshot(`
-    [
-      "billing.charge.add",
-      "billing.charge.cancel",
-      "billing.collect",
-      "billing.collect.reverse",
-      "billing.deposit.take",
-      "billing.invoice.draft",
-      "billing.invoice.issue",
-      "billing.invoice.waiting",
-      "billing.plan.create",
-      "billing.refund",
-      "encounters.close",
-      "encounters.open",
-      "encounters.reopen",
-      "labwork.cancel",
-      "labwork.return",
-      "labwork.rework",
-      "labwork.send",
-      "plans.decide",
-      "plans.item.advance",
-      "plans.item.retreat",
-      "plans.item:save",
-      "plans.package.sell",
-      "plans.plan:save",
-      "plans.present",
-      "reception.admit",
-      "reception.call",
-      "reception.finish",
-      "reception.left",
-      "stock.consume",
-      "stock.consume.reverse",
-      "stock.count",
-      "stock.receive",
-      "stock.receive.reverse",
-      "treasury.expense",
-      "treasury.pay",
-      "treasury.session.close",
-      "treasury.session.read",
-      "treasury.transfer",
-    ]
-  `);
+      [
+        "billing.charge.add",
+        "billing.charge.cancel",
+        "billing.collect",
+        "billing.collect.reverse",
+        "billing.credit.refund",
+        "billing.deposit.take",
+        "billing.invoice.draft",
+        "billing.invoice.issue",
+        "billing.invoice.waiting",
+        "billing.plan.cancel",
+        "billing.plan.create",
+        "billing.refund",
+        "encounters.cancel",
+        "encounters.close",
+        "encounters.open",
+        "encounters.reopen",
+        "encounters.restore",
+        "labwork.cancel",
+        "labwork.return",
+        "labwork.rework",
+        "labwork.send",
+        "plans.decide",
+        "plans.entitlement.balance",
+        "plans.item.advance",
+        "plans.item.retreat",
+        "plans.item:save",
+        "plans.package.cancel",
+        "plans.package.sell",
+        "plans.plan:save",
+        "plans.present",
+        "reception.admit",
+        "reception.call",
+        "reception.finish",
+        "reception.left",
+        "stock.consume",
+        "stock.consume.reverse",
+        "stock.count",
+        "stock.receive",
+        "stock.receive.reverse",
+        "treasury.expense",
+        "treasury.pay",
+        "treasury.session.close",
+        "treasury.session.read",
+        "treasury.transfer",
+      ]
+    `);
   }
 );

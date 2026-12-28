@@ -1,13 +1,10 @@
-import { WriteFormDialog } from "@handijitcom/app-kit/react";
 import {
   Button,
   ChipGroup,
   DataTable,
   Field,
-  FormGrid,
   FormGridItem,
   Modal,
-  Textarea,
   toast,
   UISize,
   UIVariant,
@@ -16,10 +13,11 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { closed } from "../cells";
-import { unfilled, useEngine, useSave } from "../kit";
+import { useEngine } from "../kit";
 import { whenText } from "../visit";
 import type { Visit } from "../visit";
 import type { BookingAsk } from "./booking";
+import { CancelDialog } from "./cancel";
 
 type Waiting = {
   readonly id: string;
@@ -48,9 +46,7 @@ const VisitCancelDialog = ({
 }): ReactElement => {
   const { call, lower } = useEngine();
   const [by, setBy] = useState<"client" | "practice">("client");
-  const [reason, setReason] = useState("");
   const [answer, setAnswer] = useState<Cancelled | null>(null);
-  const save = useSave(["reason"]);
   const service = { id: visit.service, name: visit.serviceName };
   const staff = visit.holds.find((held) => held.staff !== null)?.staff ?? null;
   if (answer !== null)
@@ -141,28 +137,17 @@ const VisitCancelDialog = ({
       </Modal>
     );
   return (
-    <WriteFormDialog
-      isOpen
-      onClose={onClose}
+    <CancelDialog
       title="Randevuyu iptal et"
       submitLabel="Randevuyu iptal et"
-      isSubmitting={save.isSaving}
-      isDirty={reason !== ""}
-      error={save.error}
-      onSubmit={async () => {
-        let given: Cancelled | null = null;
-        const isDone = await save.run(
-          async () => {
-            given = await call<Cancelled>("calendar.cancel", {
-              appointment: visit.id,
-              reason,
-              by,
-            });
-          },
-          unfilled("reason", reason, "Nedenini yazın.")
-        );
-        if (!isDone || given === null) return;
-        const { makeup, waiting, cancelClass }: Cancelled = given;
+      onClose={onClose}
+      onCancel={async (said) => {
+        const given = await call<Cancelled>("calendar.cancel", {
+          appointment: visit.id,
+          by,
+          ...said,
+        });
+        const { makeup, waiting, cancelClass } = given;
         onDone();
         toast.success(
           cancelClass === "late"
@@ -173,42 +158,34 @@ const VisitCancelDialog = ({
           setAnswer(given);
         else onClose();
       }}
-      size="compact"
       testId="visit-cancel-dialog"
     >
-      <FormGrid>
-        <FormGridItem span={12}>
-          <Field label="Kim iptal etti">
-            {({ id }) => (
-              <ChipGroup<"client" | "practice">
-                id={id}
-                label="Kim iptal etti"
-                options={[
-                  { value: "client", label: `Kendisi (${lower("client")})` },
-                  { value: "practice", label: "Biz" },
-                ]}
-                value={by}
-                onChange={(next) => {
-                  if (next !== null) setBy(next);
-                }}
-              />
-            )}
-          </Field>
-        </FormGridItem>
-        <FormGridItem span={12}>
-          <Field label="Neden" isRequired error={save.fieldError("reason")}>
-            {(props) => (
-              <Textarea
-                {...props}
-                rows={2}
-                value={reason}
-                onChange={(event) => setReason(event.target.value)}
-              />
-            )}
-          </Field>
-        </FormGridItem>
-      </FormGrid>
-    </WriteFormDialog>
+      <FormGridItem span={12}>
+        <Field
+          label="Kim iptal etti"
+          hint={
+            by === "practice"
+              ? "Yanlış yazılan randevu da böyle iptal edilir; geç iptal sayılmaz."
+              : undefined
+          }
+        >
+          {({ id }) => (
+            <ChipGroup<"client" | "practice">
+              id={id}
+              label="Kim iptal etti"
+              options={[
+                { value: "client", label: `Kendisi (${lower("client")})` },
+                { value: "practice", label: "Biz" },
+              ]}
+              value={by}
+              onChange={(next) => {
+                if (next !== null) setBy(next);
+              }}
+            />
+          )}
+        </Field>
+      </FormGridItem>
+    </CancelDialog>
   );
 };
 

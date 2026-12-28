@@ -194,6 +194,9 @@ const VisitDrawer = ({
       isWrite: false,
       onClick: () => print({ output, record: id }),
     })),
+    ...(now.status === "cancelled"
+      ? [{ label: "İptali geri al", onClick: () => run("calendar.restore") }]
+      : []),
     ...(now.group === null && isWaiting(now.status) && now.isStarted
       ? [{ label: "Gelmedi", onClick: () => missed(null) }]
       : []),

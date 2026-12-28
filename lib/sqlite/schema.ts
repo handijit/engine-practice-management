@@ -606,10 +606,22 @@ const GROWN_TABLES = {
       },
     },
   },
+  charge: {
+    ...TABLES.charge,
+    columns: {
+      ...TABLES.charge.columns,
+      // What a package cost before it was given up; null: it was not, or never put back.
+      full_total: {
+        sql: "INTEGER",
+        spec: { type: "integer", nullable: true },
+      },
+    },
+  },
 } satisfies Readonly<Record<string, SchemaTable>>;
 const GROWN = defineTables(ENGINE.prefix, GROWN_TABLES);
-const ENCOUNTER_SUPPLIES_SQL =
-  "ALTER TABLE practice_encounter ADD COLUMN supplies_json TEXT";
+/** What is put back as it was: an encounter's supplies, a package's price. */
+const PUT_BACK_SQL = `ALTER TABLE practice_encounter ADD COLUMN supplies_json TEXT;
+  ALTER TABLE practice_charge ADD COLUMN full_total INTEGER`;
 const { plan_item_day } = DAY_TABLES;
 
 /** Who did what was charged before it was kept with the day: whoever the charge names now. */
@@ -719,9 +731,9 @@ export {
   CHARGE_DAYS_SQL,
   COMMISSION_INDEX_SQL,
   DAY_STAFF_SQL,
-  ENCOUNTER_SUPPLIES_SQL,
   ENGINE,
   INSTALMENT_DAYS_SQL,
+  PUT_BACK_SQL,
   MENTION_INDEX_SQL,
   PRACTICE_SCHEMA_V1_SQL,
   PRACTICE_SCHEMA_V2_SQL,

@@ -11,12 +11,12 @@ import type {
   StatementRange,
   StatementRow,
 } from "@handijitcom/app-kit/react";
-import { UIVariant } from "@handijitcom/ui";
+import { formatMoney, Text, UIVariant } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { ChargeAddDialog, ChargeDrawer } from "./dialogs/charge";
-import { CollectFor, DepositDialog } from "./dialogs/collect";
+import { CollectFor, DepositDialog, PayOutDialog } from "./dialogs/collect";
 import { InstalmentDrawer, InstalmentPlanDialog } from "./dialogs/instalments";
 import { PaymentDrawer } from "./dialogs/payment";
 import { useHolder } from "./holder";
@@ -47,7 +47,7 @@ const balanceOf = (state: AccountNow | null): AccountBalance => ({
   today: todayIso(),
 });
 
-type MoneyAct = "charge" | "collect" | "deposit" | "plan";
+type MoneyAct = "charge" | "collect" | "deposit" | "payOut" | "plan";
 type Shown =
   | { [Kind in MoneyAct]: { readonly kind: Kind } }[MoneyAct]
   | {
@@ -91,6 +91,9 @@ const AccountTab = ({
     changed();
   };
   const owed = Math.max(0, state.data?.balance ?? 0);
+  /** What stands on the account as theirs. */
+  const theirs = Math.max(0, -(state.data?.balance ?? 0));
+  const isSupplier = holder?.isSupplier === true;
   const name = holder?.name ?? "";
   // An owner of several animals says whose work it is; a lone file is known.
   const file = holder?.files.length === 1 ? (holder.files[0] ?? null) : null;
@@ -120,12 +123,20 @@ const AccountTab = ({
   };
   return (
     <>
-      <ContentCard title="Güncel borç">
+      <ContentCard
+        title={isSupplier && theirs > 0 ? "Bizim borcumuz" : "Güncel borç"}
+      >
         <div className="hd-practice-stack">
-          <AccountState balance={balanceOf(state.data)} />
+          {isSupplier && theirs > 0 ? (
+            <Text>{`${name} için ödenecek ${formatMoney(theirs)}`}</Text>
+          ) : (
+            <AccountState balance={balanceOf(state.data)} />
+          )}
           {holder !== null && (
             <div className="hd-practice-actions">
               {owed > 0 && button("Tahsil et", "collect")}
+              {theirs > 0 &&
+                button(isSupplier ? "Ödeme yap" : "Para geri ver", "payOut")}
               {holder.files.length > 0 && button("Ücret yaz", "charge")}
               {holder.files.length > 0 && button("Kapora al", "deposit")}
               {owed > 0 && file !== null && button("Ödeme planı yap", "plan")}
@@ -145,6 +156,7 @@ const AccountTab = ({
         }))}
         opening={statement.data?.opening}
         range={range}
+        isSupplier={isSupplier}
         onRangeChange={setRange}
         onPrint={() => print(item)}
         onExport={() => excel(item)}
@@ -157,9 +169,18 @@ const AccountTab = ({
         <CollectFor
           account={account}
           name={name}
-          suggested={owed}
+          suggested={state.data?.payNow ?? owed}
           onClose={close}
           onCollected={done}
+        />
+      ) : shown.kind === "payOut" ? (
+        <PayOutDialog
+          account={account}
+          name={name}
+          owed={theirs}
+          isSupplier={isSupplier}
+          onClose={close}
+          onDone={done}
         />
       ) : shown.kind === "charge" ? (
         <ChargeAddDialog client={file} onClose={close} onDone={done} />

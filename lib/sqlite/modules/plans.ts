@@ -26,6 +26,8 @@ import {
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
+import { cancelling, whyOf } from "../cancelled-money";
+import type { CancelWork } from "../cancelled-money";
 import { needFile } from "../client";
 import { day, id, reason } from "../input";
 import { itemTotal, stagesOf } from "../plans";
@@ -119,6 +121,25 @@ const planRecord = (
     },
   });
 
+/** What stands on an item: it is not deleted under them. Cancelled ones do not hold it. */
+const ON_ITEM: readonly (readonly [string, string])[] = [
+  [
+    "ücreti",
+    `SELECT 1 FROM practice_charge WHERE source_type = 'practice.plan_item' AND source_id = ?
+       AND status = 'live' AND deleted_at IS NULL`,
+  ],
+  [
+    "randevusu",
+    `SELECT 1 FROM practice_appointment t JOIN scheduling_appointment s ON s.id = t.source_id
+     WHERE t.plan_item_id = ? AND t.deleted_at IS NULL AND s.status <> 'cancelled'`,
+  ],
+  [
+    "laboratuvar işi",
+    `SELECT 1 FROM practice_lab_order WHERE plan_item_id = ? AND deleted_at IS NULL
+       AND status <> 'cancelled'`,
+  ],
+];
+
 const itemRecord = (
   world: PracticeWorld,
   plans: PracticePlans
@@ -174,6 +195,8 @@ const itemRecord = (
       t.unit_price AS unit_price, t.discount AS discount,
       t.stage_chain_json AS stage_chain_json, t.stage_index AS stage_index,
       t.quantity * t.unit_price - t.discount AS total,
+      (SELECT SUM(g.total) FROM practice_charge g WHERE g.source_type = 'practice.plan_item'
+        AND g.source_id = t.id AND g.status = 'live' AND g.deleted_at IS NULL) AS charged,
       t.status AS item_status, t.reason AS reason, t.remind_on AS remind_on,
       t.sort_order AS sort_order, l.title AS plan_name,
       l.client_id AS client${namesOf({ service: "t.service_id", client: "l.client_id" })}`,
@@ -250,20 +273,16 @@ const itemRecord = (
       const item = plans.item(itemId);
       needDraft(item.plan_id);
       needUnstarted(item);
-      for (const table of ["appointment", "charge", "lab_order"] as const)
-        if (
-          data.db
-            .prepare(
-              table === "charge"
-                ? "SELECT 1 FROM practice_charge WHERE source_type = 'practice.plan_item' AND source_id = ? AND deleted_at IS NULL"
-                : `SELECT 1 FROM practice_${table} WHERE plan_item_id = ? AND deleted_at IS NULL`
-            )
-            .get(itemId) !== undefined
-        )
-          throw practiceError(
-            "BLOCKED",
-            "Bu kalemin randevusu, ücreti ya da laboratuvar işi var."
-          );
+      const [what] = ON_ITEM.flatMap(([name, sql]) =>
+        data.db.prepare(sql).get(itemId) === undefined ? [] : [name]
+      );
+      if (what !== undefined)
+        throw practiceError(
+          "BLOCKED",
+          what === "ücreti"
+            ? "Bu kalem taksitlere yazılmış; silmek yerine Kararı yaz'dan “Vazgeçti” deyin, taksitler de düşer."
+            : `Bu kalemin ${what} var; önce onu iptal edin.`
+        );
     },
   });
 };
@@ -386,9 +405,14 @@ const labelOf = (
 const plansModule = (
   world: PracticeWorld,
   {
+    cancelWork,
     plans,
     rights,
-  }: { readonly plans: PracticePlans; readonly rights: PracticeRights }
+  }: {
+    readonly cancelWork: CancelWork;
+    readonly plans: PracticePlans;
+    readonly rights: PracticeRights;
+  }
 ): OperationTable => {
   const { bridge, clock, data, hooks, operations, program, services } = world;
   const { entitlement } = services;
@@ -431,6 +455,9 @@ const plansModule = (
         remaining: right.remaining,
         state: right.state,
         canRemove: isByHand(right) && right.state !== "closed",
+        canRestore:
+          right.state === "closed" &&
+          right.sourceType === ENTITLEMENT_SOURCES.package,
       }))
       .sort((a, b) => b.startsOn.localeCompare(a.startsOn));
 
@@ -624,7 +651,12 @@ const plansModule = (
             .array(
               z.object({
                 item: id,
-                decision: z.enum(["accepted", "declined", "postponed"]),
+                decision: z.enum([
+                  "accepted",
+                  "declined",
+                  "postponed",
+                  "undecided",
+                ]),
                 reason: z.string().max(300).optional(),
                 remindOn: day.optional(),
               })
@@ -652,7 +684,20 @@ const plansModule = (
             plans.isLastStage(item),
             () => {
               const { status, stage_index } = plans.advance(item, staff);
-              return { status, stage: stage_index };
+              return {
+                status,
+                stage: stage_index,
+                // What the client owes for it from now on; what is in instalments already was.
+                owed: (
+                  data.db
+                    .prepare(
+                      `SELECT COALESCE(SUM(client_share), 0) AS owed FROM practice_charge
+                       WHERE source_type = 'practice.plan_item' AND source_id = ?
+                         AND status = 'live' AND plan_id IS NULL AND deleted_at IS NULL`
+                    )
+                    .get(item) as { owed: number }
+                ).owed,
+              };
             }
           ),
       }),
@@ -773,6 +818,24 @@ const plansModule = (
         write: true,
         run: ({ right: rightId }) => {
           const right = needRight(rightId);
+          const restored = (used: number, granted: number): void => {
+            if (right.sourceType === ENTITLEMENT_SOURCES.package)
+              hooks.events.emit({
+                type: "practice.package.restored",
+                saleId: right.sourceId as string,
+                used,
+                granted,
+              });
+          };
+          if (right.closedOn !== null) {
+            // Some of it was used: it goes on with what it had left.
+            const closing = entitlement.ledger
+              .list({ packageId: right.id, kinds: ["close"] })
+              .find(({ reversedBy }) => reversedBy === null) as Movement;
+            entitlement.ledger.reverse(closing.id);
+            restored(right.used + right.expired, right.granted);
+            return { id: right.id };
+          }
           const isBack = entitlement.packages
             .list({ owner: right.owner })
             .some(
@@ -786,7 +849,7 @@ const plansModule = (
             packageId: right.id,
             kinds: ["grant"],
           });
-          const { id: restored } = entitlement.packages.grant({
+          const { id: again } = entitlement.packages.grant({
             ownerType: right.owner.type,
             ownerId: right.owner.id,
             kind: right.kind,
@@ -798,12 +861,8 @@ const plansModule = (
             sourceId: right.sourceId as string,
             note: right.note ?? "",
           });
-          if (right.sourceType === ENTITLEMENT_SOURCES.package)
-            hooks.events.emit({
-              type: "practice.package.restored",
-              saleId: right.sourceId as string,
-            });
-          return { id: restored };
+          restored(0, (given as Movement).units);
+          return { id: again };
         },
       }),
       "plans.entitlement.balance": operation({
@@ -878,9 +937,10 @@ const plansModule = (
       }),
       /** Takes a sold package back: what was used stays charged, what was not is given up. */
       "plans.package.cancel": operation({
-        input: z.object({ sale: id, reason }),
+        input: z.object({ sale: id, ...cancelling }),
         write: true,
-        run: ({ sale, reason: why }) => {
+        run: ({ sale, ...said }) => {
+          const why = whyOf(said);
           const found = data.db
             .prepare(
               `SELECT id FROM entitlement_package
@@ -895,25 +955,33 @@ const plansModule = (
           ) as EntitlementPackage;
           if (right.closedOn !== null)
             throw practiceError("WRONG_STATUS", "Bu paket zaten iade edilmiş.");
-          if (right.used === 0 && right.expired === 0)
-            entitlement.packages.cancel(right.id, {
-              version: right.version,
+          const { id: client } = right.owner;
+          return cancelWork(needFile(world, client).account_id, said, () => {
+            hooks.events.emit({
+              type: "practice.package.cancelling",
+              saleId: sale,
               reason: why,
             });
-          else entitlement.packages.close(right.id, { reason: why });
-          hooks.events.emit({
-            type: "practice.package.cancelled",
-            saleId: sale,
-            clientId: right.owner.id,
-            used: right.used + right.expired,
-            granted: right.granted,
-            reason: why,
+            if (right.used === 0 && right.expired === 0)
+              entitlement.packages.cancel(right.id, {
+                version: right.version,
+                reason: why,
+              });
+            else entitlement.packages.close(right.id, { reason: why });
+            hooks.events.emit({
+              type: "practice.package.cancelled",
+              saleId: sale,
+              clientId: client,
+              used: right.used + right.expired,
+              granted: right.granted,
+              reason: why,
+            });
+            return {
+              right: right.id,
+              used: right.used + right.expired,
+              granted: right.granted,
+            };
           });
-          return {
-            right: right.id,
-            used: right.used + right.expired,
-            granted: right.granted,
-          };
         },
       }),
     }),

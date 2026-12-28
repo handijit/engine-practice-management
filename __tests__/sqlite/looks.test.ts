@@ -23,6 +23,7 @@ const receiptOf = (clinic: Practice): string => {
     account: accountId,
     amount: tl(400),
     method: "cash",
+    accept: ["over_debt"],
   }).id;
 };
 const page = (clinic: Practice, record: string): string =>

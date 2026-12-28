@@ -742,6 +742,7 @@ describe("what the invoice's and the institution's screens stand on", () => {
     expect(holder(account)).toEqual({
       name: "Ayşe Demir",
       isInstitution: false,
+      isSupplier: false,
       files: [{ id: ayse.id, name: "Ayşe Demir" }],
       page: { view: "client", id: ayse.id },
     });
@@ -764,6 +765,7 @@ describe("what the invoice's and the institution's screens stand on", () => {
     expect(clinic.call("party.account.holder", { account })).toEqual({
       name: "Ece Can",
       isInstitution: false,
+      isSupplier: false,
       files: dogs.map(({ id, name }) => ({ id, name })),
       page: { view: "owner", id: ece.id },
     });

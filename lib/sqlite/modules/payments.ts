@@ -18,8 +18,9 @@ import {
 } from "@handijitcom/engine-practice-management";
 import { z } from "zod";
 
+import { takenBack } from "../account";
 import { needFile } from "../client";
-import { day, id, kurus, optionalText, reason } from "../input";
+import { answers, day, id, kurus, optionalText, reason } from "../input";
 import { ACCRUAL_TYPE, lineLabel } from "../instalments";
 import type { PracticeInstalments } from "../instalments";
 import type { PracticeCharges } from "../charges";
@@ -140,9 +141,14 @@ const paymentsModule = (
     return { id: payment, number };
   };
 
-  hooks.statementSources.set(ACCRUAL_TYPE, (accrual) => {
+  hooks.statementSources.set(ACCRUAL_TYPE, (accrual, { isReversal }) => {
     const { plan, label } = instalments.labelOf(accrual);
-    return { document: "instalmentPlan", documentId: plan, number: "", label };
+    return {
+      document: "instalmentPlan",
+      documentId: plan,
+      number: "",
+      label: takenBack(label, isReversal),
+    };
   });
   hooks.timeline.push({
     kind: "payment",
@@ -230,6 +236,7 @@ const paymentsModule = (
             .max(200)
             .default([]),
           note: optionalText,
+          accept: answers,
         }),
         write: true,
         run: ({ charges, ...paying }) => {
@@ -294,7 +301,7 @@ const paymentsModule = (
             account: row.partyAccountId,
             note: row.description,
             isTakenBack: row.reversedBy !== null || row.takenBackBy !== null,
-            canTakeBack: !isBack && money.canTakeBack(payment),
+            canTakeBack: money.canTakeBack(payment),
             paid: ledger
               .allocations(row.partyMovementId as never)
               .map(({ amount, debitId }) => ({ debt: debitId, amount })),
@@ -312,9 +319,28 @@ const paymentsModule = (
         },
       }),
       "billing.refund": operation({
-        input: z.object({ payment: id, amount: kurus, method, reason }),
+        input: z.object({
+          payment: id,
+          amount: kurus,
+          method,
+          reason,
+          accept: answers,
+        }),
         write: true,
         run: (input) => receiptOf(money.refund(input)),
+      }),
+      /** What stands on an account as the client's goes back to where it was paid from. */
+      "billing.credit.refund": operation({
+        input: z.object({
+          account: id,
+          amount: kurus,
+          note: optionalText,
+          accept: answers,
+        }),
+        write: true,
+        run: (input) => ({
+          payments: money.giveBack(input).map((row) => receiptOf(row).id),
+        }),
       }),
       "billing.plan.preview": operation({
         input: z.object(terms),

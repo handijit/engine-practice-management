@@ -7,6 +7,8 @@ import type { Named } from "./kit";
 type Holder = {
   readonly name: string;
   readonly isInstitution: boolean;
+  /** A supplier or a laboratory: whom the practice pays. */
+  readonly isSupplier: boolean;
   readonly files: readonly Named[];
   readonly page: {
     readonly view: "client" | "institution" | "owner";
