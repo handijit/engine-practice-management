@@ -61,10 +61,10 @@ const PROCEDURE_CONSENT = A4(
 {{else}}
 <div class="hd-boxes">
 ${box("HASTA", "{{person}}", " hd-field--2")}
-${box("KİMLİK NO", '{{identity | default:"–"}}')}
+{{#if identity}}${box("KİMLİK NO", "{{identity}}")}{{/if}}
 ${box("TARİH VE SAAT", "{{at | datetime}}")}
-${box("BİLGİLENDİREN", '{{informedBy | default:"–"}}', " hd-field--2")}
-${box("İŞLEMİ YAPACAK", '{{performedBy | default:"–"}}', " hd-field--2")}
+{{#if informedBy}}${box("BİLGİLENDİREN", "{{informedBy}}", " hd-field--2")}{{/if}}
+{{#if performedBy}}${box("İŞLEMİ YAPACAK", "{{performedBy}}", " hd-field--2")}{{/if}}
 </div>
 <p>Aşağıdakiler bana sözlü olarak, anlayacağım biçimde anlatıldı:</p>
 {{/if}}
@@ -338,7 +338,6 @@ ${sign("{{staffLabel}}", "{{staff}}")}
 </div>`
 );
 
-/** A destruction's record: codes, ways and reasons, never a name (KVKK art. 7). */
 /** What the filled scales add up to, day by day: the plain sums, with nothing said of them. */
 const SCALE_SUMMARY = A4(
   "scale-summary",
@@ -357,6 +356,7 @@ ${box("DOSYA NO", "{{fileNo}}")}
 <p class="hd-note">Sonuçlar formdaki yanıtların toplamıdır; tek başına tanı ya da değerlendirme yerine geçmez.</p>`
 );
 
+/** A destruction's record: codes, ways and reasons, never a name (KVKK art. 7). */
 const DISPOSAL_REPORT = A4(
   "disposal-report",
   "report",
