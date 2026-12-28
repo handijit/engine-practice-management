@@ -9,7 +9,9 @@ import { BILLING_SCHEDULE_MOVEMENT_KINDS } from "@handijitcom/domain-billing-sch
 import { createBillingScheduleService } from "@handijitcom/domain-billing-schedule/sqlite";
 import type { BillingScheduleService } from "@handijitcom/domain-billing-schedule/sqlite";
 import { SALES_INVOICE_TYPES } from "@handijitcom/domain-commercial-document";
+import type { PartyInput } from "@handijitcom/domain-commercial-document";
 import {
+  COMMERCIAL_DOCUMENT_TABLES,
   createCommercialDocumentService,
   createSalesInvoices,
 } from "@handijitcom/domain-commercial-document/sqlite";
@@ -44,6 +46,7 @@ import type { TableDefinition } from "@handijitcom/data";
 import type { EngineContext } from "@handijitcom/engine-kit/sqlite";
 import { sortKeyTr } from "@handijitcom/tr";
 
+import { createDraftNames } from "./draft-names";
 import type { ClientKeys, PracticeHooks } from "./hooks";
 import { createFollowups } from "./followups";
 import type { PracticeFollowups } from "./followups";
@@ -98,6 +101,8 @@ type PracticeServices = {
   readonly isStaffUsed: (staffId: string) => boolean;
   /** Writes a card's name on the files that carry it, after the card changed. */
   readonly syncNames: (contactId: string) => void;
+  /** Makes the draft invoices say what the cards say, after one changed or two became one. */
+  readonly followCards: () => void;
   /** Tells the services a second card's decisions moved; the privacy service sets it. */
   readonly onContactMerge: ((from: string, to: string) => void)[];
 };
@@ -158,6 +163,12 @@ const createServices = (
     party.contacts.get(
       (party.accounts.get(accountId as AccountId) as Account).contactId
     ) as Contact;
+
+  /** A card as an invoice names it. */
+  const partyOf = (accountId: string): PartyInput => {
+    const contact = contactOf(accountId);
+    return { ...contact, phone: contact.phoneE164 };
+  };
 
   const syncNames: PracticeServices["syncNames"] = (contactId) => {
     const keys = clientOf(contactId);
@@ -338,6 +349,8 @@ const createServices = (
     onContactMerge: mergeContacts,
     onAccountMerge: mergeAccounts,
     onContactUnmerge: () => lookAgain(),
+    // A file and a draft invoice that go back are found by the words they go back to.
+    tables: [...PRACTICE_TABLES, ...Object.values(COMMERCIAL_DOCUMENT_TABLES)],
   });
   const billingSchedule = createBillingScheduleService(data, {
     ledger: party.ledger,
@@ -351,10 +364,7 @@ const createServices = (
   });
   const documents = createCommercialDocumentService(data, {
     ledger: () => party.ledger,
-    partyOf: (accountId) => {
-      const contact = contactOf(accountId);
-      return { ...contact, phone: contact.phoneE164 };
-    },
+    partyOf,
     unpostedTypes: [...SALES_INVOICE_TYPES, "proforma"],
     onEvent,
   });
@@ -459,6 +469,7 @@ const createServices = (
         )
         .get(staffId) !== undefined,
     syncNames,
+    followCards: createDraftNames(data, documents, party, partyOf),
     onContactMerge,
   };
 };

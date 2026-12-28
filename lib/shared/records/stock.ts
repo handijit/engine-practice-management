@@ -1,3 +1,4 @@
+import { EXEMPTION_FIELD } from "@handijitcom/domain-commercial-document";
 import { PRODUCT_FIELDS } from "@handijitcom/domain-product";
 import { defineRecord } from "@handijitcom/engine-kit";
 import type { FieldMap } from "@handijitcom/engine-kit";
@@ -52,6 +53,7 @@ const PRODUCT = defineRecord({
       label: "Alış fiyatı (KDV dahil)",
     },
     vat_rate: PRODUCT_FIELDS.vat_rate,
+    exemption: EXEMPTION_FIELD,
     barcode: PRODUCT_FIELDS.barcode,
     track_lots: {
       kind: "boolean",

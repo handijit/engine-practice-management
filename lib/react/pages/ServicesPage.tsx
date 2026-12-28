@@ -24,13 +24,14 @@ const SERVICE_CARD = [
   "code",
   "sale_price",
   "vat_rate",
+  "exemption",
   "duration",
   "prep_time",
   "discipline",
 ] as const;
 
 /** What a card is seldom asked: an empty VAT rate is the company's. */
-const SELDOM_ASKED = ["vat_rate"] as const;
+const SELDOM_ASKED = ["vat_rate", "exemption"] as const;
 
 /** Hizmetler ve paketler: the price list, the packages and the institutions' own prices. */
 const ServicesPage = ({

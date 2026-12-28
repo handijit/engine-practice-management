@@ -55,7 +55,8 @@ const productsRecord = (
     priceIncludesVat: true,
     onHand: item.onHand as never,
     extra: {
-      read: ({ id: product, tracking }) => ({
+      read: ({ exemptionCode, id: product, tracking }) => ({
+        exemption: exemptionCode,
         track_lots: tracking === "lot",
         critical: item.view({ product }).critical,
         is_critical: item.view({ product }).belowCritical,
@@ -63,6 +64,7 @@ const productsRecord = (
       }),
       input: (draft, { value }) => ({
         ...draft,
+        exemptionCode: value("exemption") as string | null,
         tracking: value("track_lots") === true ? "lot" : "none",
         expiryKind: value("track_lots") === true ? "use_by" : "none",
         issueRule: "fefo",

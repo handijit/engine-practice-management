@@ -16,6 +16,7 @@ import { checkRecordInput, EngineError } from "@handijitcom/engine-kit";
 import type {
   FieldMap,
   RecordDefinition,
+  RecordService,
   RecordServiceRow,
 } from "@handijitcom/engine-kit";
 import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
@@ -58,13 +59,22 @@ const partyModule = (
     party,
     lookAgain: services.lookAgain,
   });
+  /** A card that is changed is changed on the draft invoices too. */
+  const followed = (record: RecordService): RecordService => ({
+    ...record,
+    save: (save, previous) => {
+      const saved = record.save(save, previous);
+      if (previous !== null) services.followCards();
+      return saved;
+    },
+  });
   const records = {
-    ...bridge(CLIENT, clientRecord(world)),
-    ...bridge(OWNER, ownerRecord(world)),
-    ...bridge(ANIMAL, animalRecord(world)),
-    ...bridge(INSTITUTION, institutionRecord(world)),
+    ...bridge(CLIENT, followed(clientRecord(world))),
+    ...bridge(OWNER, followed(ownerRecord(world))),
+    ...bridge(ANIMAL, followed(animalRecord(world))),
+    ...bridge(INSTITUTION, followed(institutionRecord(world))),
     ...bridge(DOSSIER, dossierRecord(world)),
-    ...bridge(RELATION, relationRecord(world)),
+    ...bridge(RELATION, followed(relationRecord(world))),
     ...bridge(COVERAGE, coverageRecord(world)),
     ...bridge(GROUP, groupRecord(world)),
   };
@@ -300,6 +310,7 @@ const partyModule = (
               mergeId: going["contact_id"] as ContactId,
               mergeVersion: contactOf(going["contact_id"] as string).version,
             });
+          services.followCards();
           return rowOf(keep);
         },
       }),
@@ -322,6 +333,7 @@ const partyModule = (
               "Bu birleştirme geri alınamıyor; sayfayı yenileyip yeniden deneyin."
             );
           unmerge.take(keep, merged);
+          services.followCards();
           return rowOf(merge);
         },
       }),

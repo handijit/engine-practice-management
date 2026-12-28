@@ -262,13 +262,38 @@ const invoicesModule = (
         run: ({ account }) => waitingRows(world, invoices, account),
       }),
       "billing.invoice.issue": operation({
-        input: z.object({ ...invoice, version: z.number().int().min(1) }),
+        input: z.object({
+          ...invoice,
+          version: z.number().int().min(1),
+          /** Why its lines without VAT have none, for those that do not say it. */
+          exemption: z.string().nullable().default(null),
+        }),
         write: true,
-        run: ({ invoice: draft, version }) => {
+        run: ({ exemption, invoice: draft, version }) => {
           invoices.need(draft);
-          const issued = papers.issue(draft, version);
+          const issued = papers.issue(draft, version, { exemption });
           outputs.render({ output: "invoice", record: issued.id });
           return { id: issued.id, number: issued.number };
+        },
+      }),
+      /** Why a draft's lines have no VAT, before it is issued. */
+      "billing.invoice.exemption": operation({
+        input: z.object({
+          ...invoice,
+          version: z.number().int().min(1),
+          exemption: z.string(),
+          lines: z.array(id).optional(),
+        }),
+        write: true,
+        run: ({ exemption, invoice: draft, lines, version }) => {
+          invoices.need(draft);
+          const { id: written, version: next } = papers.exempt(
+            draft,
+            version,
+            exemption,
+            lines
+          );
+          return { id: written, version: next };
         },
       }),
       "billing.invoice.cancel": operation({

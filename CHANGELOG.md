@@ -6,6 +6,29 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.12] - 2026-12-28
+
+### Added
+
+- "KDV istisna kodu" (GİB's list) on a service, a package and a product whose own VAT rate is 0. It goes on the draft
+  invoice by itself.
+- "Faturayı kes" of a draft with lines without VAT and without a code asks for the code once, writes it on all of them
+  and issues the invoice. "Diğer işlemler" of the draft writes or changes it beforehand, line by line where the reasons
+  differ (`billing.invoice.exemption`). A charge that was already written at 0 % can be invoiced this way. No code is
+  suggested.
+
+### Fixed
+
+- A renamed client, institution, laboratory or supplier is called by the new name in charges, goods receipts, laboratory
+  orders, the file's history and the reports too. Old files are put right once, as they are opened. An issued invoice, a
+  payment and its receipt keep the name of their day.
+- A draft invoice follows its card. When two files were joined it stayed made out to the one that was gone, with its
+  address and tax number, and could be issued so; a card corrected later was not corrected on it either. The name of the
+  file on the lines of an institution's draft follows too. Taking the merge back gives each draft its own card again,
+  and the drafts of an earlier version are put right as the day begins. What was issued does not change.
+- Opening a file writes nothing by itself: the information note and the appointment card had two papers under one
+  template, and each start wrote both again as new revisions.
+
 ## [1.2.11] - 2026-12-27
 
 ### Fixed

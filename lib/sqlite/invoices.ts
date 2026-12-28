@@ -15,6 +15,7 @@ import {
 import type { ChargeRow, PracticeCharges } from "./charges";
 import { cardOf } from "./names";
 import { PRACTICE_TABLE } from "./schema";
+import { OF_CLIENT } from "./draft-names";
 import type { PracticeWorld } from "./world";
 
 const [SALES_INVOICE] = SALES_INVOICE_TYPES;
@@ -123,7 +124,7 @@ const createInvoices = (
       item: { type: "product.product", id: row.product_id },
       description:
         account === row.institution_account_id
-          ? `${card.name} · ${name}`
+          ? `${card.name}${OF_CLIENT}${name}`
           : card.name,
       unitCode: PIECE,
       vatRate: row.vat_rate as never,

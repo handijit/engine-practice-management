@@ -8,8 +8,10 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 // an index): index 47.7 kB, sqlite 160.3 kB, react 140.3 kB; 1 % is left over, since the gzip
 // of the release runner answers a little more than a Mac's.
 const BUDGETS = {
-  "build/index.mjs": 48_200,
-  "build/sqlite.mjs": 162_000,
+  // 47.84 kB in 1.2.12 (the exemption code of the cards) and 1 %: gzip differs a little by machine.
+  "build/index.mjs": 48_400,
+  // 161.82 kB in 1.2.12 (draft invoices that follow their card) and 1 %, for the same reason.
+  "build/sqlite.mjs": 163_500,
   "build/react.mjs": 141_700,
   "build/testing.mjs": 3_000,
   "build/main.mjs": 2_000,

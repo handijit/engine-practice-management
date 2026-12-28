@@ -1,3 +1,4 @@
+import { EXEMPTION_FIELD } from "@handijitcom/domain-commercial-document";
 import type { FieldIssue } from "@handijitcom/data";
 import { PRODUCT_FIELDS } from "@handijitcom/domain-product";
 import { defineRecord } from "@handijitcom/engine-kit";
@@ -49,6 +50,7 @@ const SERVICE = defineRecord({
       required: true,
     },
     vat_rate: PRODUCT_FIELDS.vat_rate,
+    exemption: EXEMPTION_FIELD,
     duration: {
       kind: "integer",
       label: "Süre (dk)",
@@ -185,6 +187,7 @@ const PACKAGE = defineRecord({
       required: true,
     },
     vat_rate: PRODUCT_FIELDS.vat_rate,
+    exemption: EXEMPTION_FIELD,
     active,
   } as FieldMap,
   title: "name",

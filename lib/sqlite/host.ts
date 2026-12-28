@@ -172,6 +172,7 @@ const createPracticeDataHost = ({
       });
       const stock = createPracticeStock(world);
       const startDay = (): void => {
+        world.services.followCards();
         world.services.lookAgain();
       };
       const operations = {

@@ -88,6 +88,15 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
             call<EArchivePortalSheet>("billing.invoice.eArchive.portal", {
               invoice,
             }),
+          issue: ({ version }, exemption) =>
+            call("billing.invoice.issue", { invoice: id, version, exemption }),
+          exempt: ({ version }, exemption, lines) =>
+            call("billing.invoice.exemption", {
+              invoice: id,
+              version,
+              exemption,
+              lines,
+            }),
           // Main asks where, writes GİB's file and says its name itself.
           saveFile: async (invoice) => {
             await saveFile({
@@ -128,23 +137,6 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
         renderReturn={({ onClose, onDone }) => (
           <InvoiceReturnDialog invoice={id} onClose={onClose} onDone={onDone} />
         )}
-        nextStep={(invoice) =>
-          invoice.status === "draft"
-            ? {
-                label: "Faturayı kes",
-                isWrite: true,
-                onClick: () =>
-                  act(async () => {
-                    await call("billing.invoice.issue", {
-                      invoice: id,
-                      version: invoice.version,
-                    });
-                    toast.success("Fatura kesildi.");
-                    setRound(round + 1);
-                  }),
-              }
-            : null
-        }
         actions={(invoice) =>
           invoice.status === "draft"
             ? [

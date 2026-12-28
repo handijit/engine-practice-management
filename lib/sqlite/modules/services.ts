@@ -102,7 +102,14 @@ const cardRecord = (
     kinds: ["service"],
     codePrefix,
     extra: {
-      read: ({ id: cardId }) => read(store.require(cardId)),
+      read: ({ exemptionCode, id: cardId }) => ({
+        exemption: exemptionCode,
+        ...read(store.require(cardId)),
+      }),
+      input: (draft, { value }) => ({
+        ...draft,
+        exemptionCode: value("exemption") as string | null,
+      }),
       // Services and packages are both service cards: each list has its own.
       filter: ({ discipline }) =>
         (

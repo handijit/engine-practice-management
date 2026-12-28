@@ -4,8 +4,8 @@ import { sampleOf } from "../../host/sample";
 import { describe, expect, it } from "vitest";
 
 import { attach } from "../support/documents";
-import { DAY, openPractice } from "../support/practice";
-import type { Practice, Values } from "../support/practice";
+import { DAY, openPractice, tl } from "../support/practice";
+import type { Practice, Row, Values } from "../support/practice";
 
 const merge = (clinic: Practice, keep: string, gone: string) =>
   clinic.call("party.duplicates.merge", {
@@ -368,4 +368,38 @@ describe("a merge taken back", () => {
       .run();
     expect(last(clinic, one.id)).toBeNull();
   });
+});
+
+describe("the accounts of a merge taken back", () => {
+  it.each([true, false])(
+    "are called and found as their cards are (the one that went was renamed: %s)",
+    (isRenamed) => {
+      const clinic = openPractice();
+      const kept = clinic.client("Ayşe Demir", { opening_balance: tl(10) });
+      const gone = clinic.client("Ece Kaya", { opening_balance: tl(20) });
+      const rename = ({ id }: Row, name: string): Row =>
+        clinic.change("party.client", clinic.get("party.client", id), { name });
+      if (isRenamed) rename(gone, "Fatma Aslan");
+      const name = isRenamed ? "Fatma Aslan" : "Ece Kaya";
+      merge(clinic, kept.id, gone.id);
+      rename(kept, "Zeynep Kurt");
+      clinic.call("party.duplicates.unmerge", {
+        keep: kept.id,
+        merge: gone.id,
+      });
+      expect(clinic.get("party.client", gone.id)["name"]).toBe(name);
+      const accounts = clinic.read<{ name: string; search: string }>(
+        "SELECT name, search FROM party_account WHERE deleted_at IS NULL ORDER BY code"
+      );
+      expect(accounts.map((account) => account.name)).toEqual([
+        "Zeynep Kurt",
+        name,
+      ]);
+      const found = ["zeynep kurt", name.toLowerCase(), "ayse demir"].map(
+        (words) =>
+          accounts.filter(({ search }) => search.includes(words)).length
+      );
+      expect(found).toEqual([1, 1, 0]);
+    }
+  );
 });

@@ -230,6 +230,11 @@ const small = (
   source: string,
   paper: TemplateDefinition["paper"] = "A5"
 ): TemplateDefinition => ({ ...A4(code, "slip", source), paper });
+/** A printout's second paper: a template of its own, as two under one key replace each other at every start. */
+const secondOf = (template: TemplateDefinition): TemplateDefinition => ({
+  ...template,
+  key: `${String(template.key)}.${String(template.paper).toLowerCase()}`,
+});
 
 /** The medicines the doctor wrote, for the patient's own hand. */
 const PRESCRIPTION_NOTE = small(
@@ -259,7 +264,7 @@ const INFO_SOURCE = `${VISIT_BOXES}
 {{#if nextAt}}<p>Sıradaki randevunuz: <strong>{{nextAt}}</strong></p>{{/if}}
 <p class="hd-note">Bu not {{staff}} tarafından size özel yazılmıştır. Şikâyetiniz artarsa {{#if phone}}{{phone}} numarasını{{#if isPerson}}, {{/if}}{{/if}}{{#if isPerson}}acil durumda 112'yi{{else}}{{#if phone}}{{else}}bizi{{/if}}{{/if}} arayınız.</p>`;
 const INFO_NOTE = A4("info-note", "slip", INFO_SOURCE);
-const INFO_NOTE_SMALL = small("info-note", INFO_SOURCE);
+const INFO_NOTE_SMALL = secondOf(small("info-note", INFO_SOURCE));
 
 /** A plan: its items by phase, or its goals under each other. */
 const PLAN_PAPER = A4(
@@ -299,10 +304,8 @@ const CARD_SOURCE = `<p><strong>{{person}}</strong></p>
 {{#if address}}<p>{{address}}</p>{{/if}}
 <p class="hd-note">Gelemeyecekseniz lütfen önceden haber verin{{#if phone}}: {{phone}}{{/if}}.</p>`;
 const APPOINTMENT_CARD = small("appointment-card", CARD_SOURCE);
-const APPOINTMENT_CARD_ROLL = small(
-  "appointment-card",
-  CARD_SOURCE,
-  "receipt-80"
+const APPOINTMENT_CARD_ROLL = secondOf(
+  small("appointment-card", CARD_SOURCE, "receipt-80")
 );
 
 /** The lists for the wall and the telephone. */

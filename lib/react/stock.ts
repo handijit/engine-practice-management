@@ -36,6 +36,7 @@ const PRODUCT_CARD = [
   "sale_price",
   "purchase_price",
   "vat_rate",
+  "exemption",
   "barcode",
   "track_lots",
 ] as const;
