@@ -6,6 +6,7 @@ import { replaceChildren } from "@handijitcom/engine-kit/sqlite";
 
 import type { Booking, PracticeCalendar } from "./calendar";
 import { needFile } from "./client";
+import type { ChargeTerms, KeptSupply } from "./hooks";
 import { createMeasurements } from "./measurements";
 import type { MeasuredValue } from "./measurements";
 import type { PracticePlans } from "./plans";
@@ -20,7 +21,10 @@ const DAY_MS = 86_400_000;
 type DoneService = {
   readonly service: string;
   readonly quantity: number;
-  /** In kuruş, for one; the price list's when it is not said. */
+  /**
+   * In kuruş, for one; null: the price list's. Left out, an encounter opened again keeps what was
+   * agreed before, by hand too.
+   */
   readonly price?: number | null | undefined;
   /** The plan's item it does: the item's own price is charged when it is done. */
   readonly planItem?: string | null | undefined;
@@ -46,6 +50,8 @@ type KeptService = {
   readonly given: number;
   /** How many of them were charged before, at the desk. */
   readonly charged: number;
+  /** What was agreed by hand, kept as the encounter was opened again. */
+  readonly terms?: ChargeTerms | undefined;
 };
 
 type EncounterRow = {
@@ -69,6 +75,7 @@ type EncounterRow = {
   readonly shareable_summary: string;
   readonly next_control_on: string | null;
   readonly services_json: string;
+  readonly supplies_json: string | null;
   readonly status: "cancelled" | "closed" | "open";
 };
 
@@ -98,6 +105,8 @@ type Medication = {
 type PracticeEncounters = {
   readonly need: (id: string) => EncounterRow;
   readonly servicesOf: (row: EncounterRow) => readonly KeptService[];
+  /** What it had used when it was opened again; null when it never was. */
+  readonly suppliesOf: (row: EncounterRow) => readonly KeptSupply[] | null;
   readonly open: (what: {
     readonly client?: string | null | undefined;
     readonly staff?: string | null | undefined;
@@ -122,7 +131,7 @@ type PracticeEncounters = {
     id: string,
     what: {
       readonly services: readonly DoneService[];
-      /** Left out: what the services use by their cards. */
+      /** Left out: what it had used before it was opened again, else what the services use by their cards. */
       readonly supplies?: readonly UsedSupply[] | undefined;
       readonly nextControlOn?: string | null | undefined;
       readonly next?: Omit<Booking, "client" | "group"> | null | undefined;
@@ -183,6 +192,9 @@ const createEncounters = (
   };
   const servicesOf = ({ services_json: kept }: EncounterRow): KeptService[] =>
     JSON.parse(kept) as KeptService[];
+  const suppliesOf: PracticeEncounters["suppliesOf"] = ({
+    supplies_json: kept,
+  }) => (kept === null ? null : (JSON.parse(kept) as KeptSupply[]));
   const sourceOf = (id: string) => ({ type: ENCOUNTER_TYPE, id });
 
   const needStaff = (staffId: string | null | undefined): string => {
@@ -255,13 +267,19 @@ const createEncounters = (
     const openFor = (clientId: string, groupId: string | null): string => {
       needFile({ data }, clientId);
       const known =
-        appointment === null
-          ? []
-          : table.list({
+        appointment !== null
+          ? table.list({
               where:
                 "appointment_id = ? AND client_id = ? AND status <> 'cancelled'",
               params: [appointment, clientId],
-            });
+            })
+          : reception !== null
+            ? // Asked for twice from the desk, it is the one already open.
+              table.list({
+                where: "reception_id = ? AND staff_id = ? AND status = 'open'",
+                params: [reception, common.staff_id],
+              })
+            : [];
       if (known.length > 0) return (known[0] as Row)["id"] as string;
       const opened = table.insert({
         ...common,
@@ -453,8 +471,18 @@ const createEncounters = (
         -counted
       );
     };
+    const before = new Map(
+      servicesOf(row).map((line) => [line.service, line] as const)
+    );
     const kept = done.map(
-      ({ service, quantity, price = null, planItem = null }): KeptService => {
+      ({ service, quantity, planItem = null, price: said }): KeptService => {
+        const known = before.get(service);
+        const price = said === undefined ? (known?.price ?? null) : said;
+        // A price said now is the whole price: a discount off the one before is not taken off it.
+        const terms =
+          said === undefined || known?.terms === undefined
+            ? known?.terms
+            : { ...known.terms, discount: 0 };
         const charged =
           planItem === null ? Math.min(deskOf(service), quantity) : 0;
         return {
@@ -463,6 +491,7 @@ const createEncounters = (
           price,
           planItem,
           charged,
+          ...(terms === undefined ? {} : { terms }),
           // A plan's item has its own price; a right is not spent on it.
           ...(planItem === null
             ? rights.use({
@@ -476,6 +505,7 @@ const createEncounters = (
         };
       }
     );
+    const used = supplies ?? suppliesOf(row);
     const closedAt = nowIso();
     table.update(id, row.version, {
       status: "closed",
@@ -510,10 +540,10 @@ const createEncounters = (
       chargedOn,
       services: kept,
       supplies:
-        supplies?.map(({ product, quantity, lot = null, price = null }) => ({
+        used?.map(({ price = null, product, quantity, ...supply }) => ({
           product,
           quantity,
-          lot,
+          lot: "lot" in supply ? (supply.lot ?? null) : null,
           price,
         })) ?? null,
       nextControlOn: need(id).next_control_on,
@@ -536,6 +566,16 @@ const createEncounters = (
         "Kapanalı 24 saat geçti; bu görüşme değişmez. Ek not yazın."
       );
     const kept = servicesOf(row);
+    /** As it stands now, whatever was changed by hand since it was closed. */
+    const standing = kept.map((line): KeptService => {
+      if (line.planItem !== null) return line;
+      const { price, ...terms } = Object.assign(
+        {},
+        ...hooks.chargedFor.map((read) => read(id, line.service))
+      ) as ChargeTerms & { readonly price?: number };
+      return { ...line, price: price ?? line.price, terms };
+    });
+    const used = hooks.usedAtClose.flatMap((read) => read(id));
     for (const { covered, planItem, service } of kept) {
       if (covered > 0) rights.giveBack(row.client_id, service, sourceOf(id));
       if (planItem !== null) plans.retreat(planItem);
@@ -543,7 +583,13 @@ const createEncounters = (
     table.update(
       id,
       row.version,
-      { status: "open", closed_at: null, locked_at: null },
+      {
+        status: "open",
+        closed_at: null,
+        locked_at: null,
+        services_json: standing,
+        supplies_json: used,
+      },
       { reason }
     );
     hooks.events.emit({
@@ -587,6 +633,7 @@ const createEncounters = (
   return {
     need,
     servicesOf,
+    suppliesOf,
     open,
     save,
     saveShared,

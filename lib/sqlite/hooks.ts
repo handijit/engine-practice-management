@@ -13,6 +13,18 @@ type ClientKeys = {
   readonly accountId: string;
 };
 
+/** What was agreed of a charge by hand: a part left out is as the lists and the rules say. */
+type ChargeTerms = {
+  /** In kuruş, off the whole line. */
+  readonly discount?: number;
+  /** Who pays a part of it; null: nobody does. */
+  readonly institution?: string | null;
+  /** The day it is to be paid; null: no day. */
+  readonly dueOn?: string | null;
+  /** For one of those an institution gave, in kuruş. */
+  readonly givenPrice?: number;
+};
+
 /** What the engine tells its later modules, inside the write's transaction. */
 type PracticeEvent =
   /** Two files became one: the later modules' own links move. */
@@ -182,6 +194,8 @@ type PracticeEvent =
         readonly given: number;
         /** How many of them were charged before, at the desk. */
         readonly charged: number;
+        /** What was written over the prices by hand before the encounter was opened again. */
+        readonly terms?: ChargeTerms | undefined;
       }[];
       /** Null: what the services use by their cards. */
       readonly supplies:
@@ -223,6 +237,15 @@ type PracticeEvent =
       readonly clientId: string;
       readonly reason: string;
     };
+
+/** A product an encounter used, as its reopening keeps it for the next end. */
+type KeptSupply = {
+  readonly product: string;
+  /** At 1/10 000. */
+  readonly quantity: number;
+  /** What the client pays for one, in kuruş; null: it is part of the service. */
+  readonly price: number | null;
+};
 
 /** One line of a client's history, newest first on the page. */
 type TimelineEntry = {
@@ -295,6 +318,15 @@ type PracticeHooks = {
   readonly workCost: ((chargeId: string) => number)[];
   /** How many of a service were charged when the client was admitted. */
   readonly chargedAtDesk: ((receptionId: string, service: string) => number)[];
+  /** What stands charged of an encounter's service, before its reopening takes it back. */
+  readonly chargedFor: ((
+    encounterId: string,
+    service: string
+  ) => ChargeTerms & { readonly price?: number })[];
+  /** What an encounter's end used, before its reopening puts it back. */
+  readonly usedAtClose: ((encounterId: string) => readonly KeptSupply[])[];
+  /** What the client was charged for one of a use, in kuruş; null: nothing. */
+  readonly usagePrice: ((usageId: string) => number | null)[];
   /** The rows of other packages that go with a file, or stay without it. */
   readonly disposalGroups: ((
     destroyed: DestroyedFiles
@@ -313,12 +345,17 @@ const createHooks = (events: EventBus): PracticeHooks => ({
   planContent: [],
   workCost: [],
   chargedAtDesk: [],
+  chargedFor: [],
+  usedAtClose: [],
+  usagePrice: [],
   disposalGroups: [],
 });
 
 export type {
+  ChargeTerms,
   ClientKeys,
   DestroyedFiles,
+  KeptSupply,
   PracticeEvent,
   PracticeHooks,
   StaffWork,

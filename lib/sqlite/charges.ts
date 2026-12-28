@@ -9,6 +9,7 @@ import {
 } from "@handijitcom/engine-practice-management";
 
 import { needFile } from "./client";
+import type { ChargeTerms } from "./hooks";
 import type { PracticePrices } from "./modules/services";
 import { cardOf } from "./names";
 import { PRACTICE_TABLE } from "./schema";
@@ -37,6 +38,7 @@ type ChargeRow = {
   readonly staff_id: string | null;
   readonly external_no: string;
   readonly status: "cancelled" | "live";
+  readonly created_at: string;
   readonly plan_id: string | null;
   readonly planned_share: number;
 };
@@ -71,12 +73,27 @@ type ChargeInput = {
   readonly isInstitutions?: boolean | undefined;
   /** The practice's own rule (`billing.dueDays`) when it is not said. */
   readonly dueOn?: string | null | undefined;
+  /** It waits for no day, whatever the rule says. */
+  readonly isDateless?: boolean | undefined;
 };
 
 type PracticeCharges = {
   readonly get: (id: string) => ChargeRow;
+  /**
+   * What was agreed of a charge by hand: its price, its discount, its payer and its day where they
+   * are not what the lists and the rules would write now.
+   */
+  readonly termsOf: (
+    row: ChargeRow,
+    pricedOn: string
+  ) => ChargeTerms & { readonly price?: number };
   /** The live charges of a source. */
   readonly ofSource: (source: ChargeSource) => readonly ChargeRow[];
+  /** The last charge of a card that was taken back from a source; undefined when none was. */
+  readonly lastTaken: (
+    source: ChargeSource,
+    product: string
+  ) => ChargeRow | undefined;
   /** Writes a charge and the debts of whoever owes it. */
   readonly post: (input: ChargeInput) => string;
   /** Changes what is charged, or who pays a part of it; the debts follow. */
@@ -125,7 +142,7 @@ const createCharges = (
     "SELECT 1 FROM practice_service WHERE id = ?"
   );
   const policy = data.db.prepare(
-    `SELECT institution_account_id AS institution FROM practice_coverage
+    `SELECT institution_account_id AS institution, created_at AS writtenAt FROM practice_coverage
      WHERE client_id = ?1 AND deleted_at IS NULL
        AND COALESCE(valid_from, ?2) <= ?2 AND COALESCE(valid_to, ?2) >= ?2
      ORDER BY created_at DESC, id DESC LIMIT 1`
@@ -274,6 +291,9 @@ const createCharges = (
     }
   };
 
+  const dueByRule = (on: string): string =>
+    addDays(on, settings.read("billing.dueDays") as number);
+
   const post: PracticeCharges["post"] = ({
     client,
     product,
@@ -287,6 +307,7 @@ const createCharges = (
     institution = institutionOn(client, pricedOn),
     isInstitutions = false,
     dueOn,
+    isDateless = false,
   }) => {
     const file = needFile(world, client);
     const card = cardOf(world, product);
@@ -313,11 +334,45 @@ const createCharges = (
       }),
     });
     writeDay(rowOf(row), 1, on);
-    settle(
-      rowOf(row),
-      dueOn ?? addDays(on, settings.read("billing.dueDays") as number)
-    );
+    settle(rowOf(row), isDateless ? undefined : (dueOn ?? dueByRule(on)));
     return row["id"] as string;
+  };
+
+  const termsOf: PracticeCharges["termsOf"] = (row, pricedOn) => {
+    const { institution_account_id: institution } = row;
+    const price = rescale(row.unit_price, 4, 2);
+    const quantity = row.quantity / 10_000;
+    const covering = policy.get(row.client_id, pricedOn) as
+      { institution: string; writtenAt: string } | undefined;
+    const isTakenOff =
+      institution === null &&
+      covering !== undefined &&
+      covering.writtenAt <= row.created_at &&
+      amountsOf({
+        product: row.product_id,
+        quantity,
+        price,
+        discount: row.discount,
+        institution: covering.institution,
+        isInstitutions: false,
+      }).institution_share > 0;
+    const [debt] = debtsOn(row.id, row.payer_account_id);
+    const dueOn = debt?.dueOn;
+    return {
+      ...(price ===
+      prices.resolve({ service: row.product_id, institution, date: pricedOn })
+        .price
+        ? {}
+        : { price }),
+      ...(row.discount === 0 ? {} : { discount: row.discount }),
+      ...(isTakenOff ||
+      (institution !== null && institution !== covering?.institution)
+        ? { institution }
+        : {}),
+      ...(dueOn === undefined || dueOn === dueByRule(row.charged_on)
+        ? {}
+        : { dueOn }),
+    };
   };
 
   const openShare: PracticeCharges["openShare"] = (row) =>
@@ -375,6 +430,15 @@ const createCharges = (
         where: "source_type = ? AND source_id = ? AND status = 'live'",
         params: [type, id],
       }) as unknown as ChargeRow[],
+    lastTaken: ({ type, id }, product) =>
+      table.list({
+        where:
+          "source_type = ? AND source_id = ? AND product_id = ? AND status = 'cancelled'",
+        params: [type, id, product],
+        orderBy: "updated_at DESC, id DESC",
+        limit: 1,
+      })[0] as unknown as ChargeRow | undefined,
+    termsOf,
     post,
     change,
     reassign,

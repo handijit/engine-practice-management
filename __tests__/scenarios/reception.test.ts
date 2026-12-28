@@ -149,7 +149,7 @@ describe("the desk", () => {
     );
     desk.later(1);
     const next = desk.admit().id;
-    const [one, two] = [desk.see(next), desk.see(next)];
+    const [one, two] = [desk.see(next), desk.see(next, { staff: other.id })];
     call("encounters.close", { encounter: one, services });
     call("encounters.close", { encounter: two, services });
     expect(desk.charges()).toHaveLength(3);

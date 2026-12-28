@@ -592,6 +592,24 @@ const DAY_TABLES = {
   },
 } satisfies Readonly<Record<string, SchemaTable>>;
 const DAYS = defineTables(ENGINE.prefix, DAY_TABLES);
+
+/** What a later step added to a table of the first. */
+const GROWN_TABLES = {
+  encounter: {
+    ...TABLES.encounter,
+    columns: {
+      ...TABLES.encounter.columns,
+      // What was used, as it stood when the encounter was opened again; null: never opened again.
+      supplies_json: {
+        sql: "TEXT",
+        spec: { type: "json", nullable: true },
+      },
+    },
+  },
+} satisfies Readonly<Record<string, SchemaTable>>;
+const GROWN = defineTables(ENGINE.prefix, GROWN_TABLES);
+const ENCOUNTER_SUPPLIES_SQL =
+  "ALTER TABLE practice_encounter ADD COLUMN supplies_json TEXT";
 const { plan_item_day } = DAY_TABLES;
 
 /** Who did what was charged before it was kept with the day: whoever the charge names now. */
@@ -657,11 +675,14 @@ const PRACTICE_TABLE: Readonly<Record<PracticeTableName, TableDefinition>> = {
   ...LATER.table,
   ...DAYS.table,
   ...SCHEMA.table,
+  ...GROWN.table,
 };
 
 /** The declarations of the tables, for the undo stack, the sample and the backup. */
 const PRACTICE_TABLES: readonly TableDefinition[] = Object.freeze([
-  ...SCHEMA.tables,
+  ...SCHEMA.tables.map(
+    (table) => GROWN.tables.find(({ name }) => name === table.name) ?? table
+  ),
   ...LATER.tables.filter(
     ({ name }) =>
       name !== SCHEMA.table.setting.name && name !== DAYS.table.charge_day.name
@@ -698,6 +719,7 @@ export {
   CHARGE_DAYS_SQL,
   COMMISSION_INDEX_SQL,
   DAY_STAFF_SQL,
+  ENCOUNTER_SUPPLIES_SQL,
   ENGINE,
   INSTALMENT_DAYS_SQL,
   MENTION_INDEX_SQL,

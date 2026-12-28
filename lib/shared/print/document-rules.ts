@@ -6,7 +6,8 @@ const NO_NOTE: DocumentChoiceRules = Object.freeze({ note: "never" });
 /**
  * What the company may switch on each printed output (Ayarlar › Belge seçenekleri, ORTAK §15), by
  * its code. The signature boxes stay where the paper is there to be signed: a notice, a consent, a
- * record of what was handed over or destroyed, a session's sheet. An invoice always shows its VAT.
+ * record of what was handed over or destroyed, a session's sheet. VAT is
+ * said under the lines of an invoice and a quote, always: there is nothing to choose about it.
  * An output that is not here, a sector's own, follows doc-template's defaults or its `choices`.
  */
 const DOCUMENT_RULES: Readonly<Record<string, DocumentChoiceRules>> =
@@ -18,7 +19,7 @@ const DOCUMENT_RULES: Readonly<Record<string, DocumentChoiceRules>> =
     "account-statement": {},
     receipt: { signs: "on" },
     invoice: {},
-    quote: { vat: "on" },
+    quote: {},
     "institution-statement": {},
     "commission-statement": { note: "never", signs: "on" },
     "cash-close": NO_NOTE,

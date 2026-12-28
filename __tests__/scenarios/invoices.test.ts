@@ -158,10 +158,11 @@ describe("an invoice", () => {
     );
     expect(title).toMatch(/^Fatura SFT/);
     expect(html).toContain("600,00");
-    // 300,00 with its tax of 10 %: the line's price and its amount are both without it.
+    // The line is as it was agreed, with its tax; the tax itself is said once, under the lines.
     const [row] =
       html.match(/<tr[^>]*>(?:(?!<\/tr>)[^])*Rapor[^]*?<\/tr>/u) ?? [];
-    expect(row?.match(/\d+,\d{2,}/gu)).toEqual(["272,73", "272,73"]);
+    expect(row?.match(/\d+,\d{2,}/gu)).toEqual(["300,00", "300,00"]);
+    expect(html).toContain("272,73");
   });
 
   it("says an institution its period, with names or without (S03)", () => {
@@ -563,7 +564,7 @@ describe("a quote", () => {
   const statusOf = (office: ReturnType<typeof openOffice>, id: string) =>
     office.get("quotes.quote", id)["decision"];
 
-  it("prints what the practice chose, an issued one as it was, an invoice with its VAT", () => {
+  it("prints what the practice chose, and an issued one as it was", () => {
     const office = openOffice();
     const { plan } = planned(office);
     const page = (output: string, record: string): string =>
@@ -573,19 +574,15 @@ describe("a quote", () => {
     office.call("core.document.choices.save", {
       phone: false,
       signs: false,
-      vat: false,
       note: "Teklif süresi içinde aynı fiyat geçerlidir.",
     });
     expect(page("quote", issued.id)).toBe(before);
-    expect(before).not.toContain("hd-without-vat");
     const next = page("quote", quote(office, planned(office).plan).id);
-    expect(next).toContain("hd-without-vat");
     expect(next).toContain("Teklif süresi içinde aynı fiyat geçerlidir.");
     const invoice = page(
       "invoice",
       office.issue(office.account, [office.owe(office.extra)]).id
     );
-    expect(invoice).not.toContain("hd-without-vat");
     expect(invoice).toContain("Teklif süresi içinde aynı fiyat geçerlidir.");
   });
 

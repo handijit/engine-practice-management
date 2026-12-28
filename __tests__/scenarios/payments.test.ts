@@ -469,6 +469,7 @@ describe("a payment plan", () => {
       ${[...`${COMMISSION_INDEX_SQL}${MENTION_INDEX_SQL}`.matchAll(/INDEX (\w+)/gu)].map(([, name]) => `DROP INDEX ${String(name)};`).join(" ")}
       DROP TABLE practice_plan_item_day;
       ALTER TABLE practice_charge_day DROP COLUMN staff_id;
+      ALTER TABLE practice_encounter DROP COLUMN supplies_json;
       UPDATE practice_schema SET version = 4`);
     const kept = () => [
       till.read("SELECT * FROM party_movement ORDER BY id"),

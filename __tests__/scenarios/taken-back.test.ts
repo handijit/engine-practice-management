@@ -254,19 +254,18 @@ it.each(["people", "animals"] as const)(
   }
 );
 
-it("a till with too little in it says where the money can come from", () => {
+it("a mistake is taken back though the till no longer has the money", () => {
   const till = openTill();
   till.owe();
   const id = till.collect("cash");
   till.call("treasury.transfer", { from: "cash", amount: tl(550) });
+  till.call("billing.collect.reverse", { payment: id, reason: "Yanlış" });
   expect(
-    till.answer<{ message: string }>("billing.collect.reverse", {
-      payment: id,
-      reason: "Yanlış",
-    }).message
-  ).toBe(
-    "“Kasa” içinde yeterli para yok (içindeki 50,00 TL). Önce bankadan kasaya para aktarın."
-  );
+    till
+      .engine()
+      .services.treasury.balances()
+      .rows.find(({ account }) => account.kind === "cash")?.balance
+  ).toBe(tl(-550));
 });
 
 it("is offered beside a done message for nothing else", () => {

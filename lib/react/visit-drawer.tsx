@@ -6,8 +6,10 @@ import {
 } from "@handijitcom/engine-practice-management";
 import {
   Alert,
+  ConfirmDialog,
   DataTable,
   StatusBadge,
+  toast,
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
@@ -18,6 +20,7 @@ import { useState } from "react";
 import { closed } from "./cells";
 import { BookingDialog } from "./dialogs/booking";
 import type { BookingAsk } from "./dialogs/booking";
+import { EncounterCloseDialog } from "./dialogs/encounter-close";
 import { LeaveDialog } from "./dialogs/leave";
 import { Message, visitAsks } from "./dialogs/message";
 import type { MessageTo, Recipient } from "./dialogs/message";
@@ -61,6 +64,7 @@ type Shown =
   | { readonly kind: "book"; readonly ask: BookingAsk }
   | { readonly kind: "absence"; readonly client: string | null }
   | { readonly kind: "cancel" }
+  | { readonly kind: "end" }
   | { readonly kind: "leave" }
   | { readonly kind: "message"; readonly to: MessageTo };
 
@@ -77,7 +81,7 @@ const VisitDrawer = ({
   readonly onClose: () => void;
   readonly onChanged: () => void;
 }): ReactElement => {
-  const { call, print, profile, term } = useEngine();
+  const { call, lower, print, profile, term } = useEngine();
   const open = useOpen();
   const openEncounter = useOpenEncounter();
   const [shown, setShown] = useState<Shown | null>(null);
@@ -210,7 +214,7 @@ const VisitDrawer = ({
         ]
       : []),
     ...(now.status === "arrived" && !isStay
-      ? [{ label: "Bitti", onClick: () => run("calendar.finish") }]
+      ? [{ label: "Bitti", onClick: () => setShown({ kind: "end" }) }]
       : []),
     ...(isWaiting(now.status)
       ? [
@@ -372,6 +376,31 @@ const VisitDrawer = ({
           onBook={(ask) => setShown({ kind: "book", ask })}
         />
       )}
+      {shown?.kind === "end" &&
+        visit !== null &&
+        (visit.group === null ? (
+          <EncounterCloseDialog
+            ending={{ appointment: id }}
+            onClose={close}
+            onClosed={(isBooking) => {
+              toast.success(`${term("encounter")} bitti.`);
+              changed();
+              setShown(isBooking ? { kind: "book", ask: again(visit) } : null);
+            }}
+          />
+        ) : (
+          <ConfirmDialog
+            isOpen
+            onClose={close}
+            title="Ücret yazılmadan bitsin mi?"
+            description={`Grupta ücret, her katılanın ${lower("encounter")} kaydı bitirilince yazılır. Buradan bitirirseniz kimseye ücret yazılmaz.`}
+            confirmLabel="Ücretsiz bitir"
+            onConfirm={async () => {
+              close();
+              await run("calendar.finish");
+            }}
+          />
+        ))}
       {shown?.kind === "leave" && visit !== null && (
         <LeaveDialog visit={visit} onClose={close} onDone={changed} />
       )}

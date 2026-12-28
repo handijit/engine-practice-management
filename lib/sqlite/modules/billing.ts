@@ -148,23 +148,32 @@ const billingModule = (
         price,
         quantity,
         service,
+        terms: { discount, dueOn, givenPrice, institution } = {},
       } of done) {
         const work = {
           client: clientId,
           product: service,
           on: chargedOn,
           pricedOn: on,
-          price,
           source: { type: encounter, id: encounterId },
           staff: staffId,
+          dueOn,
+          isDateless: dueOn === null,
         };
         // A plan's item is charged once it is finished; what a bought right covers was paid before.
         if (item === null && quantity > covered + charged)
-          charges.post({ ...work, quantity: quantity - covered - charged });
+          charges.post({
+            ...work,
+            price,
+            discount,
+            institution,
+            quantity: quantity - covered - charged,
+          });
         // What an institution's report gave is its to pay, whole.
         if (given > 0 && charges.institutionOn(clientId, on) !== null)
           charges.post({
             ...work,
+            price: givenPrice ?? (quantity === given ? price : null),
             source: givenSource(encounterId),
             quantity: given,
             isInstitutions: true,
@@ -172,6 +181,33 @@ const billingModule = (
       }
     }
   );
+  const seenOn = data.db.prepare(
+    "SELECT seen_on AS day FROM practice_encounter WHERE id = ?"
+  );
+  hooks.chargedFor.push((encounterId, service) => {
+    const { day: on } = seenOn.get(encounterId) as { day: string };
+    const termsIn = (source: { type: string; id: string }) => {
+      const row = charges
+        .ofSource(source)
+        .find(({ product_id: product }) => product === service);
+      return row === undefined ? undefined : charges.termsOf(row, on);
+    };
+    const source = { type: encounter, id: encounterId };
+    const own =
+      termsIn(source) ??
+      // Taken off by hand, it does not come back with the next end.
+      (charges.lastTaken(source, service) === undefined ? {} : { price: 0 });
+    const { price: givenPrice } = termsIn(givenSource(encounterId)) ?? {};
+    return { ...own, ...(givenPrice === undefined ? {} : { givenPrice }) };
+  });
+  hooks.usagePrice.push((usageId) => {
+    const [row] = charges.ofSource({ type: USAGE, id: usageId });
+    if (row === undefined) return null;
+    const { quantity } = data.db
+      .prepare("SELECT quantity FROM practice_usage WHERE id = ?")
+      .get(usageId) as { quantity: number };
+    return Math.round((row.total * 10_000) / quantity);
+  });
   hooks.events.on(
     "practice.encounter.reopened",
     ({ encounterId, reason: why }) => {
@@ -191,13 +227,18 @@ const billingModule = (
         return;
       }
       const item = plans.item(itemId);
+      // Opened again and done once more, it costs what was agreed of it before, by hand too.
+      const taken = charges.lastTaken(source, item.service_id);
       charges.post({
         client: clientId,
         product: item.service_id,
         on,
         quantity: item.quantity,
-        price: item.unit_price,
-        discount: item.discount,
+        price:
+          taken === undefined
+            ? item.unit_price
+            : rescale(taken.unit_price, 4, 2),
+        discount: taken?.discount ?? item.discount,
         source,
         staff: staffId,
       });

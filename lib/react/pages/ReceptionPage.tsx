@@ -11,6 +11,7 @@ import { count, day, state, text, textOf, useRefColumn } from "../columns";
 import type { Column } from "../columns";
 import { AdmitDialog } from "../dialogs/admit";
 import { CollectFor } from "../dialogs/collect";
+import { EncounterCloseDialog } from "../dialogs/encounter-close";
 import { SaleDialog } from "../dialogs/sale";
 import { DetailDrawer, Facts } from "../drawer";
 import type { DrawerAct } from "../drawer";
@@ -93,6 +94,30 @@ const AssignDialog = ({
   );
 };
 
+/** Bitti: what was done is said and written before they leave. */
+const EndDialog = ({
+  visit,
+  onClose,
+  onDone,
+}: {
+  readonly visit: string;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}): ReactElement => {
+  const { term } = useEngine();
+  return (
+    <EncounterCloseDialog
+      canBook={false}
+      ending={{ reception: visit }}
+      onClose={onClose}
+      onClosed={() => {
+        toast.success(`${term("encounter")} bitti.`);
+        onDone();
+      }}
+    />
+  );
+};
+
 /** Somebody who came, beside the list: seen, paid, given to another, or gone. */
 const ReceptionDrawer = ({
   id,
@@ -106,9 +131,9 @@ const ReceptionDrawer = ({
   const { call, print, term } = useEngine();
   const open = useOpen();
   const openEncounter = useOpenEncounter();
-  const [shown, setShown] = useState<"assign" | "collect" | "left" | null>(
-    null
-  );
+  const [shown, setShown] = useState<
+    "assign" | "collect" | "end" | "left" | null
+  >(null);
   const load = useLoad(async (): Promise<Opened> => {
     const [row, debt] = await Promise.all([
       call<Row>("reception.visit:get", id),
@@ -179,7 +204,7 @@ const ReceptionDrawer = ({
                   label: `${term("staff")} değiştir`,
                   onClick: () => setShown("assign"),
                 },
-                { label: "Bitti", onClick: () => run("reception.finish") },
+                { label: "Bitti", onClick: () => setShown("end") },
                 {
                   label: "Görülmeden ayrıldı",
                   isDanger: true,
@@ -242,6 +267,8 @@ const ReceptionDrawer = ({
       </DetailDrawer>
       {row === null || shown === null ? null : shown === "assign" ? (
         <AssignDialog row={row} onClose={close} onDone={changed} />
+      ) : shown === "end" ? (
+        <EndDialog visit={id} onClose={close} onDone={changed} />
       ) : shown === "collect" ? (
         debt !== null && (
           <CollectFor
@@ -279,6 +306,7 @@ const ReceptionPage = ({
   const { call, lower, profile, term } = useEngine();
   const refColumn = useRefColumn();
   const [shown, setShown] = useState<string | null>(null);
+  const [ending, setEnding] = useState<string | null>(null);
   const [isAdmitting, setAdmitting] = useState(false);
   const [isSelling, setSelling] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -305,20 +333,15 @@ const ReceptionPage = ({
     },
     state("reception_status", RECEPTION_STATUSES, RECEPTION_TONES),
   ];
-  const step = (label: string, channel: string): Column => ({
+  const step = (
+    label: string,
+    onPress: (visit: string) => void | Promise<void>
+  ): Column => ({
     key: "actions",
     srLabel: "İşlemler",
     isAlwaysVisible: true,
     render: (row) => (
-      <RowButton
-        label={label}
-        onClick={() =>
-          act(async () => {
-            await call(channel, { visit: row.id });
-            again();
-          })
-        }
-      />
+      <RowButton label={label} onClick={() => onPress(row.id)} />
     ),
   });
   const list = (
@@ -371,14 +394,22 @@ const ReceptionPage = ({
             "Bekleyen",
             { date: today, status: ["waiting"] },
             "Bekleyen yok.",
-            [...columns, step("İçeri al", "reception.call")]
+            [
+              ...columns,
+              step("İçeri al", (visit) =>
+                act(async () => {
+                  await call("reception.call", { visit });
+                  again();
+                })
+              ),
+            ]
           ),
           list(
             "inside",
             "İçeride",
             { date: today, status: ["in_room"] },
             "İçeride kimse yok.",
-            [...columns, step("Bitti", "reception.finish")]
+            [...columns, step("Bitti", setEnding)]
           ),
           list(
             "done",
@@ -397,6 +428,16 @@ const ReceptionPage = ({
           id={shown}
           onClose={() => setShown(null)}
           onChanged={again}
+        />
+      )}
+      {ending !== null && (
+        <EndDialog
+          visit={ending}
+          onClose={() => setEnding(null)}
+          onDone={() => {
+            setEnding(null);
+            again();
+          }}
         />
       )}
       {isSelling && (

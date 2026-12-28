@@ -1,7 +1,5 @@
 import {
-  definePracticeProgram,
   DOCUMENT_RULES,
-  MODULE_LIST,
   OUTPUT_NAMES,
 } from "@handijitcom/engine-practice-management";
 import { expect, it } from "vitest";
@@ -14,8 +12,8 @@ it("has a rule line for every printed output, and for nothing else", () => {
   );
 });
 
-it("keeps the signature boxes and the VAT where the paper is nothing without them", () => {
-  const always = (code: string, choice: "signs" | "vat"): boolean =>
+it("keeps the signature boxes where the paper is nothing without them", () => {
+  const always = (code: string, choice: "signs"): boolean =>
     (DOCUMENT_RULES[code]?.[choice] ?? "always") === "always";
   for (const code of [
     "notice",
@@ -27,21 +25,19 @@ it("keeps the signature boxes and the VAT where the paper is nothing without the
     "session-sheet",
   ])
     expect(always(code, "signs"), code).toBe(true);
-  expect(always("invoice", "vat")).toBe(true);
-  expect(always("quote", "vat")).toBe(false);
+  expect(always("quote", "signs")).toBe(true);
 });
 
 it("offers what its papers have, and keeps what the practice chose", () => {
   const { call } = openPractice();
   expect(call("core.document.choices", null)).toMatchObject({
-    offered: ["logo", "phone", "signs", "vat", "note"],
-    choices: { signs: true, vat: true, note: "" },
+    offered: ["logo", "phone", "signs", "note"],
+    choices: { signs: true, note: "" },
   });
   const chosen = {
     logo: true,
     phone: false,
     signs: false,
-    vat: false,
     note: "Randevunuza on dakika erken gelin.",
   };
   expect(call("core.document.choices.save", chosen)).toMatchObject({
@@ -49,19 +45,5 @@ it("offers what its papers have, and keeps what the practice chose", () => {
   });
   expect(call("core.document.choices", null)).toMatchObject({
     choices: chosen,
-  });
-});
-
-it("offers no VAT column in a program without quotes", () => {
-  const { call } = openPractice({
-    program: definePracticeProgram({
-      id: "az",
-      name: "Az",
-      glyph: "program-frame",
-      modules: MODULE_LIST.filter((module) => module !== "quotes"),
-    }),
-  });
-  expect(call("core.document.choices", null)).toMatchObject({
-    offered: ["logo", "phone", "signs", "note"],
   });
 });

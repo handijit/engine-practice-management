@@ -6,6 +6,28 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The step that ends an encounter says who will owe how much before it is pressed: each service's unit price (it can be
+  written there), what comes off a package and how many stay, what the institution pays, what the desk charged already.
+  A product given by hand is written to the debt where it has a price; one press takes it off. It asks before it ends
+  with nothing charged, with a report nobody pays for, and with more used than the stock has (`encounters.closing`,
+  `encounters.preview`).
+- "Bitti" of an appointment and of an admission opens the same step; neither ends any more without its charge.
+- An encounter's note writes itself, as a box is left and a moment after the last letter.
+
+### Changed
+
+- "VAT column" is no longer a choice of a quote's paper: VAT is said once, under the lines, on every paper.
+- A receipt written by mistake is taken back though the till no longer has the money.
+
+### Fixed
+
+- An encounter opened again keeps what was done: its services, the price, the discount, the payer and the payment day
+  written by hand, and the products it had used with their prices. Until now the next end wrote the price list's, or
+  nothing (migration step 9: `practice_encounter.supplies_json`).
+- The service an encounter is named after is offered when nothing else says what was done.
+
 ## [1.2.12] - 2026-12-28
 
 ### Added

@@ -40,6 +40,12 @@ td .hd-practice-actions {
   justify-content: flex-end;
 }
 
+/* A short sentence beside a button. */
+.hd-practice-hint {
+  align-self: center;
+  color: var(--hd-text-2);
+}
+
 /* A photo or a signature of an answered form. */
 .hd-practice-picture {
   display: block;

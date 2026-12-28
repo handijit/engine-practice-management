@@ -38,6 +38,7 @@ import type { StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { useAutosave } from "../autosave";
 import { BookingDialog } from "../dialogs/booking";
 import { CollectFor } from "../dialogs/collect";
 import { EncounterCloseDialog } from "../dialogs/encounter-close";
@@ -189,6 +190,13 @@ const notesOf = ({
   })),
 });
 
+/** As it is written: a medicine's row nobody filled is not one. */
+const writtenOf = ({ medications, ...notes }: Notes): Notes => ({
+  ...notes,
+  medications: medications.filter(({ dose, name, usage }) =>
+    [name, dose, usage].some((part) => part.trim() !== "")
+  ),
+});
 const NEW_MEDICATION: Medication = {
   name: "",
   dose: "",
@@ -681,13 +689,6 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
   const [tab, setTab] = useState("notes");
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [sectorDialog, setSectorDialog] = useState<string | null>(null);
-  const [typed, setTyped] = useState<Notes | null>(null);
-  /** What the last save wrote over which version: it stands until the encounter is read again. */
-  const [sent, setSent] = useState<{
-    readonly over: number;
-    readonly version: number;
-    readonly notes: Notes;
-  } | null>(null);
   const save = useSave();
   const load = useLoad(async () => {
     const [encounter, debt] = await Promise.all([
@@ -698,12 +699,26 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
   }, [id]);
   const encounter = load.data?.encounter ?? null;
   const debt = load.data?.debt ?? null;
-  const waits = sent !== null && sent.over === encounter?.version ? sent : null;
-  const kept = encounter === null ? null : (waits?.notes ?? notesOf(encounter));
-  const notes = typed ?? kept;
-  const isDirty =
-    typed !== null && JSON.stringify(typed) !== JSON.stringify(kept);
   const isOpen = encounter?.status === "open";
+  const draft = useAutosave<Notes>({
+    isOn: isOpen,
+    onSaved: load.reload,
+    read:
+      encounter === null
+        ? null
+        : { version: encounter.version, value: notesOf(encounter) },
+    save,
+    send: async (written, version) =>
+      (
+        await call<{ version: number }>("encounters.save", {
+          encounter: id,
+          version,
+          ...written,
+        })
+      ).version,
+    toWrite: writtenOf,
+  });
+  const { isDirty, keep, set, value: notes } = draft;
   // A dialog opened right after a save waits for what was saved: it opens on the encounter as it is.
   const opened = load.isLoading ? null : dialog;
   const close = (): void => setDialog(null);
@@ -711,36 +726,11 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
     close();
     load.reload();
   };
-  const set: EditorProps["set"] = (part) => {
-    if (kept === null) return;
-    setTyped((now) => {
-      const all = now ?? kept;
-      return { ...all, ...(typeof part === "function" ? part(all) : part) };
-    });
-  };
-  /** Writes what is typed; false when it was refused, and the reason stands on the page. */
-  const keep = async (): Promise<boolean> => {
-    if (!isDirty || encounter === null || typed === null) return true;
-    const written = {
-      ...typed,
-      medications: typed.medications.filter(({ name, dose, usage }) =>
-        [name, dose, usage].some((part) => part.trim() !== "")
-      ),
-    };
-    const isDone = await save.run(async () => {
-      const { version } = await call<{ version: number }>("encounters.save", {
-        encounter: id,
-        version: waits?.version ?? encounter.version,
-        ...written,
-      });
-      setSent({ over: encounter.version, version, notes: written });
-    });
-    if (!isDone) return false;
-    // What was typed while it was being written is not in it: it stays to be saved.
-    setTyped((now) => (now === typed ? null : now));
-    load.reload();
-    return true;
-  };
+  const written = (content: ReactElement): ReactElement => (
+    <div className="hd-practice-stack" onBlur={draft.onBlur}>
+      {content}
+    </div>
+  );
   /** The next act stands on what is kept, not on what is only typed. */
   const after = (next: Dialog) => (): Promise<void> =>
     keep().then((isKept) => {
@@ -750,6 +740,9 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
     <>
       {save.error !== null && <Alert tone="danger">{save.error}</Alert>}
       <span className="hd-practice-actions hd-practice-actions--end">
+        <span className="hd-practice-hint">
+          Yazdıklarınız kendiliğinden kaydedilir.
+        </span>
         <WriteButton
           type="button"
           variant={UIVariant.SECONDARY}
@@ -917,38 +910,44 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
             label: "Not",
             frame: "cards",
             content:
-              encounter === null || notes === null ? null : (
-                <>
-                  <ContentCard>
-                    {encounter.isLocked && (
-                      <Alert tone="info">
-                        Kapanalı 24 saat geçti; değişmez. Eklenecek bir şey
-                        varsa Diğer işlemler&apos;den ek not yazın.
-                      </Alert>
-                    )}
-                    {isOpen ? (
-                      <NotesCard client={client.id} notes={notes} set={set} />
-                    ) : (
-                      <NotesRead notes={notes} />
-                    )}
-                    {foot}
-                  </ContentCard>
-                  {encounter.addenda.length > 0 && (
-                    <ContentCard title="Ek notlar">
-                      <Timeline
-                        label="Ek notlar"
-                        events={encounter.addenda.map((each) => ({
-                          id: each.id,
-                          title: each.text,
-                          time: formatDateTime(each.at),
-                          description: `${each.staffName} · ${each.reason}`,
-                          status: "done",
-                        }))}
-                      />
-                    </ContentCard>
-                  )}
-                </>
-              ),
+              encounter === null || notes === null
+                ? null
+                : written(
+                    <>
+                      <ContentCard>
+                        {encounter.isLocked && (
+                          <Alert tone="info">
+                            Kapanalı 24 saat geçti; değişmez. Eklenecek bir şey
+                            varsa Diğer işlemler&apos;den ek not yazın.
+                          </Alert>
+                        )}
+                        {isOpen ? (
+                          <NotesCard
+                            client={client.id}
+                            notes={notes}
+                            set={set}
+                          />
+                        ) : (
+                          <NotesRead notes={notes} />
+                        )}
+                        {foot}
+                      </ContentCard>
+                      {encounter.addenda.length > 0 && (
+                        <ContentCard title="Ek notlar">
+                          <Timeline
+                            label="Ek notlar"
+                            events={encounter.addenda.map((each) => ({
+                              id: each.id,
+                              title: each.text,
+                              time: formatDateTime(each.at),
+                              description: `${each.staffName} · ${each.reason}`,
+                              status: "done",
+                            }))}
+                          />
+                        </ContentCard>
+                      )}
+                    </>
+                  ),
           },
           ...(profile.isModuleOn("diagnoses")
             ? [
@@ -957,17 +956,19 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
                   label: profile.hasMedicines ? "Tanı ve ilaç" : "Tanı",
                   frame: "cards" as const,
                   content:
-                    notes === null ? null : (
-                      <>
-                        <ClinicalCard
-                          notes={notes}
-                          set={set}
-                          isDisabled={!isOpen}
-                          weight={encounter?.weight ?? null}
-                        />
-                        {foot}
-                      </>
-                    ),
+                    notes === null
+                      ? null
+                      : written(
+                          <>
+                            <ClinicalCard
+                              notes={notes}
+                              set={set}
+                              isDisabled={!isOpen}
+                              weight={encounter?.weight ?? null}
+                            />
+                            {foot}
+                          </>
+                        ),
                 },
               ]
             : []),
@@ -1128,7 +1129,7 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
           )}
       {encounter === null || opened === null ? null : opened === "close" ? (
         <EncounterCloseDialog
-          encounter={encounter}
+          ending={{ encounter: id }}
           onClose={close}
           onClosed={(isBooking) => {
             toast.success(`${term("encounter")} bitti.`);
@@ -1200,7 +1201,7 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
           description={
             opened === "cancel"
               ? "Yanlış açılan kayıt için; yazılanlar listelerde ve raporlarda görünmez."
-              : "Yazılan ücret ve düşülen malzeme geri alınır; bitirince yeniden yazılır."
+              : "Notu düzeltip yeniden bitirin; yapılanlar ve ücret olduğu gibi hazır gelir. Bitirene kadar ücret hesapta görünmez."
           }
           submitLabel={opened === "cancel" ? "İptal et" : "Yeniden aç"}
           onClose={close}

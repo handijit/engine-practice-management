@@ -29,6 +29,52 @@ const wallTime = z
 const long = z.string().max(20_000);
 const short = z.string().trim().max(200);
 
+/** What was done and used, as the closing step says it. */
+const CLOSING = {
+  services: z
+    .array(
+      z.object({
+        service: id,
+        quantity: z.number().int().min(1).max(999).default(1),
+        price: z
+          .number()
+          .int()
+          .min(0)
+          .max(100_000_000_000)
+          .nullable()
+          .optional(),
+        planItem: id.nullable().optional(),
+      })
+    )
+    .max(50)
+    .default([]),
+  supplies: z
+    .array(
+      z.object({
+        product: id,
+        quantity: z.number().int().min(1, "Miktar yazın."),
+        lot: id.nullable().optional(),
+        price: z
+          .number()
+          .int()
+          .min(0)
+          .max(100_000_000_000)
+          .nullable()
+          .optional(),
+      })
+    )
+    .max(100)
+    .optional(),
+  nextControlOn: day.nullable().optional(),
+};
+/** Which encounter ends: one already open, or the one an appointment or an admission is ended with. */
+const ENDING = {
+  encounter: id.optional(),
+  appointment: id.optional(),
+  reception: id.optional(),
+  staff: id.nullable().optional(),
+};
+
 const DIAGNOSES = `(SELECT group_concat(text, ', ') FROM (SELECT CASE d.code WHEN '' THEN d.text
     ELSE d.code || ' ' || d.text END AS text FROM practice_diagnosis d
   WHERE d.encounter_id = t.id AND d.deleted_at IS NULL ORDER BY d.rank, d.created_at, d.id))`;
@@ -60,6 +106,29 @@ const encounterRecord = ({ data }: PracticeWorld): RecordService => {
     remove: refuse,
     restore: refuse,
   };
+};
+
+/** The encounter that ends: opened here for whoever is ended from the calendar or the desk. */
+const endingOf = (
+  { program }: Pick<PracticeWorld, "program">,
+  encounters: Pick<PracticeEncounters, "open">,
+  {
+    encounter,
+    ...from
+  }: {
+    readonly encounter?: string | undefined;
+    readonly appointment?: string | undefined;
+    readonly reception?: string | undefined;
+    readonly staff?: string | null | undefined;
+  }
+): string => {
+  if (encounter !== undefined) return encounter;
+  if (from.appointment === undefined && from.reception === undefined)
+    throw practiceError("INVALID", "Neyin bittiği anlaşılmadı.");
+  return encounters.open({
+    ...from,
+    kind: program.lists.encounterKinds[0] as string,
+  })[0] as string;
 };
 
 /** `encounters`: what was seen, said and done, and its lock a day after it is closed. */
@@ -376,42 +445,8 @@ const encountersModule = (
       }),
       "encounters.close": operation({
         input: z.object({
-          encounter: id,
-          services: z
-            .array(
-              z.object({
-                service: id,
-                quantity: z.number().int().min(1).max(999).default(1),
-                price: z
-                  .number()
-                  .int()
-                  .min(0)
-                  .max(100_000_000_000)
-                  .nullable()
-                  .optional(),
-                planItem: id.nullable().optional(),
-              })
-            )
-            .max(50)
-            .default([]),
-          supplies: z
-            .array(
-              z.object({
-                product: id,
-                quantity: z.number().int().min(1, "Miktar yazın."),
-                lot: id.nullable().optional(),
-                price: z
-                  .number()
-                  .int()
-                  .min(0)
-                  .max(100_000_000_000)
-                  .nullable()
-                  .optional(),
-              })
-            )
-            .max(100)
-            .optional(),
-          nextControlOn: day.nullable().optional(),
+          ...ENDING,
+          ...CLOSING,
           next: z
             .object({
               service: id,
@@ -426,7 +461,15 @@ const encountersModule = (
             .optional(),
         }),
         write: true,
-        run: ({ encounter, ...what }) => encounters.close(encounter, what),
+        run: ({ appointment, encounter, reception, staff, ...what }) => {
+          const ended = endingOf(world, encounters, {
+            appointment,
+            encounter,
+            reception,
+            staff,
+          });
+          return { encounter: ended, ...encounters.close(ended, what) };
+        },
       }),
       "encounters.reopen": operation({
         input: z.object({ encounter: id, reason }),
@@ -462,4 +505,4 @@ const encountersModule = (
   };
 };
 
-export { encountersModule };
+export { CLOSING, ENDING, endingOf, encountersModule };

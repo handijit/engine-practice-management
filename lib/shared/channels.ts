@@ -109,6 +109,8 @@ const PRACTICE_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "encounters.open": "write",
     "encounters.save": "write",
     "encounters.shared.save": "write",
+    "encounters.closing": "read",
+    "encounters.preview": "read",
     "encounters.close": "write",
     "encounters.reopen": "write",
     "encounters.cancel": "write",

@@ -33,6 +33,7 @@ import { createMoney } from "./money";
 import { attachmentsModule } from "./modules/attachments";
 import { billingModule } from "./modules/billing";
 import { calendarModule } from "./modules/calendar";
+import { closingModule } from "./modules/closing";
 import { commissionModule } from "./modules/commission";
 import { consentModule } from "./modules/consent";
 import { coreModule } from "./modules/core";
@@ -186,6 +187,7 @@ const createPracticeDataHost = ({
         ...plansModule(world, { plans, rights }),
         ...calendarModule(world, { calendar, plans, rights }),
         ...encountersModule(world, encounters),
+        ...closingModule(world, { charges, encounters, rights, stock }),
         ...messagingModule(world),
         ...followupsModule(world),
         ...quotesModule(world, plans),

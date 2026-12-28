@@ -81,6 +81,8 @@ type CountLine = {
 type PracticeStock = {
   readonly item: StockItem;
   readonly card: (productId: string) => ProductDetail;
+  /** What a product is counted in, as a screen writes it ("kg"). */
+  readonly unitOf: (productId: string) => string;
   /** Uses or sells a product: it leaves the stock, the first to expire first. */
   readonly use: (
     supply: Supply & {
@@ -92,6 +94,11 @@ type PracticeStock = {
       readonly isAtClose?: boolean;
     }
   ) => string;
+  /** How much of a product is there, and whether it was ever counted or received. */
+  readonly held: (product: string) => {
+    readonly onHand: number;
+    readonly isKept: boolean;
+  };
   /** Puts a use back, and takes back what was charged for it. */
   readonly giveBack: (usage: string, reason: string) => void;
   /** What services use by their cards, with the lots they would come from. */
@@ -319,12 +326,23 @@ const createPracticeStock = ({
         });
     }
   );
-  hooks.events.on("practice.encounter.reopened", ({ encounterId, reason }) => {
-    for (const row of usages.list({
+  const usedAtClose = (encounterId: string): readonly UsageRow[] =>
+    usages.list({
       where: "encounter_id = ? AND status = 'live' AND at_close = 1",
       params: [encounterId],
+    }) as unknown as UsageRow[];
+  hooks.usedAtClose.push((encounterId) =>
+    usedAtClose(encounterId).map(({ id, product_id: product, quantity }) => ({
+      product,
+      quantity,
+      price: hooks.usagePrice.reduce<number | null>(
+        (price, read) => price ?? read(id),
+        null
+      ),
     }))
-      giveBack(row["id"] as string, reason);
+  );
+  hooks.events.on("practice.encounter.reopened", ({ encounterId, reason }) => {
+    for (const { id } of usedAtClose(encounterId)) giveBack(id, reason);
   });
 
   const goods: PracticeStock["goods"] = (id) => {
@@ -363,8 +381,25 @@ const createPracticeStock = ({
     };
   };
 
+  const symbolOf = db.prepare("SELECT symbol FROM product_unit WHERE id = ?");
+  const unitOf = ({ baseUnitId }: ProductDetail): string =>
+    (symbolOf.get(baseUnitId) as { symbol: string }).symbol;
+
   return {
     card,
+    unitOf: (productId) => unitOf(card(productId)),
+    held: (productId) => {
+      const { id: variant } = variantOf(card(productId));
+      return {
+        onHand: stock.onHand(variant),
+        isKept:
+          db
+            .prepare(
+              "SELECT 1 FROM stock_movement WHERE variant_id = ? AND source_type IS NOT ? LIMIT 1"
+            )
+            .get(variant, USAGE) !== undefined,
+      };
+    },
     use,
     giveBack,
     goods,
@@ -391,11 +426,7 @@ const createPracticeStock = ({
         return {
           product: productId,
           name: product.name,
-          unit: (
-            db
-              .prepare("SELECT symbol FROM product_unit WHERE id = ?")
-              .get(product.baseUnitId) as { symbol: string }
-          ).symbol,
+          unit: unitOf(product),
           quantity,
           missing,
           lots: parts.flatMap((part) =>
