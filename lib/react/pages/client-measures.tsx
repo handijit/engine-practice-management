@@ -103,20 +103,18 @@ const Course = ({
           },
         ];
   });
-  // What is measured most often first, the computed after the measured.
+  // What changed stands before what stays the same (a height), the computed after the measured, and
+  // what is measured most often first: the course opens on the first button.
+  const isStill = ({ points }: (typeof courses)[number]): boolean =>
+    points.every(({ value }) => value === points[0]?.value);
   courses.sort(
     (a, b) =>
+      Number(isStill(a)) - Number(isStill(b)) ||
       Number(a.isComputed) - Number(b.isComputed) ||
       b.points.length - a.points.length ||
       a.name.localeCompare(b.name, "tr")
   );
-  // Until one is asked for: the first that changed, not a height that stays the same.
-  const shown =
-    courses.find(({ key }) => key === asked) ??
-    courses.find(({ points }) =>
-      points.some(({ value }) => value !== points[0]?.value)
-    ) ??
-    courses[0];
+  const shown = courses.find(({ key }) => key === asked) ?? courses[0];
   if (shown === undefined) return null;
   return (
     <TableCard title="Değişim">

@@ -68,6 +68,7 @@ All notable changes to this package are documented here. The format follows
   (`tab`), as on the other pages: "Geri" comes back to it.
 - Takvim is one page: the appointments stand under the same row of tabs as the waiting list, the places and the rules,
   so that a count stays where it is on every tab, and is read again after an appointment changes.
+- The buttons over the course of the measurements begin with what changed, so that the page opens on the first of them.
 - An account and an institution's statement open with everything there is, the newest first; the days are chosen when
   wanted (Bugün, Bu ay, Geçen ay, Bu yıl, Geçen yıl or two days, one end alone too), and what was carried over is said only then (`billing.institution.statement`, `.print`:
   `from` and `to` optional).
