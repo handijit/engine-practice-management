@@ -384,7 +384,7 @@ const formsModule = (world: PracticeWorld): OperationTable => {
             .prepare(
               // One line a day: what was measured on it.
               `SELECT MIN(m.id) AS id, MIN(m.created_at) AS at,
-                 GROUP_CONCAT(DISTINCT t.name) AS title
+                 GROUP_CONCAT(DISTINCT t.name ORDER BY t.name) AS title
                FROM practice_measurement m JOIN practice_measure_type t ON t.id = m.measure_type_id
                WHERE m.client_id = ? AND m.deleted_at IS NULL GROUP BY m.measured_on
                HAVING MIN(m.created_at) < ? ORDER BY 2 DESC LIMIT ?`

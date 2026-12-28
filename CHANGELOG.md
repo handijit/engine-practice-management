@@ -97,6 +97,8 @@ All notable changes to this package are documented here. The format follows
 
 ### Fixed
 
+- The names in one cell of a list or a report (a visit's services, a product's lots) stand in the order they were written;
+  it was left to the database.
 - A choice says a price only where money is written: a charge, a sale, a package, an encounter's end, a plan. It no longer
   stands in the procedure's consent, an appointment, the wanted papers, the stock's use and the receiving of goods.
 - An encounter opened again keeps what was done: its services, the price, the discount, the payer and the payment day

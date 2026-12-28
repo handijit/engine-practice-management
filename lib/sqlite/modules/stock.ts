@@ -160,7 +160,7 @@ const receiptRecord = ({ data }: PracticeWorld): RecordService =>
       joins: "LEFT JOIN party_account a ON a.id = t.supplier_account_id",
       select: `t.received_on AS received_on, a.name AS supplier, t.document_no AS document_no,
         t.total AS total, t.status AS receipt_status,
-        (SELECT GROUP_CONCAT(DISTINCT p.name) FROM stock_movement m
+        (SELECT GROUP_CONCAT(DISTINCT p.name ORDER BY p.name) FROM stock_movement m
           JOIN product_variant v ON v.id = m.variant_id
           JOIN product_product p ON p.id = v.product_id WHERE m.source_type = 'practice.goods'
           AND m.source_id = t.id AND m.reverses_id IS NULL) AS products`,
@@ -183,7 +183,7 @@ const usageRecord = ({ data }: PracticeWorld): RecordService =>
         t.quantity AS quantity, t.staff_id AS staff, t.status AS usage_status,
         (SELECT SUM(x.total) FROM practice_charge x WHERE x.source_type = 'practice.usage'
           AND x.source_id = t.id AND x.status = 'live' AND x.deleted_at IS NULL) AS total,
-        (SELECT GROUP_CONCAT(DISTINCT l.lot_no) FROM stock_movement m
+        (SELECT GROUP_CONCAT(DISTINCT l.lot_no ORDER BY l.lot_no) FROM stock_movement m
           JOIN stock_lot l ON l.id = m.lot_id
           WHERE m.source_type = 'practice.usage' AND m.source_id = t.id) AS lots${namesOf({ client: "t.client_id", product: "t.product_id", staff: "t.staff_id" })}`,
       search: `p.search || ' ' || ${clientSearchSql("c")} || ' ' || COALESCE((SELECT GROUP_CONCAT(practice_fold(l.lot_no), ' ')

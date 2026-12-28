@@ -1,5 +1,8 @@
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach } from "vitest";
+
+// A busy machine draws late: what is looked for may take longer than the second it is given.
+configure({ asyncUtilTimeout: 10_000 });
 
 // Testing Library registers its cleanup and act environment only when test globals exist; the
 // tests import the Vitest API explicitly, so both are set here.

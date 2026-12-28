@@ -85,7 +85,7 @@ const DIAGNOSES = `(SELECT group_concat(text, ', ') FROM (SELECT CASE d.code WHE
     ELSE d.code || ' ' || d.text END AS text FROM practice_diagnosis d
   WHERE d.encounter_id = t.id AND d.deleted_at IS NULL ORDER BY d.rank, d.created_at, d.id))`;
 
-const SERVICES = `(SELECT group_concat(p.name, ', ') FROM json_each(t.services_json) j
+const SERVICES = `(SELECT group_concat(p.name, ', ' ORDER BY j.key) FROM json_each(t.services_json) j
   JOIN product_product p ON p.id = j.value ->> 'service')`;
 
 /** What was charged for it and what is still owed of that; nothing where nothing was charged. */

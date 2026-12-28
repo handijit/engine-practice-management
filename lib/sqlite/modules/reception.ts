@@ -37,7 +37,7 @@ const visitRecord = ({ data }: PracticeWorld): RecordService => {
       LEFT JOIN practice_coverage v ON v.id = t.coverage_id`,
     select: `t.day AS day, t.queue_no AS queue_no, t.arrived_at AS arrived_time,
       t.client_id AS client, t.staff_id AS staff,
-      (SELECT GROUP_CONCAT(p.name, ', ') ${CHARGED}) AS services,
+      (SELECT GROUP_CONCAT(p.name, ', ' ORDER BY x.created_at, x.id) ${CHARGED}) AS services,
       v.institution_account_id AS institution,
       (SELECT SUM(x.client_share) ${CHARGED}) AS client_share,
       t.status AS reception_status${namesOf({ client: "t.client_id", staff: "t.staff_id", institution: "v.institution_account_id" })}`,
