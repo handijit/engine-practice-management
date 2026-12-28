@@ -14,9 +14,7 @@ import {
 } from "@handijitcom/app-kit/program-react";
 import {
   CalendarBoard,
-  Page as Screen,
   RulesPanel,
-  useNavigation,
   useReadOnly,
   WriteButton,
 } from "@handijitcom/app-kit/react";
@@ -28,7 +26,6 @@ import {
   Button,
   SegmentedControl,
   Select,
-  StatusTabs,
   toast,
   UIVariant,
 } from "@handijitcom/ui";
@@ -36,7 +33,7 @@ import type {
   CalendarEvent,
   CalendarEventChange,
 } from "@handijitcom/ui/calendar";
-import type { ReactElement } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { useState } from "react";
 
 import {
@@ -54,7 +51,8 @@ import { SeriesDialog } from "../dialogs/series";
 import { act, RowButton, sayError, useEngine } from "../kit";
 import type { Row } from "../kit";
 import { ListScreen, listTab } from "../list";
-import type { CalendarTab, Route } from "../routes";
+import type { PanelTab } from "../list";
+import type { CalendarTab } from "../routes";
 import { useSlots } from "../slots";
 import { eventTone, isWaiting, timeOf, whenText } from "../visit";
 import type { VisitLine } from "../visit";
@@ -131,8 +129,6 @@ const WAIT_FIELDS = [
 /** The day by staff or by place, the week and the month of one or all. */
 const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
   const { call, print, term } = useEngine();
-  const navigation = useNavigation<Route>();
-  const tabs = useTabs();
   const isReadOnly = useReadOnly() !== null;
   const today = todayIso();
   const [day, setDay] = useState(date ?? today);
@@ -157,6 +153,12 @@ const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
     [from, to, axis]
   );
   const { data } = load;
+  // What is done here may close a waiting request: the tabs' counts are read again with the board.
+  const [revision, setRevision] = useState(0);
+  const changed = (): void => {
+    load.reload();
+    setRevision((now) => now + 1);
+  };
   /** What the drawn columns are: the ones asked for may still be on their way. */
   const drawn = data?.axis ?? axis;
   const isDay = view === "day";
@@ -203,7 +205,7 @@ const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
   const move = async (asked: Move, override: string | null): Promise<void> => {
     await call("calendar.move", { ...asked, override });
     toast.success(`Randevu taşındı: ${whenText(asked.startsAt)}.`);
-    load.reload();
+    changed();
   };
   const onMove = (change: CalendarEventChange): void => {
     const block = blockOf(change.id);
@@ -240,9 +242,15 @@ const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
   };
   return (
     <>
-      <Screen
-        title={term("page.calendar")}
+      <CalendarTabs
+        tab="calendar"
         testId="calendar"
+        revision={revision}
+        add={{
+          label: "Randevu ver",
+          isNew: true,
+          onClick: () => setBooking({ startsAt: day < today ? today : day }),
+        }}
         actions={
           <>
             {isDay && (
@@ -269,57 +277,37 @@ const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
             >
               Toplu randevu
             </WriteButton>
-            <WriteButton
-              type="button"
-              isNew
-              variant={UIVariant.PRIMARY}
-              onClick={() =>
-                setBooking({ startsAt: day < today ? today : day })
-              }
-            >
-              Randevu ver
-            </WriteButton>
-          </>
-        }
-        toolbar={
-          <>
-            <StatusTabs
-              ariaLabel={term("page.calendar")}
-              items={tabs.map(({ id, label }) => ({ id, label }))}
-              activeId="calendar"
-              onChange={(id) =>
-                navigation.replace({ view: "calendar", tab: id as CalendarTab })
-              }
-            />
-            <SegmentedControl<Axis>
-              label="Sütunlar"
-              options={[
-                { value: "staff", label: term("staff.plural") },
-                { value: "place", label: term("resource.plural") },
-              ]}
-              value={axis}
-              onChange={(next) => {
-                setAxis(next);
-                setColumn(EVERYONE);
-              }}
-            />
-            {!isDay && (
-              <Select<string>
-                label={axis === "staff" ? term("staff") : term("resource")}
-                options={[
-                  { value: EVERYONE, label: "Hepsi" },
-                  ...columns.map(({ id, name }) => ({
-                    value: id,
-                    label: name,
-                  })),
-                ]}
-                value={column}
-                onChange={setColumn}
-              />
-            )}
           </>
         }
       >
+        <div className="hd-practice-actions">
+          <SegmentedControl<Axis>
+            label="Sütunlar"
+            options={[
+              { value: "staff", label: term("staff.plural") },
+              { value: "place", label: term("resource.plural") },
+            ]}
+            value={axis}
+            onChange={(next) => {
+              setAxis(next);
+              setColumn(EVERYONE);
+            }}
+          />
+          {!isDay && (
+            <Select<string>
+              label={axis === "staff" ? term("staff") : term("resource")}
+              options={[
+                { value: EVERYONE, label: "Hepsi" },
+                ...columns.map(({ id, name }) => ({
+                  value: id,
+                  label: name,
+                })),
+              ]}
+              value={column}
+              onChange={setColumn}
+            />
+          )}
+        </div>
         <CalendarBoard
           label="Randevular"
           view={view}
@@ -374,13 +362,13 @@ const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
           onRetry={load.reload}
           testId="calendar-board"
         />
-      </Screen>
+      </CalendarTabs>
       {opened !== null && (
         <VisitDrawer
           key={opened}
           id={opened}
           onClose={() => setOpened(null)}
-          onChanged={load.reload}
+          onChanged={changed}
         />
       )}
       {booking !== null && (
@@ -389,7 +377,7 @@ const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
           onClose={() => setBooking(null)}
           onBooked={() => {
             setBooking(null);
-            load.reload();
+            changed();
           }}
         />
       )}
@@ -397,7 +385,7 @@ const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
         <RemindersDrawer onClose={() => setAside(null)} />
       )}
       {aside === "series" && (
-        <SeriesDialog onClose={() => setAside(null)} onDone={load.reload} />
+        <SeriesDialog onClose={() => setAside(null)} onDone={changed} />
       )}
       {blocked !== null && (
         <ReasonDialog
@@ -484,12 +472,28 @@ const WAITING_TONES = {
   closed: "neutral",
 } as const;
 
-/** The waiting list, the places and the rules. */
-const CalendarLists = ({
+/**
+ * The page on one of its tabs. The appointments stand in it too (`children`): one row of tabs, its
+ * counts read in one place, so that nothing in it moves from one tab to the next.
+ */
+const CalendarTabs = ({
   tab,
+  revision: outside = 0,
+  add,
+  children,
+  ...page
 }: {
   readonly tab: CalendarTab;
-}): ReactElement => {
+  /** Grows after an act on the appointments. */
+  readonly revision?: number;
+  /** The appointments' primary. */
+  readonly add?: PanelTab["add"];
+  /** The appointments, on their tab. */
+  readonly children?: ReactNode;
+} & Pick<
+  ComponentProps<typeof ListScreen>,
+  "actions" | "testId"
+>): ReactElement => {
   const { call, lower, profile, term } = useEngine();
   const ref = useRefColumn();
   const tabs = useTabs();
@@ -511,10 +515,11 @@ const CalendarLists = ({
   return (
     <>
       <ListScreen
+        {...page}
         title={term("page.calendar")}
         activeId={tab}
         routeOf={(id) => ({ view: "calendar", tab: id as CalendarTab })}
-        revision={revision}
+        revision={outside + revision}
         tabs={tabs.map(({ id, label }) =>
           id === "waitlist"
             ? listTab<Row>({
@@ -594,8 +599,11 @@ const CalendarLists = ({
             : (sectorTabs.find((each) => each.id === id) ?? {
                 id,
                 label,
+                ...(id === "calendar" && add !== undefined ? { add } : {}),
                 panel:
-                  id === "places" ? (
+                  id === "calendar" ? (
+                    children
+                  ) : id === "places" ? (
                     <RecordListSettings<NamedRow>
                       record="resource"
                       label={term("resource.plural")}
@@ -667,7 +675,7 @@ const CalendarPage = ({
   tab === "calendar" ? (
     <Appointments {...(date === undefined ? {} : { date })} />
   ) : (
-    <CalendarLists tab={tab} />
+    <CalendarTabs tab={tab} />
   );
 
 export { CalendarPage };
