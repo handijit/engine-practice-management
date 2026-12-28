@@ -30,6 +30,15 @@ const close = async (page: Page): Promise<void> => {
 };
 const cells = (page: Page, role: "combobox" | "textbox"): Locator =>
   dialog(page).getByRole("table").getByRole(role);
+/** What a choice shows: a long list is a box to type in, a short one a button. */
+const expectChosen = (choice: Locator, name: string): Promise<void> =>
+  expect
+    .poll(() =>
+      choice.evaluate((node) =>
+        node instanceof HTMLInputElement ? node.value : node.textContent
+      )
+    )
+    .toContain(name);
 
 test("what is typed in a record's dialog is there when it is opened again", async () => {
   const { app, page } = await launchHost();
@@ -47,7 +56,7 @@ test("what is typed in a record's dialog is there when it is opened again", asyn
     await cells(page, "textbox").last().fill("650,50");
     await save(page);
     await open();
-    await expect(cells(page, "combobox").last()).toContainText("Kontrol");
+    await expectChosen(cells(page, "combobox").last(), "Kontrol");
     await expect(cells(page, "textbox").last()).toHaveValue("650,50");
     await expectWhole(page, "a price list");
     await close(page);
@@ -67,7 +76,7 @@ test("what is typed in a record's dialog is there when it is opened again", asyn
     await save(page);
     await expect(page.getByText(`${name} × 2,5`)).toBeVisible();
     await more(page, "Kullanılan malzeme");
-    await expect(cells(page, "combobox").last()).toContainText(name);
+    await expectChosen(cells(page, "combobox").last(), name);
     await expect(cells(page, "textbox").last()).toHaveValue("2,5");
     await expectWhole(page, "what a service uses");
     await close(page);
@@ -131,7 +140,7 @@ test("what is typed in a record's dialog is there when it is opened again", asyn
     await field(page, "Saatten sonra").fill("14:00");
     await save(page);
     await open();
-    await expect(cells(page, "combobox").last()).toContainText("Çarşamba");
+    await expectChosen(cells(page, "combobox").last(), "Çarşamba");
     await expect(field(page, "Saatten sonra")).toHaveValue("14:00");
     await expectWhole(page, "who waits");
     await close(page);

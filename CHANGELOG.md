@@ -62,6 +62,8 @@ All notable changes to this package are documented here. The format follows
 
 ### Changed
 
+- A record is chosen in the box itself (ui 4.32.0). Somebody who is not in the list is added only by pressing the row
+  that says so; going on to the next field adds nobody.
 - The open tab of a service's, a member of staff's, a form's, a form template's and an encounter's page is in its route
   (`tab`), as on the other pages: "Geri" comes back to it.
 - Takvim is one page: the appointments stand under the same row of tabs as the waiting list, the places and the rules,

@@ -358,8 +358,8 @@ test("a file offered as the same person is only chosen; the merge waits for its 
   // The second press found a file already chosen: it once sent the form, and merged.
   await use("Zeynep Karadag").click();
   await use("Z. Karadağ").click();
-  await expect(dialogOf(page).getByRole("combobox").first()).toContainText(
-    "Z. Karadağ"
+  await expect(dialogOf(page).getByRole("combobox").first()).toHaveValue(
+    /Z\. Karadağ/
   );
   await expect(
     dialogOf(page).getByRole("button", { name: "Birleştir" })

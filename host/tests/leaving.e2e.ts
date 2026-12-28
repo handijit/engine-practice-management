@@ -132,7 +132,7 @@ test("a dialog asks before what was entered in it is dropped, whichever way it c
   await staff.click();
   await page.getByRole("option", { name: /Elif Demir/ }).click();
   await stays(cancel);
-  await expect(staff).toContainText("Elif Demir");
+  await expect(staff).toHaveValue(/Elif Demir/);
   await reason.fill("Sonuçları sorulacak");
   await stays(() => dialog.getByRole("button", { name: "Kapat" }).click());
   // A click outside closes nothing.

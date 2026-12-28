@@ -184,9 +184,6 @@ const unfilled = (
   message = "Bu alanı doldurun."
 ): readonly FieldProblem[] => (value.trim() === "" ? [{ field, message }] : []);
 
-/** The choice that adds instead of choosing. */
-const ADD = "+";
-
 /** What tells a record from its like in a choice: a person's phone, the price of what is sold. */
 const detailOf = (
   row: Row,
@@ -255,7 +252,6 @@ const RecordChoice = ({
             ),
         }
       : undefined);
-  const typed = search.trim();
   const page = useLoad(
     () =>
       call<Page<Row & Named>>(source, {
@@ -273,14 +269,6 @@ const RecordChoice = ({
       .join(" · "),
     ...detailOf(row, isPriced),
   }));
-  const isNew =
-    adding !== undefined &&
-    typed.length > 1 &&
-    !page.isLoading &&
-    !rows.some(
-      ({ name }) =>
-        name.toLocaleLowerCase("tr-TR") === typed.toLocaleLowerCase("tr-TR")
-    );
   const chosen =
     value === null || options.some((option) => option.value === value.id)
       ? options
@@ -297,30 +285,24 @@ const RecordChoice = ({
           {...aria}
           id={id}
           label={label}
-          options={
-            isNew
-              ? [
-                  ...chosen,
-                  {
-                    value: ADD,
-                    label: `+ “${typed}” adıyla ${adding.one} ekle`,
-                  },
-                ]
-              : chosen
-          }
+          options={chosen}
           value={value?.id ?? null}
           onChange={(picked) => {
-            if (picked === ADD && adding !== undefined) {
-              void act(async () => {
-                onChange(await adding.run(typed));
-              });
-              return;
-            }
             const row = rows.find((each) => each.id === picked);
             onChange(row === undefined ? null : { id: row.id, name: row.name });
           }}
           onSearch={setSearch}
           isLoading={page.isLoading}
+          {...(adding === undefined
+            ? {}
+            : {
+                // Written only when it is pressed: going on to the next field adds nobody.
+                onCreate: (name) => {
+                  void act(async () => {
+                    onChange(await adding.run(name));
+                  });
+                },
+              })}
           labels={{
             placeholder: none,
             searchPlaceholder: placeholder,
@@ -329,6 +311,12 @@ const RecordChoice = ({
                 ? "Bulunamadı."
                 : `Henüz yok. Adını yazın, ${adding.one} olarak ekleyin.`,
             clearLabel: "Seçimi kaldır",
+            ...(adding === undefined
+              ? {}
+              : {
+                  create: (name: string) =>
+                    `+ “${name}” adıyla ${adding.one} ekle`,
+                }),
           }}
         />
       )}

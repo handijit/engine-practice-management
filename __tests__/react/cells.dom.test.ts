@@ -20,6 +20,11 @@ const open = (kind: HostKind = "people") => {
   return { practice, program };
 };
 const tabs = (): HTMLElement[] => screen.queryAllByRole("tab");
+/** What a choice shows: a long list is a box to type in, a short one a button. */
+const chosenIn = (field: Element | null | undefined): string | undefined =>
+  field instanceof HTMLInputElement
+    ? field.value || field.placeholder
+    : field?.textContent;
 /**
  * Choices drawn as "Seçin" though their record holds one: opened, the field says the name it has.
  * Only a cell with nothing chosen may ask for a choice.
@@ -34,14 +39,14 @@ const nameless = async (): Promise<string[]> => {
     await settle();
     const field =
       cell.parentElement?.querySelector<HTMLElement>('[role="combobox"]');
+    const shown = chosenIn(field);
     const [column = ""] = (cell.getAttribute("aria-labelledby") ?? "").split(
       " "
     );
     const place = `${cell.closest("table")?.getAttribute("aria-label") ?? ""}: ${
       document.getElementById(column)?.textContent ?? ""
     }`;
-    if (field?.textContent !== "Seçin")
-      found.push(`${place} (${field?.textContent ?? "no field"})`);
+    if (shown !== "Seçin") found.push(`${place} (${shown ?? "no field"})`);
     if (field) fireEvent.keyDown(field, { key: "Escape" });
     await settle();
   }
@@ -179,7 +184,7 @@ test("says a product's kind in the list, and only a choice in the cell changes i
   fireEvent.click(await cell());
   await settle();
   const field = screen.getAllByRole("combobox").at(-1) as HTMLElement;
-  expect(field.textContent).toBe(first?.["name"]);
+  expect(chosenIn(field)).toBe(first?.["name"]);
   fireEvent.keyDown(field, { key: "Tab" });
   await settle();
   expect(kinds()).toEqual([first?.id]);
