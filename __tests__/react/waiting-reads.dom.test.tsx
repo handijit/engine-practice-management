@@ -9,6 +9,7 @@ import { hostProgram } from "../../host/program";
 import { AccountTab } from "../../lib/react/account";
 import { AdmitDialog } from "../../lib/react/dialogs/admit";
 import { BookingDialog } from "../../lib/react/dialogs/booking";
+import { ChargeAddDialog } from "../../lib/react/dialogs/charge";
 import { DisposalDialog } from "../../lib/react/dialogs/disposal";
 import { InstalmentPlanDialog } from "../../lib/react/dialogs/instalments";
 import { InvoiceDraftDialog } from "../../lib/react/dialogs/invoice";
@@ -555,12 +556,20 @@ test("asks the lot of what leaves the stock", async () => {
   expect(isClosed("Stoktan düş")).toBe(false);
 });
 
-test("does not carry one product's price over to another", async () => {
+test("asks no price for what is used: what is sold is written as a sale", async () => {
   const at = clinic();
-  at.product("Krem");
-  at.product("Şurup");
+  at.product("Krem", { sale_price: 1_000_000 });
   await at.show(() => <UsageDialog onClose={none} onDone={none} />);
-  const label = new RegExp(`^${program.term("product")}`, "u");
+  await choose(new RegExp(`^${program.term("product")}`, "u"), /Krem/u);
+  expect(screen.queryByLabelText(/fiyat/iu)).toBeNull();
+});
+
+test("does not carry one thing's price over to another", async () => {
+  const at = clinic();
+  at.service("Krem");
+  at.service("Şurup");
+  await at.show(() => <ChargeAddDialog onClose={none} onDone={none} />);
+  const label = new RegExp(`^${program.term("service")}`, "u");
   await choose(label, /Krem/u);
   const price = (): HTMLInputElement => screen.getByLabelText(/^Birim fiyat/u);
   fireEvent.change(price(), { target: { value: "120" } });

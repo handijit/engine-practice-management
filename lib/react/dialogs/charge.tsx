@@ -98,6 +98,11 @@ const ChargeAddDialog = ({
   const [quantity, setQuantity] = useState("1");
   const [price, setPrice] = useState<number | null>(null);
   const [on, setOn] = useState(todayIso());
+  /** A price typed for one thing is not another's. */
+  const choose = (chosen: Named | null): void => {
+    setWhat(chosen);
+    setPrice(null);
+  };
   const channel = kind === "service" ? "services.service" : "catalog.product";
   const listed = useLoadOf(
     () =>
@@ -167,7 +172,7 @@ const ChargeAddDialog = ({
                   onChange={(chosen) => {
                     if (chosen === null) return;
                     setKind(chosen);
-                    setWhat(null);
+                    choose(null);
                   }}
                 />
               )}
@@ -182,7 +187,7 @@ const ChargeAddDialog = ({
             label={term(kind)}
             placeholder="Ad ya da kod"
             value={what}
-            onChange={setWhat}
+            onChange={choose}
             error={save.fieldError("product")}
             isRequired
           />

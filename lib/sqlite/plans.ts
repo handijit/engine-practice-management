@@ -224,7 +224,9 @@ const createPlans = ({
     const live = counted(id);
     // What is charged keeps what was taken off it; an amount goes over the rest.
     const kept = live.filter(isCharged);
-    const open = live.filter((each) => !kept.includes(each));
+    const isKept = ({ id: item }: PlanItemRow): boolean =>
+      kept.some((each) => each.id === item);
+    const open = live.filter((each) => !isKept(each));
     const left =
       whole === null
         ? 0
@@ -237,7 +239,7 @@ const createPlans = ({
           ? spreadDiscount(Math.max(0, left), open.map(itemBase))
           : open.map((each) => discountOf(itemBase(each), whole));
     for (const each of itemsOf(id)) {
-      if (kept.includes(each) || each.status === "cancelled") continue;
+      if (isKept(each) || each.status === "cancelled") continue;
       const at = open.findIndex((other) => other.id === each.id);
       const share = shares[at] ?? null;
       if (share === each.whole_discount) continue;

@@ -34,8 +34,10 @@ const open = () => {
     held: (): number =>
       (clinic.get("catalog.product", food.id)["on_hand"] as number) / 10_000,
     till: (): number =>
-      call<{ tills: { expected: number }[] }>("treasury.session.read", {})
-        .tills[0]?.expected ?? 0,
+      call<{ tills: [{ summary: { expected: number } }] }>(
+        "treasury.session.read",
+        {}
+      ).tills[0].summary.expected,
     refused: (channel: string, input: Values) => {
       const given = answer<{
         ok: boolean;
@@ -147,7 +149,13 @@ describe("a day end far from the count", () => {
     return {
       ...clinic,
       input: {
-        counts: [{ sessionId: rows[0]?.id, counted: clinic.till() + off }],
+        counts: [
+          {
+            sessionId: rows[0]?.id,
+            counted: clinic.till() + off,
+            note: "Sayım farkı",
+          },
+        ],
       },
     };
   };

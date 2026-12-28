@@ -453,7 +453,7 @@ describe("a charge written by hand", () => {
     ).toBe("Ücret ileri bir güne yazılmaz.");
     expect(
       clinic.refusal("billing.charge.add", { ...what, discount: tl(1001) })
-    ).toBe("İndirim tutardan büyük olamaz.");
+    ).toBe("İskonto tutardan büyük olamaz.");
     expect(
       clinic.refusal("billing.charge.add", {
         ...what,

@@ -93,7 +93,7 @@ describe("an encounter opened again to correct its note", () => {
     clinic.call("billing.charge.change", {
       charge: charge.id,
       price: tl(800),
-      discount: tl(50),
+      discount: { amount: tl(50) },
     });
     clinic.call("billing.charge.setDue", {
       charge: charge.id,

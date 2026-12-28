@@ -215,6 +215,11 @@ describe("a discount on a whole plan", () => {
     call("plans.discount.set", { plan: id, discount: { amount: tl(1000) } });
     expect(owes()).toBe(tl(900));
     expect(planRow(id)["discount"]).toBe(tl(1000));
+    // What was charged keeps its part; the rest of the amount is on what is left.
+    expect(items(id).map((item) => item["whole_discount"])).toEqual([
+      tl(100),
+      tl(900),
+    ]);
     expect(
       said("plans.discount.set", {
         plan: id,

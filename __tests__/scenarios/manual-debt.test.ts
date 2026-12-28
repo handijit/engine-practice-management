@@ -93,7 +93,7 @@ describe("a debt written by hand", () => {
     expect(owes()).toBe(0);
     expect(lines()).toMatchObject([
       { debit: tl(650), isCancelled: true },
-      { credit: tl(650), isCancelled: true },
+      { credit: tl(650), isReversal: true },
     ]);
     expect(refused("party.charge.reverse", { charge }).message).toBe(
       "Bu borç silinmiş."

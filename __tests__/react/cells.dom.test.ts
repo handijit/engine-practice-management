@@ -129,6 +129,31 @@ test("writes a cell as the record's form does, and refuses what the form refuses
   expect(document.activeElement?.getAttribute("aria-invalid")).toBe("true");
 });
 
+test("asks no branch of the staff, and still says the one written before", async () => {
+  const { practice, program } = open();
+  const label = program.term("branch.plural");
+  const branch = practice.add("staff.skill", { name: "Çocuk sağlığı" });
+  practice.employee("Dr. Elif Kaya", { skills: [branch.id] });
+  practice.employee("Dr. Can Ak");
+  await openProgram(practice, program);
+  await goTo("Personel");
+  await click(/^Yeni /u);
+  await settle();
+  const form = screen.getByRole("dialog");
+  expect(form.textContent).toContain("Unvan");
+  expect(form.textContent).not.toContain(program.term("branch"));
+  fireEvent.keyDown(form, { key: "Escape" });
+  await settle();
+  fireEvent.click(await screen.findByText("Dr. Elif Kaya"));
+  await settle();
+  expect(screen.getByText(label)).toBeTruthy();
+  expect(screen.getByText("Çocuk sağlığı")).toBeTruthy();
+  await goTo("Personel");
+  fireEvent.click(await screen.findByText("Dr. Can Ak"));
+  await settle();
+  expect(screen.queryByText(label)).toBeNull();
+});
+
 test("says a product's kind in the list, and only a choice in the cell changes it", async () => {
   const { practice, program } = open();
   const [first, second] = practice.list("catalog.group").rows;
@@ -137,9 +162,15 @@ test("says a product's kind in the list, and only a choice in the cell changes i
     practice.list("catalog.product").rows.map((row) => row["group"]);
   const cell = async (): Promise<HTMLElement> => {
     const row = (await screen.findByText("Eldiven")).closest("tr");
-    return row?.querySelector(
-      '[data-ui-cell-stop="open"]'
-    ) as unknown as HTMLElement;
+    return [
+      ...(row?.querySelectorAll<HTMLElement>('[data-ui-cell-stop="open"]') ??
+        []),
+    ].find((each) => {
+      const [column = ""] = (each.getAttribute("aria-labelledby") ?? "").split(
+        " "
+      );
+      return document.getElementById(column)?.textContent === "Tür";
+    }) as HTMLElement;
   };
   await openProgram(practice, program);
   await goTo("Stok");
