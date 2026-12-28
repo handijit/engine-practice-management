@@ -21,7 +21,7 @@ import { formatMoney } from "@handijitcom/tr";
 import { z } from "zod";
 
 import { takenBack } from "../account";
-import { CHARGE_TYPE } from "../charges";
+import { CHARGE_TYPE, MANUAL_SALE } from "../charges";
 import type { ChargeRow, PracticeCharges } from "../charges";
 import { cancelling, whyOf } from "../cancelled-money";
 import type { CancelWork } from "../cancelled-money";
@@ -30,10 +30,10 @@ import { day, id } from "../input";
 import type { PracticePlans } from "../plans";
 import { PRACTICE_TABLE } from "../schema";
 import { namesOf, staffNameOf } from "../names";
+import type { PracticeStock } from "../stock";
 import type { PracticeWorld } from "../world";
 
 const PACKAGE_SALE = "practice.package_sale";
-const MANUAL_SALE = "practice.sale";
 const {
   appointment,
   encounter,
@@ -95,10 +95,12 @@ const billingModule = (
     cancelWork,
     charges,
     plans,
+    stock,
   }: {
     readonly cancelWork: CancelWork;
     readonly charges: PracticeCharges;
     readonly plans: PracticePlans;
+    readonly stock: Pick<PracticeStock, "giveBack" | "unitOf">;
   }
 ): OperationTable => {
   const {
@@ -190,6 +192,52 @@ const billingModule = (
             isInstitutions: true,
           });
       }
+    }
+  );
+  hooks.events.on(
+    "practice.encounter.covered",
+    ({
+      clientId,
+      covered,
+      encounterId,
+      given,
+      on,
+      quantity,
+      reason: why,
+      service,
+      staffId,
+    }) => {
+      const work = {
+        client: clientId,
+        product: service,
+        on: clock.today(),
+        pricedOn: on,
+        staff: staffId,
+      };
+      const source = { type: encounter, id: encounterId };
+      const left = quantity - covered;
+      const own = charges
+        .ofSource(source)
+        .find(({ product_id: product }) => product === service);
+      if (own === undefined && left > 0)
+        charges.post({ ...work, source, quantity: left });
+      else if (own !== undefined && left === 0) charges.cancel(own.id, why);
+      else if (own !== undefined && covered > 0)
+        charges.change(own.id, { quantity: left });
+      if (given > 0 && charges.institutionOn(clientId, on) !== null)
+        charges.post({
+          ...work,
+          source: givenSource(encounterId),
+          quantity: given,
+          isInstitutions: true,
+        });
+    }
+  );
+  hooks.events.on(
+    "practice.encounter.released",
+    ({ encounterId, reason: why, service }) => {
+      for (const row of charges.ofSource(givenSource(encounterId)))
+        if (row.product_id === service) charges.cancel(row.id, why);
     }
   );
   const seenOn = data.db.prepare(
@@ -519,6 +567,19 @@ const billingModule = (
     };
   };
 
+  /** What a charge sold from the stock, while it has not come back. */
+  const soldOf = (row: ChargeRow): string | null => {
+    if (row.source_type !== USAGE) return null;
+    const used = data.db
+      .prepare(
+        "SELECT product_id AS product, quantity FROM practice_usage WHERE id = ? AND status = 'live'"
+      )
+      .get(row.source_id) as { product: string; quantity: number } | undefined;
+    return used === undefined
+      ? null
+      : `${(used.quantity / 10_000).toLocaleString("tr-TR")} ${stock.unitOf(used.product)}`;
+  };
+
   return {
     ...bridge(CHARGE, chargeRecord(world)),
     ...operationTable(operations, "billing", {
@@ -553,6 +614,8 @@ const billingModule = (
             clientShare: row.client_share,
             source: { type: row.source_type, id: row.source_id },
             isCancelled: row.status === "cancelled",
+            /** What left the stock for it and can come back. */
+            sold: soldOf(row),
             externalNo: row.external_no,
             /** Which paper the practice gives for it. */
             paper: settings.read("billing.paper"),
@@ -653,13 +716,51 @@ const billingModule = (
         },
       }),
       "billing.charge.cancel": operation({
-        input: z.object({ charge: id, ...cancelling }),
+        input: z.object({
+          charge: id,
+          /** What was sold comes back to the shelf with it. */
+          isReturned: z.boolean().default(false),
+          ...cancelling,
+        }),
         write: true,
-        run: ({ charge, ...said }) =>
-          cancelWork(charges.get(charge).payer_account_id, said, () => {
-            charges.cancel(charge, whyOf(said));
+        run: ({ charge, isReturned, ...said }) => {
+          const row = charges.get(charge);
+          return cancelWork(row.payer_account_id, said, () => {
+            // Putting a use back takes its charge back too.
+            if (isReturned && soldOf(row) !== null)
+              stock.giveBack(row.source_id, whyOf(said));
+            else charges.cancel(charge, whyOf(said));
             return { id: charge };
-          }),
+          });
+        },
+      }),
+      /** What stayed with the one before when a file passed to another owner or payer. */
+      "billing.charge.left": operation({
+        input: z.object({ client: id }),
+        run: ({ client }) => {
+          const rows = charges.left(client);
+          const names = rows.map(({ payer_account_id: account }) => {
+            const { name } = data.db
+              .prepare(
+                `SELECT k.name FROM party_account a JOIN party_contact k ON k.id = a.contact_id
+                 WHERE a.id = ?`
+              )
+              .get(account) as { name: string };
+            return name;
+          });
+          return {
+            amount: rows.reduce((sum, row) => sum + row.client_share, 0),
+            names: [...new Set(names)],
+          };
+        },
+      }),
+      "billing.charge.follow": operation({
+        input: z.object({ client: id }),
+        write: true,
+        run: ({ client }) => {
+          for (const row of charges.left(client)) charges.follow(row);
+          return { id: client };
+        },
       }),
       "billing.charge.setDue": operation({
         input: z.object({ charge: id, dueOn: day.nullable() }),

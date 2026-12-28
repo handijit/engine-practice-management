@@ -190,6 +190,15 @@ const closingModule = (
               reception,
               staff,
             });
+            // Agreed with instalments, its debt stands already: ending it writes nothing new.
+            const owed = new Set(
+              what.services
+                .flatMap(({ planItem: item }) => item ?? [])
+                .filter(
+                  (item) =>
+                    charges.ofSource({ type: planItem, id: item }).length > 0
+                )
+            );
             encounters.close(id, what);
             const row = encounters.need(id);
             const own = charges.ofSource({ type: ENCOUNTER, id });
@@ -201,8 +210,10 @@ const closingModule = (
               const { charged, covered, quantity, service } = line;
               const of = (rows: readonly ChargeRow[]) =>
                 rows.find(({ product_id: product }) => product === service);
-              const mine =
-                line.planItem === null
+              const isOwed = owed.has(line.planItem ?? "");
+              const mine = isOwed
+                ? undefined
+                : line.planItem === null
                   ? of(own)
                   : of(charges.ofSource({ type: planItem, id: line.planItem }));
               const its = of(given);
@@ -212,6 +223,7 @@ const closingModule = (
                 planItem: line.planItem,
                 quantity,
                 charged,
+                isOwed,
                 /** From what was bought before, and how many of it stay. */
                 fromPackage: covered - line.given,
                 given: line.given,

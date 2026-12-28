@@ -115,10 +115,10 @@ test("writes a cell as the record's form does, and refuses what the form refuses
   await type(/Süre/u, "45");
   await settle();
   expect(row()).toMatchObject({ name: "Muayene", duration: 45 });
-  // A field's own least holds in its cell, and the record's own refusal is said there.
+  // Less than the field's least is refused in its cell, and the record's own refusal is said there.
   await type(/Süre/u, "0");
   await settle();
-  expect(row()).toMatchObject({ duration: 5 });
+  expect(row()).toMatchObject({ duration: 45 });
   practice.employee("Dr. Elif Kaya", { phone: "0532 111 22 33" });
   const kept = () => practice.list("staff.employee").rows[0]?.["phone"];
   const before = kept();

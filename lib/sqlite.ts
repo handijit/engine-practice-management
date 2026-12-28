@@ -1,4 +1,5 @@
 export { PRACTICE_MIGRATION_CHAIN, PRACTICE_MODULE } from "./sqlite/chain";
+export { cancelling, whyOf } from "./sqlite/cancelled-money";
 export { createPracticeDataHost } from "./sqlite/host";
 export type { PracticeDataHostOptions, SectorEngine } from "./sqlite/host";
 export type { PracticeSampleScript } from "./sqlite/modules/sample";

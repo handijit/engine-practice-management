@@ -10,6 +10,7 @@ import { useState } from "react";
 import { count, day, state, text, textOf, useRefColumn } from "../columns";
 import type { Column } from "../columns";
 import { AdmitDialog } from "../dialogs/admit";
+import { useHolders, useStaff } from "../dialogs/booking";
 import { CollectFor } from "../dialogs/collect";
 import { EncounterCloseDialog } from "../dialogs/encounter-close";
 import { SaleDialog } from "../dialogs/sale";
@@ -25,7 +26,7 @@ import {
   useOpen,
   useSave,
 } from "../kit";
-import type { Named, Row } from "../kit";
+import type { Row } from "../kit";
 import { ListScreen, listTab } from "../list";
 import type { ReceptionTab } from "../routes";
 import { useOpenEncounter } from "../visit-drawer";
@@ -51,22 +52,31 @@ const nameOf = (row: Row): string => textOf(row, "client_name") ?? "";
 /** Who sees them is chosen, or changed while they wait. */
 const AssignDialog = ({
   row,
+  isFirst = false,
   onClose,
   onDone,
 }: {
   readonly row: Row;
+  /** Nobody was chosen yet: who it is opens what they came for. */
+  readonly isFirst?: boolean;
   readonly onClose: () => void;
-  readonly onDone: () => void;
+  readonly onDone: () => void | Promise<void>;
 }): ReactElement => {
   const { call, term } = useEngine();
-  const [staff, setStaff] = useState<Named | null>(null);
+  const holders = useHolders();
+  const [staff, setStaff] = useStaff(holders.staff, null, isFirst);
   const save = useSave(["staff"]);
   return (
     <WriteFormDialog
       isOpen
       onClose={onClose}
-      title={`${term("staff")} değiştir · ${nameOf(row)}`}
-      submitLabel="Kaydet"
+      title={
+        isFirst
+          ? `Kim görecek? · ${nameOf(row)}`
+          : `${term("staff")} değiştir · ${nameOf(row)}`
+      }
+      submitLabel={isFirst ? `${term("encounter")} aç` : "Kaydet"}
+      reads={[holders.load]}
       isSubmitting={save.isSaving}
       isDirty={staff !== null}
       error={save.error}
@@ -75,7 +85,7 @@ const AssignDialog = ({
           () => call("reception.assign", { visit: row.id, staff: staff?.id }),
           unfilled("staff", staff?.id ?? "", "Kimin göreceğini seçin.")
         );
-        if (isDone) onDone();
+        if (isDone) await onDone();
       }}
       size="compact"
       testId="assign-dialog"
@@ -132,7 +142,7 @@ const ReceptionDrawer = ({
   const open = useOpen();
   const openEncounter = useOpenEncounter();
   const [shown, setShown] = useState<
-    "assign" | "collect" | "end" | "left" | null
+    "assign" | "collect" | "end" | "left" | "see" | null
   >(null);
   const load = useLoad(async (): Promise<Opened> => {
     const [row, debt] = await Promise.all([
@@ -163,7 +173,7 @@ const ReceptionDrawer = ({
     label: `${term("encounter")} aç`,
     onClick: () =>
       row !== null && textOf(row, "staff") === null
-        ? setShown("assign")
+        ? setShown("see")
         : act(() => openEncounter({ reception: id })),
   };
   const primary = isHere ? see : debt === null ? undefined : collect;
@@ -267,6 +277,13 @@ const ReceptionDrawer = ({
       </DetailDrawer>
       {row === null || shown === null ? null : shown === "assign" ? (
         <AssignDialog row={row} onClose={close} onDone={changed} />
+      ) : shown === "see" ? (
+        <AssignDialog
+          row={row}
+          isFirst
+          onClose={close}
+          onDone={() => openEncounter({ reception: id })}
+        />
       ) : shown === "end" ? (
         <EndDialog visit={id} onClose={close} onDone={changed} />
       ) : shown === "collect" ? (
@@ -399,6 +416,7 @@ const ReceptionPage = ({
               step("İçeri al", (visit) =>
                 act(async () => {
                   await call("reception.call", { visit });
+                  toast.success("İçeri alındı; “İçeride” sekmesinde.");
                   again();
                 })
               ),

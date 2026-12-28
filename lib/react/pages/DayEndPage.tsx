@@ -3,10 +3,11 @@ import { useNavigation, useReadOnly } from "@handijitcom/app-kit/react";
 import type { CashSession } from "@handijitcom/domain-treasury";
 import { CashCloseWizard } from "@handijitcom/domain-treasury/react";
 import type { CashClosePort } from "@handijitcom/domain-treasury/react";
-import { formatMoney } from "@handijitcom/ui";
+import { formatMoney, toast } from "@handijitcom/ui";
 import type { ReactElement } from "react";
+import { useState } from "react";
 
-import { useEngine } from "../kit";
+import { act, RowButton, useEngine } from "../kit";
 import { ListScreen, listTab } from "../list";
 import type { Route } from "../routes";
 
@@ -19,16 +20,18 @@ const differenceText = (difference: number | null): string =>
 
 /** Geçmiş gün sonları: each closed day with its paper to print again. */
 const DayEndsPage = (): ReactElement => {
-  const { print } = useEngine();
+  const { call, print } = useEngine();
   const navigation = useNavigation<Route>();
+  const [revision, setRevision] = useState(0);
   return (
     <ListScreen
       title="Geçmiş gün sonları"
+      revision={revision}
       activeId="closed"
       routeOf={() => ({ view: "day-ends" })}
       testId="day-ends"
       tabs={[
-        listTab<CashSession>({
+        listTab<CashSession & { readonly canReopen: boolean }>({
           id: "closed",
           label: "Kapanan günler",
           source: {
@@ -71,6 +74,25 @@ const DayEndsPage = (): ReactElement => {
               render: (row) => differenceText(row.difference),
             },
             { key: "note", label: "Not", render: (row) => row.note ?? "–" },
+            {
+              key: "acts",
+              srLabel: "İşlemler",
+              render: ({ canReopen, id }) =>
+                canReopen && (
+                  <RowButton
+                    label="Geri al"
+                    onClick={() =>
+                      act(async () => {
+                        await call("treasury.session.reopen", { session: id });
+                        toast.success(
+                          "Gün sonu geri alındı. Parayı sayıp yeniden kapatın."
+                        );
+                        setRevision((now) => now + 1);
+                      })
+                    }
+                  />
+                ),
+            },
           ],
         }),
       ]}

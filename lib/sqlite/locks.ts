@@ -33,7 +33,9 @@ const createWriteGuard =
   (event) => {
     if (
       event.table.name === "treasury_session" &&
-      event.previous?.["status"] === "closed"
+      event.previous?.["status"] === "closed" &&
+      // Opened again the day it was closed; `treasury.session.reopen` asks for that day.
+      event.row["status"] !== "open"
     )
       throw practiceError(
         "PERIOD_LOCKED",

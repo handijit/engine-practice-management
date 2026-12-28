@@ -11,6 +11,7 @@ import {
   accountStatementFile,
   accountStatementTemplate,
 } from "@handijitcom/domain-party";
+import type { TemplateDefinition } from "@handijitcom/doc-template";
 import { PRIVACY_TEXTS } from "@handijitcom/domain-privacy";
 import {
   blanksOf,
@@ -77,6 +78,22 @@ const read = <T>(schema: z.ZodType<T>, given: unknown): T => {
     issue?.path.join(".")
   );
 };
+
+/** At most 31 letters, as Excel has it. */
+const INSTALMENTS_SHEET = "Taksitler (borcun içinde)";
+/** The instalments the statement's debt is paid in, under its totals and outside them. */
+const INSTALMENTS = `{{#if instalments}}<div class="hd-section">03 · TAKSİTLER</div>
+<p class="hd-note">Yukarıdaki borcun ödeme günleridir; bu tutarlar borca ayrıca eklenmez.</p>
+<table class="hd-table">
+<thead><tr><th>Taksit</th><th>Ödeme günü</th><th class="num">Tutar</th><th class="num">Ödenen</th><th class="num">Kalan</th></tr></thead>
+<tbody>{{#each instalments as line}}<tr><td>{{line.label}}</td><td>{{line.dueOn | day}}</td><td class="num">{{line.amount | money}}</td><td class="num">{{line.paid | money}}</td><td class="num">{{line.open | money}}</td></tr>{{/each}}</tbody>
+</table>
+{{/if}}`;
+const FOOTER = "{{> footer}}";
+const withInstalments = (template: TemplateDefinition): TemplateDefinition => ({
+  ...template,
+  source: template.source.replace(FOOTER, `${INSTALMENTS}${FOOTER}`),
+});
 
 /** The engine's printed outputs (engine document section 6.4). */
 const registerOutputs = (
@@ -322,13 +339,53 @@ const registerOutputs = (
   };
   outputs.register({
     code: "account-statement",
-    layouts: { A4: accountStatementTemplate({ partyLabel: "Ad" }) },
-    data: (accountId, company, params) => ({
-      company,
-      ...accountStatementData(statementOf(accountId, params)),
-    }),
-    excel: (accountId, params) =>
-      accountStatementFile(statementOf(accountId, params)),
+    layouts: {
+      A4: withInstalments(accountStatementTemplate({ partyLabel: "Ad" })),
+    },
+    data: (accountId, company, params) => {
+      const asked = statementOf(accountId, params);
+      const { instalments } = asked.statement;
+      return {
+        company,
+        ...accountStatementData(asked),
+        ...(instalments.length === 0
+          ? {}
+          : { instalments: instalments.map((line) => ({ ...line })) }),
+      };
+    },
+    excel: (accountId, params) => {
+      const asked = statementOf(accountId, params);
+      const { instalments } = asked.statement;
+      const file = accountStatementFile(asked);
+      return instalments.length === 0
+        ? file
+        : {
+            ...file,
+            tables: [
+              ...file.tables,
+              {
+                // The sheet's name says it: these are not to be added to the statement.
+                name: INSTALMENTS_SHEET,
+                columns: [
+                  { header: "Taksit", width: 20 },
+                  { header: "Ödeme günü", kind: "date" as const },
+                  { header: "Tutar", kind: "money" as const },
+                  { header: "Ödenen", kind: "money" as const },
+                  { header: "Kalan", kind: "money" as const },
+                ],
+                rows: instalments.map(
+                  ({ amount, dueOn, label, open, paid }) => [
+                    label,
+                    dueOn,
+                    amount / 100,
+                    paid / 100,
+                    open / 100,
+                  ]
+                ),
+              },
+            ],
+          };
+    },
   });
 
   /** A form's questions by their sections; a table under its own question. */

@@ -171,12 +171,21 @@ const LabWorkDialog = ({
   const [laboratory, setLaboratory] = useState<Named | null>(null);
   const [workType, setWorkType] = useState(work?.workType ?? "");
   const [shade, setShade] = useState(work?.shade ?? "");
-  const [planItem, setPlanItem] = useState(work?.planItem ?? item);
+  /** Undefined: nobody chose; the only work there is, is meant. */
+  const [chosen, setPlanItem] = useState<string | null | undefined>(
+    work?.planItem ?? item ?? undefined
+  );
   const [expectedOn, setExpectedOn] = useState(
     work?.expectedOn ?? addDays(todayIso(), USUAL_DAYS)
   );
   const [trial, setTrial] = useState(work?.trial ?? null);
   const { items, visits, load } = useFileWork(client?.id ?? null);
+  const planItem =
+    chosen === undefined
+      ? items.length === 1
+        ? (items[0] as Named).id
+        : null
+      : chosen;
   const words = useLoad(
     () =>
       call<{
@@ -253,7 +262,7 @@ const LabWorkDialog = ({
               value={client}
               onChange={(next) => {
                 setClient(next);
-                setPlanItem(null);
+                setPlanItem(undefined);
                 setTrial(null);
               }}
               error={save.fieldError("client")}
@@ -300,7 +309,11 @@ const LabWorkDialog = ({
             <OneOf
               label={term("planItem")}
               none="Plana bağlı değil"
-              hint="Bağlanan işin maliyeti hakedişten düşülür."
+              hint={
+                planItem === null
+                  ? "Bağlamazsanız maliyeti hiçbir işin hakedişinden düşülmez."
+                  : "Maliyeti bu işin hakedişinden düşülür."
+              }
               options={items}
               value={planItem}
               onChange={setPlanItem}

@@ -82,6 +82,9 @@ const DIAGNOSES = `(SELECT group_concat(text, ', ') FROM (SELECT CASE d.code WHE
     ELSE d.code || ' ' || d.text END AS text FROM practice_diagnosis d
   WHERE d.encounter_id = t.id AND d.deleted_at IS NULL ORDER BY d.rank, d.created_at, d.id))`;
 
+const SERVICES = `(SELECT group_concat(p.name, ', ') FROM json_each(t.services_json) j
+  JOIN product_product p ON p.id = j.value ->> 'service')`;
+
 /** The encounters as a list shows them, without the private note. */
 const encounterRecord = ({ data }: PracticeWorld): RecordService => {
   const refuse = (): never => {
@@ -91,7 +94,8 @@ const encounterRecord = ({ data }: PracticeWorld): RecordService => {
     ...tableRecord(data, {
       table: PRACTICE_TABLE.encounter,
       joins: "JOIN practice_client c ON c.id = t.client_id",
-      select: `t.seen_on AS date, t.client_id AS client,
+      select: `t.seen_on AS date, t.started_at AS started_at, ${SERVICES} AS services,
+        t.client_id AS client,
         t.staff_id AS staff, t.kind AS encounter_kind, ${DIAGNOSES} AS diagnoses,
         NULLIF(t.shareable_summary, '') AS summary, t.next_control_on AS next_control_on,
         t.status AS encounter_status${namesOf({ client: "t.client_id", staff: "t.staff_id" })}`,

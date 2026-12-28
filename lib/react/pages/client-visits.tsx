@@ -1,3 +1,4 @@
+import { formatDateTime, todayIso } from "@handijitcom/app-kit";
 import { ListCount, useMoreList } from "@handijitcom/app-kit/program-react";
 import type { MoreList } from "@handijitcom/app-kit/program-react";
 import {
@@ -11,9 +12,10 @@ import {
   ENCOUNTER_STATUSES,
   USAGE,
 } from "@handijitcom/engine-practice-management";
+import { addDays } from "@handijitcom/date";
 import { DataTable, UIVariant } from "@handijitcom/ui";
 import type { StatusTone } from "@handijitcom/ui";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 
 import { closed } from "../cells";
@@ -37,7 +39,8 @@ const VisitsTab = ({
   onChanged,
 }: {
   readonly client: string;
-  readonly onBook: () => void;
+  /** Undefined: nobody gives this file an hour (the deceased). */
+  readonly onBook?: (() => void) | undefined;
   readonly onChanged: () => void;
 }): ReactElement => {
   const { lower, profile, term } = useEngine();
@@ -46,14 +49,47 @@ const VisitsTab = ({
   const refColumn = useRefColumn();
   const [shown, setShown] = useState<string | null>(null);
   const of = { filters: { client: [client] } };
+  const today = todayIso();
   const encounters = useMoreList<Row>("encounters.encounter:list", of);
-  const appointments = useMoreList<Row>("calendar.appointment:list", of);
+  const coming = useMoreList<Row>("calendar.appointment:list", {
+    filters: { client: [client], date: { from: today } },
+    sort: { field: "date", direction: "asc" },
+  });
+  const past = useMoreList<Row>("calendar.appointment:list", {
+    filters: { client: [client], date: { to: addDays(today, -1) } },
+  });
   const usages = useMoreList<Row>(hasStock ? "stock.usage:list" : null, of);
-  const lists = [encounters, appointments, ...(hasStock ? [usages] : [])];
+  const lists = [encounters, coming, past, ...(hasStock ? [usages] : [])];
   const reload = (): void => lists.forEach((list) => list.reload());
   /** The line under a list that is longer than it shows. */
   const rest = (list: MoreList<Row>) =>
     list.more === undefined ? {} : { footer: <ListCount list={list} /> };
+  /** The hours of the file, one list for what is to come and one for what is over. */
+  const hours = (
+    title: string,
+    list: MoreList<Row>,
+    {
+      emptyMessage,
+      toolbar,
+    }: { readonly emptyMessage?: string; readonly toolbar?: ReactNode }
+  ): ReactElement => (
+    <TableCard title={title} {...rest(list)} toolbar={toolbar}>
+      <DataTable<Row>
+        label={title}
+        rows={[...(list.data?.rows ?? [])]}
+        getRowKey={(row) => row.id}
+        {...(emptyMessage === undefined ? {} : { emptyMessage })}
+        onRowActivate={({ id }) => setShown(id)}
+        columns={closed("page", [
+          { ...day("date", "Tarih"), isAlwaysVisible: true },
+          text("time", "Saat"),
+          text("service_name", term("service")),
+          refColumn("staff", term("staff"), "employee"),
+          state("appointment_status", APPOINTMENT_STATUSES, VISIT_TONES),
+        ])}
+      />
+    </TableCard>
+  );
   return (
     <PatternState
       isLoading={lists.some(({ data }) => data === null)}
@@ -71,8 +107,14 @@ const VisitsTab = ({
             navigation.navigate({ view: "encounter", id })
           }
           columns={closed("page", [
-            { ...day("date", "Tarih"), isAlwaysVisible: true },
+            {
+              key: "started_at",
+              label: "Tarih",
+              isAlwaysVisible: true,
+              render: (row) => formatDateTime(String(row["started_at"])),
+            },
             text("encounter_kind", "Tür"),
+            text("services", term("service.plural")),
             refColumn("staff", term("staff"), "employee"),
             ...(profile.isModuleOn("diagnoses")
               ? [text("diagnoses", term("diagnosisCode"))]
@@ -82,10 +124,9 @@ const VisitsTab = ({
           ])}
         />
       </TableCard>
-      <TableCard
-        title={term("appointment.plural")}
-        {...rest(appointments)}
-        toolbar={
+      {hours(term("appointment.plural"), coming, {
+        emptyMessage: `İleriye ${lower("appointment")} yok.`,
+        toolbar: onBook !== undefined && (
           <WriteButton
             type="button"
             isNew
@@ -94,23 +135,10 @@ const VisitsTab = ({
           >
             Randevu ver
           </WriteButton>
-        }
-      >
-        <DataTable<Row>
-          label={term("appointment.plural")}
-          rows={[...(appointments.data?.rows ?? [])]}
-          getRowKey={(row) => row.id}
-          emptyMessage={`Henüz ${lower("appointment")} yok.`}
-          onRowActivate={({ id }) => setShown(id)}
-          columns={closed("page", [
-            { ...day("date", "Tarih"), isAlwaysVisible: true },
-            text("time", "Saat"),
-            text("service_name", term("service")),
-            refColumn("staff", term("staff"), "employee"),
-            state("appointment_status", APPOINTMENT_STATUSES, VISIT_TONES),
-          ])}
-        />
-      </TableCard>
+        ),
+      })}
+      {(past.data?.rows.length ?? 0) > 0 &&
+        hours(`Geçmiş ${lower("appointment.plural")}`, past, {})}
       {(usages.data?.rows.length ?? 0) > 0 && (
         <TableCard title={term("usage.plural")} {...rest(usages)}>
           <DataTable<Row>

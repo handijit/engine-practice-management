@@ -44,6 +44,8 @@ type Visit = {
   readonly startsAt: string;
   readonly endsAt: string;
   readonly status: VisitStatus;
+  /** How many hours of the same work the person has after it. */
+  readonly after: number;
   /** Its hour has come: who is not here may be marked. */
   readonly isStarted: boolean;
   readonly note: string;

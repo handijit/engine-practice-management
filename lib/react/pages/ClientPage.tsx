@@ -22,7 +22,7 @@ import type { Named } from "../kit";
 import { subjectOf } from "../menu";
 import type { Route } from "../routes";
 import { useSlots } from "../slots";
-import { useOpenEncounter } from "../visit-drawer";
+import { useOpenEncounter, VisitDrawer } from "../visit-drawer";
 import { ConsentsTab } from "./client-consents";
 import { DocumentsTab } from "./client-documents";
 import { FormsTab } from "./client-forms";
@@ -40,8 +40,6 @@ const CARD_FIELDS = [
   "file_no",
   "client_status",
   "alert_note",
-] as const;
-const CONTACT_FIELDS = [
   "phone",
   "email",
   "address",
@@ -72,7 +70,6 @@ const ANIMAL_FIELDS = [
 type Dialog =
   | "billing"
   | "book"
-  | "contact"
   | "custom"
   | "dispose"
   | "edit"
@@ -98,6 +95,7 @@ const ClientPage = ({
   const slots = useSlots();
   const openEncounter = useOpenEncounter();
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [visit, setVisit] = useState<string | null>(null);
   // What the tabs read again after an act.
   const [round, setRound] = useState(0);
   const load = useLoad(
@@ -123,6 +121,7 @@ const ClientPage = ({
   const card = { output: "client-card", record: id };
   const missing = opened?.consentMissing.length ?? 0;
   const current = opened?.openEncounters?.[0]?.id;
+  const isDeceased = client?.client_status === "deceased";
   /** Whoever is here is written about; whoever is not is given an hour. */
   const usual =
     current !== undefined
@@ -137,11 +136,16 @@ const ClientPage = ({
             isWrite: true,
             onClick: () => see(),
           }
-        : {
-            label: "Randevu ver",
-            isWrite: true,
-            onClick: () => setDialog("book"),
-          };
+        : isDeceased
+          ? {
+              label: "Dosya dökümünü yazdır",
+              onClick: () => print(card),
+            }
+          : {
+              label: "Randevu ver",
+              isWrite: true,
+              onClick: () => setDialog("book"),
+            };
   /** With whom: today's appointment says; else the file's own, or it is asked for. */
   const see = (): void | Promise<void> => {
     const [visit] = opened?.appointments ?? [];
@@ -226,11 +230,8 @@ const ClientPage = ({
           opens("edit", "Bilgileri düzenle"),
           ...(isAnimal
             ? []
-            : [
-                opens("contact", "İletişimi düzenle"),
-                opens("billing", "Fatura bilgileri ve önceki borç"),
-              ]),
-          opens("book", "Randevu ver"),
+            : [opens("billing", "Fatura bilgileri ve önceki borç")]),
+          ...(isDeceased ? [] : [opens("book", "Randevu ver")]),
           {
             id: "see",
             label: `${term("encounter")} aç`,
@@ -250,7 +251,9 @@ const ClientPage = ({
             ? []
             : [opens("unmerge", "Birleştirmeyi geri al")]),
           { ...opens("dispose", "Kişisel veriyi imha et"), isDanger: true },
-          { ...opens("remove", "Boş dosyayı sil"), isDanger: true },
+          ...(opened?.isEmpty === true
+            ? [{ ...opens("remove", "Boş dosyayı sil"), isDanger: true }]
+            : []),
         ]}
         activeTabId={tab}
         onTabChange={show}
@@ -268,6 +271,8 @@ const ClientPage = ({
                 <SummaryTab
                   key={round}
                   opened={opened}
+                  onEdit={() => setDialog("edit")}
+                  onVisit={setVisit}
                   onCustom={() => setDialog("custom")}
                   onConsents={() => show("consents")}
                   onChanged={changed}
@@ -300,7 +305,7 @@ const ClientPage = ({
               <VisitsTab
                 key={round}
                 client={id}
-                onBook={() => setDialog("book")}
+                onBook={isDeceased ? undefined : () => setDialog("book")}
                 onChanged={changed}
               />
             ),
@@ -343,7 +348,7 @@ const ClientPage = ({
             frame: "cards",
             content:
               opened === null ? null : (
-                <AccountTab account={opened.accountId} />
+                <AccountTab account={opened.accountId} client={named} />
               ),
           },
           {
@@ -361,10 +366,15 @@ const ClientPage = ({
           },
         ])}
       />
+      {visit !== null && (
+        <VisitDrawer
+          id={visit}
+          onClose={() => setVisit(null)}
+          onChanged={changed}
+        />
+      )}
       {client === null || opened === null || dialog === null ? null : dialog ===
-          "edit" ||
-        dialog === "contact" ||
-        dialog === "billing" ? (
+          "edit" || dialog === "billing" ? (
         <ProgramRecordDialog
           record={subject}
           row={client}
@@ -373,9 +383,7 @@ const ClientPage = ({
               ? ANIMAL_FIELDS
               : dialog === "edit"
                 ? CARD_FIELDS
-                : dialog === "contact"
-                  ? CONTACT_FIELDS
-                  : BILLING_FIELDS
+                : BILLING_FIELDS
           }
           title={client.name}
           onClose={close}
@@ -458,7 +466,7 @@ const ClientPage = ({
           isOpen
           variant="destructive"
           title={`${client.name} silinsin mi?`}
-          description="Yalnız yanlış açılmış boş dosya silinir. İçinde belge, form ya da rıza olan dosya durur; onu pasif yapın."
+          description="Yanlış açılmış dosya kalkar; içinde kayıt yok."
           confirmLabel="Sil"
           onClose={close}
           onConfirm={() =>

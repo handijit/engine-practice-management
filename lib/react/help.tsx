@@ -1,10 +1,10 @@
 import type { HelpArticle } from "@handijitcom/app-kit/react";
 import type { PracticeProgramDefinition } from "@handijitcom/engine-practice-management";
 
+import { lowerText } from "@handijitcom/engine-practice-management";
+
 import { subjectOf } from "./menu";
 import type { Route } from "./routes";
-
-const small = (text: string): string => text.toLocaleLowerCase("tr-TR");
 
 /** The help panel's articles (TASARIM section 11): one per main task, the open screen's first. */
 const helpOf = (
@@ -12,7 +12,7 @@ const helpOf = (
 ): readonly HelpArticle<Route>[] => {
   const subject = subjectOf(program);
   const list = program.term(`${subject}.plural`);
-  const one = small(program.term(subject));
+  const one = lowerText(program.term(subject));
   const work = program.term("encounter");
   const calendar = program.term("page.calendar");
   const calls = program.term("page.followups");
@@ -64,9 +64,9 @@ const helpOf = (
       summary: `Randevu > ${work} aç; bitirince ücreti yazılır.`,
       body: (
         <p>
-          Randevuya ya da dosyaya tıklayıp {small(work)} açın. Notları ve
+          Randevuya ya da dosyaya tıklayıp {lowerText(work)} açın. Notları ve
           formları yazın, Bitir&apos;e basıp yapılanları ve{" "}
-          {small(program.term("control.next"))} gününü girin. Bitince kayıt
+          {lowerText(program.term("control.next"))} gününü girin. Bitince kayıt
           kilitlenir; yanlış yazdıysanız düzeltme ekleyin, ilk hali de durur.
         </p>
       ),
@@ -145,8 +145,8 @@ const helpOf = (
       summary: `${calls}: arayın, sonucunu yazın.`,
       body: (
         <p>
-          Bitirirken yazdığınız {small(program.term("control.day"))} gelince ad{" "}
-          {calls} listesine düşer; uzun süredir gelmeyenler de buradadır.
+          Bitirirken yazdığınız {lowerText(program.term("control.day"))} gelince
+          ad {calls} listesine düşer; uzun süredir gelmeyenler de buradadır.
           Arayınca sonucu yazın ya da randevusunu verin. Kaç gün sonra listeye
           düşeceğini {calls} &gt; Kurallar&apos;da değiştirirsiniz.
         </p>

@@ -1,9 +1,13 @@
 // The reports of a file of many years: the first page of each, grouped and row by row, of its own
-// period and of every day, and with a filter that leaves few rows. Runs with `VOLUME=1` only;
+// period and of every day, and with a filter that leaves few rows; and the first page of every list,
+// which opens with all there is, and the figures under the pages. Runs with `VOLUME=1` only;
 // `REPORT_TIMES` names a file for what each took.
 import { appendFileSync } from "node:fs";
 
-import { practiceReports } from "@handijitcom/engine-practice-management";
+import {
+  practiceReports,
+  RECORDS,
+} from "@handijitcom/engine-practice-management";
 import { initialValues } from "@handijitcom/report";
 import { expect, it } from "vitest";
 
@@ -23,6 +27,8 @@ import {
 const PAGE_MS = 1000;
 /** And of every day there is, with no filter. */
 const HISTORY_MS = 3000;
+/** And a list, or the figures under a page. */
+const LIST_MS = 300;
 const ALL = DAYS * WORKS;
 /** A file is opened for every ten works. */
 const CLIENTS = ALL / 10;
@@ -582,6 +588,27 @@ it("opens every report at once, whatever is asked of it", () => {
         });
       }
     }
+  }
+
+  for (const [channel, input] of [
+    ...RECORDS.map(
+      ({ channel: each }) => [`${each}:list`, { limit: 50 }] as const
+    ),
+    ["treasury.movements", { limit: 50 }],
+    ["followups.list", { limit: 50 }],
+    ["party.account.debtors", { institutions: false, limit: 50 }],
+    ["dashboard.bar", undefined],
+  ] as const) {
+    const ms = [1, 2, 3].map(() => {
+      const from = performance.now();
+      clinic.call(channel, input);
+      return performance.now() - from;
+    });
+    const [, middle = 0] = ms.toSorted((a, b) => a - b);
+    const line = `${channel}: ${middle.toFixed(0)} ms`;
+    if (process.env["REPORT_TIMES"] !== undefined)
+      appendFileSync(process.env["REPORT_TIMES"], `${line}\n`);
+    if (middle > LIST_MS) slow.push(line);
   }
 
   expect(empty).toEqual([]);

@@ -1,4 +1,4 @@
-import { formatDay, todayIso } from "@handijitcom/app-kit";
+import { formatDay } from "@handijitcom/app-kit";
 import { useLoad } from "@handijitcom/app-kit/program-react";
 import {
   ContentCard,
@@ -48,18 +48,13 @@ type Statement = {
   readonly open: number;
 };
 
-/** A month's days; by itself the one before this: an institution is written to when it is over. */
+/** A month's days; every day there is when no month was asked for. */
 const daysOf = (asked?: string): { start: string; end: string } => {
-  const [year, now] = (asked ?? todayIso()).split("-").map(Number) as [
-    number,
-    number,
-  ];
-  const month = asked === undefined ? now : now + 1;
-  const iso = (time: number): string =>
-    new Date(time).toISOString().slice(0, 10);
+  if (asked === undefined) return { start: "", end: "" };
+  const [year, month] = asked.split("-").map(Number) as [number, number];
   return {
-    start: iso(Date.UTC(year, month - 2, 1)),
-    end: iso(Date.UTC(year, month - 1, 0)),
+    start: `${asked}-01`,
+    end: new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10),
   };
 };
 
@@ -87,14 +82,17 @@ const StatementPage = ({
   );
   const institution = chosen ?? given.data;
   const account = institution?.id ?? null;
+  const days = {
+    ...(period.start === "" ? {} : { from: period.start }),
+    ...(period.end === "" ? {} : { to: period.end }),
+  };
   const statement = useLoadOf(
     () =>
-      account === null || period.start === "" || period.end === ""
+      account === null
         ? Promise.resolve(null)
         : call<Statement>("billing.institution.statement", {
             account,
-            from: period.start,
-            to: period.end,
+            ...days,
           }),
     [account, period.start, period.end].join("|")
   );
@@ -104,7 +102,7 @@ const StatementPage = ({
   const paper = {
     output: "institution-statement",
     record: account ?? "",
-    params: { from: period.start, to: period.end, anonymous: isAnonymous },
+    params: { ...days, anonymous: isAnonymous },
   };
   const isInvoice = statement.data?.paper !== "esmm";
   return (
@@ -166,7 +164,7 @@ const StatementPage = ({
             />
           </FormGridItem>
           <FormGridItem span={6}>
-            <Field label="Dönem">
+            <Field label="Dönem" hint="Boşken bütün zamanlar gösterilir.">
               {({ id: field }) => (
                 <DateRange
                   id={field}
@@ -205,7 +203,7 @@ const StatementPage = ({
             emptyMessage={
               account === null
                 ? `Dökümünü istediğiniz ${lower("institution.acc")} seçin.`
-                : "Bu dönemde kurumun payı olan ücret yok."
+                : "Kurumun payı olan ücret yok."
             }
             getRowKey={(row) => row.charge}
             columns={closed("computed", [

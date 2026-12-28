@@ -118,10 +118,14 @@ type PracticeCalendar = {
   ) => void;
   /** Puts a cancelled appointment back at its own hour; refused while another one holds it. */
   readonly restore: (id: string) => void;
+  /** Takes away one that was written by mistake, with whatever was charged for it. */
+  readonly remove: (id: string) => void;
   readonly cancel: (
     id: string,
     how: { readonly reason: string; readonly by: "client" | "practice" }
   ) => "late" | "on_time";
+  /** The hours to come of one person by day, still kept or given up with a reason. */
+  readonly ahead: (client: string) => readonly Visit[];
   readonly suggest: (question: SlotQuestion) => SlotSuggestion[];
   /** The staff's column in the calendar; refuses someone who left. */
   readonly resourceOf: (staffId: string) => string;
@@ -444,15 +448,14 @@ const createCalendar = ({
         "client"
       );
     const previous = appointment === null ? null : needOpen(appointment);
-    if (
-      previous !== null &&
-      (previous.client !== client || previous.group !== group)
-    )
+    if (previous !== null && previous.group !== group)
       throw practiceError(
         "INVALID",
-        "Randevunun kişisi değişmez; bunu iptal edip yenisini verin.",
+        "Grubun randevusu başkasına geçmez; bunu iptal edip yenisini verin.",
         "client"
       );
+    const giver = previous?.client ?? null;
+    const isReassigned = giver !== null && giver !== client;
     if (kind === "home_visit" && address.trim() === "")
       throw practiceError(
         "INVALID",
@@ -494,6 +497,7 @@ const createCalendar = ({
     });
     const values = {
       service_id: service,
+      ...(isReassigned ? { client_id: client } : {}),
       plan_item_id: planItem,
       kind,
       address: address.trim(),
@@ -519,6 +523,14 @@ const createCalendar = ({
       waiting.update(waitlist, waiting.require(waitlist)["version"] as number, {
         status: "booked",
         appointment_id: id,
+      });
+    if (isReassigned)
+      hooks.events.emit({
+        type: "practice.appointment.reassigned",
+        appointmentId: id,
+        from: giver,
+        to: client as string,
+        startsAt,
       });
     if (previous === null)
       hooks.events.emit({
@@ -782,6 +794,17 @@ const createCalendar = ({
     return cancelClass;
   };
 
+  const toCome = data.db.prepare(
+    `SELECT t.id FROM practice_appointment t
+     JOIN scheduling_appointment s ON s.id = t.source_id
+     WHERE t.client_id = ? AND t.deleted_at IS NULL AND s.starts_at > ?
+     ORDER BY s.starts_at, t.id`
+  );
+  const ahead: PracticeCalendar["ahead"] = (client) =>
+    (toCome.all(client, nowWall()) as { id: string }[]).map((row) =>
+      visit(row.id)
+    );
+
   const restore: PracticeCalendar["restore"] = (id) => {
     const found = visit(id);
     if (found.status !== "cancelled")
@@ -798,7 +821,45 @@ const createCalendar = ({
       type: "practice.appointment.restored",
       appointmentId: id,
       clientIds: peopleOf(found),
+      startsAt: found.startsAt,
     });
+  };
+
+  const remove: PracticeCalendar["remove"] = (id) => {
+    const found = visit(id);
+    if (found.isGroup || found.status === "arrived" || found.status === "done")
+      throw practiceError(
+        "WRONG_STATUS",
+        "Gelinmiş randevu silinmez; önce “Geldi” işaretini kaldırın."
+      );
+    const people = peopleOf(found);
+    // What a late cancellation or an absence cost goes with it, and who was to come is called again.
+    hooks.events.emit(
+      found.status === "no_show"
+        ? {
+            type: "practice.appointment.no_show_undone",
+            appointmentId: id,
+            member: null,
+          }
+        : {
+            type: "practice.appointment.restored",
+            appointmentId: id,
+            clientIds: people,
+            startsAt: found.startsAt,
+          }
+    );
+    hooks.events.emit({
+      type: "practice.appointment.cancelled",
+      appointmentId: id,
+      clientIds: people,
+      cancelClass: "on_time",
+      on: found.startsAt.slice(0, 10),
+    });
+    table.remove(id, found.version);
+    appointments.remove(
+      found.sourceId,
+      appointments.get(found.sourceId).version
+    );
   };
 
   const suggest: PracticeCalendar["suggest"] = ({
@@ -873,7 +934,9 @@ const createCalendar = ({
     reopen,
     noShow,
     cancel,
+    remove,
     restore,
+    ahead,
     suggest,
     resourceOf,
     membersOf,

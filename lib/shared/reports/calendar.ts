@@ -57,18 +57,28 @@ const daily = (term: Term): ReportDefinition => ({
     sql: `WITH visit AS (${VISITS}),
         part AS (
           SELECT date, 1 AS visits, outcome = 'came' AS came, outcome = 'no_show' AS missed,
-            outcome IN ('cancelled', 'late') AS cancelled, 0 AS charged, 0 AS collected FROM visit
+            outcome IN ('cancelled', 'late') AS cancelled, 0 AS walked, 0 AS charged,
+            0 AS collected FROM visit
           UNION ALL
-          SELECT changed_on, 0, 0, 0, 0, total, 0 FROM practice_charge_day
+          SELECT day, 0, 0, 0, 0, 1, 0, 0 FROM practice_reception
+          WHERE deleted_at IS NULL AND appointment_id IS NULL
+            AND ${within("day")}
+          UNION ALL
+          SELECT seen_on, 0, 0, 0, 0, 1, 0, 0 FROM practice_encounter
+          WHERE deleted_at IS NULL AND appointment_id IS NULL AND reception_id IS NULL
+            -- What was given up on a later day was seen on its own: a day gone by does not change.
+            AND (status <> 'cancelled' OR cancelled_on > seen_on) AND ${within("seen_on")}
+          UNION ALL
+          SELECT changed_on, 0, 0, 0, 0, 0, total, 0 FROM practice_charge_day
           WHERE deleted_at IS NULL AND ${within("changed_on")}
           UNION ALL
-          SELECT m.date, 0, 0, 0, 0, 0, m.amount FROM treasury_movement m
+          SELECT m.date, 0, 0, 0, 0, 0, 0, m.amount FROM treasury_movement m
           LEFT JOIN treasury_movement o ON o.id = ${takesBackSql("m")}
           WHERE m.party_account_id IS NOT NULL
             AND COALESCE(o.kind, m.kind) IN ('collection', 'down_payment', 'refund')
             AND ${countedMovementSql("m")} AND ${within("m.date")})
       SELECT date AS id, date, SUM(visits) AS visits, SUM(came) AS came, SUM(missed) AS missed,
-        SUM(cancelled) AS cancelled, SUM(charged) AS charged, SUM(collected) AS collected
+        SUM(cancelled) AS cancelled, SUM(walked) AS walked, SUM(charged) AS charged, SUM(collected) AS collected
       FROM part GROUP BY date`,
     params: [...daysOf(values)],
   }),
@@ -83,6 +93,12 @@ const daily = (term: Term): ReportDefinition => ({
       sort: true,
     },
     { key: "came", label: "Gelen", kind: "integer", total: "sum" },
+    {
+      key: "walked",
+      label: "Randevusuz gelen",
+      kind: "integer",
+      total: "sum",
+    },
     { key: "missed", label: "Gelmeyen", kind: "integer", total: "sum" },
     { key: "cancelled", label: "İptal", kind: "integer", total: "sum" },
     {

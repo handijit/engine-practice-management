@@ -35,7 +35,7 @@ const NewPlanDialog = ({
   readonly onSaved: (id: string) => void;
 }): ReactElement => {
   const { lower, profile, term } = useEngine();
-  const { kind, isPriced } = profile.plans;
+  const { kind } = profile.plans;
   return (
     <ProgramRecordDialog
       record="plan"
@@ -49,8 +49,8 @@ const NewPlanDialog = ({
       initial={{
         ...(client === undefined ? {} : { client }),
         ...(kind === null ? {} : { plan_kind: kind }),
-        // What it is called is seldom said of a plan that is its own content.
-        ...(isPriced ? {} : { title: term("plan") }),
+        // Its usual name; whoever keeps two of them writes another.
+        title: term("plan"),
       }}
       onClose={onClose}
       onSaved={(row) => onSaved(row.id)}

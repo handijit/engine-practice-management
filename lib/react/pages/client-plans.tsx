@@ -131,7 +131,8 @@ const PlansTab = ({
           onChanged={load.reload}
           canEdit={isPlanOpen}
           label={term("plan.plural")}
-          rows={[...plans]}
+          // What a plan was before it was changed is read on its own page.
+          rows={plans.filter(isPlanOpen)}
           emptyMessage={`Henüz ${lower("plan")} yok.`}
           onRowActivate={(row) => open(row.id)}
           columns={[

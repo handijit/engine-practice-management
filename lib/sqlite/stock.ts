@@ -101,6 +101,7 @@ type PracticeStock = {
   };
   /** Puts a use back, and takes back what was charged for it. */
   readonly giveBack: (usage: string, reason: string) => void;
+  readonly usage: (id: string) => UsageRow;
   /** What services use by their cards, with the lots they would come from. */
   readonly recipe: (
     done: readonly { readonly service: string; readonly quantity: number }[]
@@ -261,10 +262,14 @@ const createPracticeStock = ({
       });
     return id;
   };
-  const giveBack: PracticeStock["giveBack"] = (usage, reason) => {
+  const usageOf: PracticeStock["usage"] = (usage) => {
     const row = usages.get(usage) as unknown as UsageRow | undefined;
     if (row === undefined)
       throw practiceError("NOT_FOUND", "Kullanım bulunamadı.");
+    return row;
+  };
+  const giveBack: PracticeStock["giveBack"] = (usage, reason) => {
+    const row = usageOf(usage);
     if (row.status === "reversed")
       throw practiceError("WRONG_STATUS", "Bu kullanım zaten geri alınmış.");
     usages.update(usage, row.version, { status: "reversed" }, { reason });
@@ -402,6 +407,7 @@ const createPracticeStock = ({
     },
     use,
     giveBack,
+    usage: usageOf,
     goods,
     item: stockItem(data, products, stock, {
       warehouse,

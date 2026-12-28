@@ -225,18 +225,21 @@ const DepositDialog = ({
 const RefundDialog = ({
   payment,
   refundable,
+  first,
   onClose,
   onRefunded,
 }: {
   readonly payment: string;
   readonly refundable: number;
+  /** What is offered first: what paid nothing, when some of it did not. */
+  readonly first: number;
   readonly onClose: () => void;
   readonly onRefunded: () => void;
 }): ReactElement => {
   const { call } = useEngine();
   const ask = useAsked();
   const say = useReceiptToast();
-  const [amount, setAmount] = useState<number | null>(refundable);
+  const [amount, setAmount] = useState<number | null>(first);
   const [method, setMethod] = useState<PaymentMethod>("cash");
   const [reason, setReason] = useState("");
   const save = useSave(["amount", "reason"]);
@@ -247,7 +250,7 @@ const RefundDialog = ({
       title="Para iade et"
       submitLabel="İade et"
       isSubmitting={save.isSaving}
-      isDirty={reason !== "" || amount !== refundable}
+      isDirty={reason !== "" || amount !== first}
       error={save.error}
       onSubmit={async () => {
         const isDone = await save.run(async () => {

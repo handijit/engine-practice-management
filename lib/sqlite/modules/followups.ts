@@ -27,7 +27,7 @@ import {
 import { z } from "zod";
 
 import { needFile } from "../client";
-import { BOOKED_AHEAD } from "../followups";
+import { BOOKED_AHEAD, DECEASED } from "../followups";
 import { day, id } from "../input";
 import { recipientOf } from "../recipient";
 import type { PracticeWorld } from "../world";
@@ -344,25 +344,71 @@ const followupsModule = (world: PracticeWorld): OperationTable => {
       service.postpone(row.id, row.version, dueOn);
   };
 
+  /** Whoever has an hour near the day of their call is not called. */
+  const answerByHour = (
+    appointmentId: string,
+    clientIds: readonly string[],
+    startsAt: string
+  ): void => {
+    const until = addDays(startsAt.slice(0, 10), BOOKED_AHEAD);
+    for (const clientId of clientIds)
+      for (const row of liveOf(clientId))
+        if (answeredByBooking.includes(row.trigger) && row.dueOn <= until)
+          service.result(row.id, row.version, {
+            outcome: "booked",
+            note: "Randevu verildi.",
+            booking: { type: APPOINTMENT, id: appointmentId },
+          });
+  };
   hooks.events.on(
     "practice.appointment.booked",
     ({ appointmentId, clientIds, followup, startsAt }) => {
-      const booking = { type: APPOINTMENT, id: appointmentId };
-      const until = addDays(startsAt.slice(0, 10), BOOKED_AHEAD);
       if (followup !== null) {
         const row = service.get(followup as FollowupId);
-        service.result(row.id, row.version, { outcome: "booked", booking });
+        service.result(row.id, row.version, {
+          outcome: "booked",
+          booking: { type: APPOINTMENT, id: appointmentId },
+        });
       }
-      for (const clientId of clientIds)
-        for (const row of liveOf(clientId))
-          if (answeredByBooking.includes(row.trigger) && row.dueOn <= until)
-            service.result(row.id, row.version, {
-              outcome: "booked",
-              note: "Randevu verildi.",
-              booking,
-            });
+      answerByHour(appointmentId, clientIds, startsAt);
     }
   );
+  hooks.events.on(
+    "practice.appointment.restored",
+    ({ appointmentId, clientIds, startsAt }) => {
+      answerByHour(appointmentId, clientIds, startsAt);
+    }
+  );
+  /** Opened again, it waits for its own day. */
+  const openAgain = (row: {
+    readonly id: FollowupId;
+    readonly version: number;
+    readonly dueOn: string;
+  }): void => {
+    const { version } = service.reopen(row.id, row.version);
+    if (row.dueOn > clock.today()) service.postpone(row.id, version, row.dueOn);
+  };
+  hooks.events.on("practice.client.deceased", ({ clientId }) => {
+    for (const row of liveOf(clientId))
+      service.close(row.id, row.version, DECEASED);
+  });
+  hooks.events.on("practice.client.living", ({ clientId }) => {
+    for (const row of service.list({
+      subject: { type: CLIENT, id: clientId },
+      statuses: ["closed"],
+      limit: 500,
+    }).items)
+      if (row.resultNote === DECEASED) openAgain(row);
+    for (const { id, startsAt } of db
+      .prepare(
+        `SELECT t.id AS id, s.starts_at AS startsAt FROM practice_appointment t
+         JOIN scheduling_appointment s ON s.id = t.source_id AND s.status = 'booked'
+         WHERE t.client_id = ? AND t.deleted_at IS NULL AND s.starts_at >= ?`
+      )
+      .all(clientId, clock.today()) as { id: string; startsAt: string }[])
+      answerByHour(id, [clientId], startsAt);
+    service.look(clientId);
+  });
   /** An hour that came to nothing: whoever was to come is called again. */
   const release = (
     appointmentId: string,
@@ -378,16 +424,20 @@ const followupsModule = (world: PracticeWorld): OperationTable => {
       id: FollowupId;
       version: number;
       dueOn: string;
-    }[]) {
-      const { version } = service.reopen(row.id, row.version);
-      if (row.dueOn > clock.today())
-        service.postpone(row.id, version, row.dueOn);
-    }
+    }[])
+      openAgain(row);
   };
   hooks.events.on(
     "practice.appointment.cancelled",
     ({ appointmentId, clientIds }) => {
       release(appointmentId, clientIds);
+    }
+  );
+  hooks.events.on(
+    "practice.appointment.reassigned",
+    ({ appointmentId, from, startsAt, to }) => {
+      release(appointmentId, [from]);
+      answerByHour(appointmentId, [to], startsAt);
     }
   );
   hooks.events.on(
@@ -397,6 +447,19 @@ const followupsModule = (world: PracticeWorld): OperationTable => {
       service.look(clientId);
     }
   );
+  // Nobody is called to buy more of what they gave up.
+  hooks.events.on("practice.package.cancelled", ({ clientId }) => {
+    const closedOf = db.prepare(
+      `SELECT 1 FROM entitlement_movement WHERE package_id = ? AND kind = 'close'
+         AND reversed_by IS NULL AND reverses_id IS NULL AND deleted_at IS NULL`
+    );
+    for (const row of liveOf(clientId))
+      if (
+        row.trigger === "entitlement_low" &&
+        closedOf.get((row.anchor as { id: string }).id) !== undefined
+      )
+        service.close(row.id, row.version, "Paket iptal edildi.");
+  });
   hooks.staffWork.push({
     preview: (staffId) => [
       {

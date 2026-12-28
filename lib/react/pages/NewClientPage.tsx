@@ -25,6 +25,7 @@ import {
 import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 
+import { useAsked } from "../asked";
 import { useFields } from "../fields";
 import type { Fields } from "../fields";
 import { RecordChoice, useEngine } from "../kit";
@@ -205,6 +206,7 @@ const NewPerson = (): ReactElement => {
   const [institution, setInstitution] = useState<Named | null>(null);
   const [missing, setMissing] = useState(false);
   const told = useTold();
+  const ask = useAsked();
   const name = String(person.values["name"] ?? "");
   const phone = String(person.values["phone"] ?? "");
   const taxNumber = String(person.values["tax_number"] ?? "");
@@ -239,7 +241,7 @@ const NewPerson = (): ReactElement => {
       title={term("relation")}
       hint={`${needsRelative ? "18 yaşından küçükler için rızayı veli ya da vasi verir. " : ""}Boş bırakabilir, sonra dosyadan ekleyebilirsiniz.`}
     >
-      {relative.draw(RELATIVE)}
+      {relative.draw(RELATIVE, relative.isDirty)}
     </Part>
   );
   return (
@@ -298,15 +300,18 @@ const NewPerson = (): ReactElement => {
         </>
       }
       onSave={async () => {
-        const { id } = await call<{ id: string }>("party.enroll", {
-          client: person.toSave(),
-          relation: relative.isDirty ? relative.toSave() : null,
-          coverage:
-            institution === null
-              ? null
-              : { ...policy.toSave(), institution: institution.id },
-          told: told.toSave(),
-        });
+        const { id } = await ask(
+          {
+            client: person.toSave(),
+            relation: relative.isDirty ? relative.toSave() : null,
+            coverage:
+              institution === null
+                ? null
+                : { ...policy.toSave(), institution: institution.id },
+            told: told.toSave(),
+          },
+          (input) => call<{ id: string }>("party.enroll", input)
+        );
         toast.success(`${name} kaydedildi.`);
         if (isOnScreen()) navigation.replace({ view: "client", id });
       }}
@@ -320,19 +325,33 @@ const NewPerson = (): ReactElement => {
 };
 
 /** Yeni hayvan: its owner, found or new, the animal and the notice; the rest stands closed. */
-const NewAnimal = (): ReactElement => {
+const NewAnimal = ({
+  owner: whose = null,
+}: {
+  readonly owner?: Named | null;
+}): ReactElement => {
   const { call, lower, term } = useEngine();
   const navigation = useNavigation<Route>();
   const isOnScreen = useOnScreen();
-  const [known, setKnown] = useState<Named | null>(null);
+  const [known, setKnown] = useState<Named | null>(whose);
   const owner = useFields("owner");
   const animal = useFields("animal");
   const told = useTold();
+  const ask = useAsked();
+  const phone = String(owner.values["phone"] ?? "");
+  // eslint-disable-next-line handijit/form-waits-for-its-reads -- it only offers the owner who has that phone; the service asks again when the file is saved
+  const same = useLoad(
+    () =>
+      phone === ""
+        ? Promise.resolve([])
+        : call<readonly Named[]>("party.owner.find", { phone }),
+    [phone]
+  );
   return (
     <NewRecordPage
       title={`Yeni ${lower("animal")}`}
       isDirty={
-        known !== null || owner.isDirty || animal.isDirty || told.isDirty
+        known !== whose || owner.isDirty || animal.isDirty || told.isDirty
       }
       onCancel={() => navigation.navigate({ view: "clients" })}
       saveLabel="Dosyayı aç"
@@ -357,11 +376,14 @@ const NewAnimal = (): ReactElement => {
         </>
       }
       onSave={async () => {
-        const { id } = await call<{ id: string }>("party.enroll", {
-          client: animal.toSave(),
-          owner: known?.id ?? owner.toSave(),
-          told: told.toSave(),
-        });
+        const { id } = await ask(
+          {
+            client: animal.toSave(),
+            owner: known?.id ?? owner.toSave(),
+            told: told.toSave(),
+          },
+          (input) => call<{ id: string }>("party.enroll", input)
+        );
         toast.success(`${String(animal.values["name"])} kaydedildi.`);
         if (isOnScreen()) navigation.replace({ view: "client", id });
       }}
@@ -377,7 +399,22 @@ const NewAnimal = (): ReactElement => {
           onChange={setKnown}
           placeholder="Ad ya da telefon"
         />
-        {known === null && owner.draw(OWNER)}
+        {known === null && (
+          <>
+            {owner.draw(OWNER)}
+            <DuplicateNotice
+              title="Bu telefon kayıtlı; onun hayvanı mı?"
+              candidates={(same.data ?? []).map(({ id, name }) => ({
+                id,
+                label: name,
+              }))}
+              onOpen={(id) => navigation.navigate({ view: "owner", id })}
+              onUse={(id) =>
+                setKnown((same.data ?? []).find((row) => row.id === id) ?? null)
+              }
+            />
+          </>
+        )}
       </Part>
       <Part title={term("animal")}>{animal.draw(ANIMAL)}</Part>
       {told.content}
@@ -386,9 +423,17 @@ const NewAnimal = (): ReactElement => {
 };
 
 /** The new file on one screen, a person's or an animal's by the program. */
-const NewClientPage = (): ReactElement => {
+const NewClientPage = ({
+  owner = null,
+}: {
+  readonly owner?: Named | null;
+}): ReactElement => {
   const { profile } = useEngine();
-  return profile.clients === "animals" ? <NewAnimal /> : <NewPerson />;
+  return profile.clients === "animals" ? (
+    <NewAnimal owner={owner} />
+  ) : (
+    <NewPerson />
+  );
 };
 
 export { NewClientPage };

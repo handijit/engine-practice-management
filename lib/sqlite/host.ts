@@ -20,9 +20,13 @@ import { createAccounts } from "./account";
 import { PRACTICE_MIGRATION_CHAIN } from "./chain";
 import { createCommission } from "./commission";
 import { createCalendar } from "./calendar";
+import type { PracticeCalendar } from "./calendar";
 import { createCancelling } from "./cancelled-money";
+import type { CancelWork } from "./cancelled-money";
 import { registerCareOutputs } from "./care-outputs";
-import { createCharges } from "./charges";
+import { createCharges, MANUAL_SALE } from "./charges";
+import type { PracticeCharges } from "./charges";
+import { needFile } from "./client";
 import { createEncounters } from "./encounters";
 import { createInstalments } from "./instalments";
 import { createWriteGuard } from "./locks";
@@ -38,6 +42,7 @@ import { closingModule } from "./modules/closing";
 import { commissionModule } from "./modules/commission";
 import { consentModule } from "./modules/consent";
 import { coreModule } from "./modules/core";
+import { barModule } from "./modules/bar";
 import { dashboardModule } from "./modules/dashboard";
 import { encountersModule } from "./modules/encounters";
 import { followupsModule } from "./modules/followups";
@@ -58,10 +63,12 @@ import { shellModule } from "./modules/shell";
 import { staffModule } from "./modules/staff";
 import { stockModule } from "./modules/stock";
 import { transferModule } from "./modules/transfer";
-import { treasuryModule } from "./modules/treasury";
+import { ensureExpenseKinds, treasuryModule } from "./modules/treasury";
 import { registerOutputs } from "./outputs";
 import { createPlans } from "./plans";
 import { createReception } from "./reception";
+import { createSessions } from "./sessions";
+import type { PracticeSessions } from "./sessions";
 import { createPracticeStock } from "./stock";
 import type { PracticeStock } from "./stock";
 import { createRights } from "./rights";
@@ -73,6 +80,23 @@ import type { PracticeWorld } from "./world";
 /** What the sector's own work does with the engine's: a vaccine given leaves the stock and is owed. */
 type SectorEngine = {
   readonly rights: Pick<PracticeRights, "give" | "takeBack">;
+  /** Work of the sector's own that no other record charges for; `work` is its record's id. */
+  readonly charges: {
+    readonly post: (
+      work: string,
+      charge: Omit<Parameters<PracticeCharges["post"]>[0], "source">
+    ) => string;
+    readonly cancel: (work: string, reason: string) => void;
+  };
+  /** Takes a client's work back, and asks what becomes of the money taken for it. */
+  readonly cancelWork: <Result>(
+    client: string,
+    said: Parameters<CancelWork>[1],
+    work: () => Result
+  ) => Result;
+  readonly sessions: PracticeSessions;
+  /** A person's hours to come, by day; the open ones may be given up. */
+  readonly hours: Pick<PracticeCalendar, "ahead" | "cancel">;
   readonly stock: Pick<PracticeStock, "giveBack" | "use">;
 };
 
@@ -172,13 +196,14 @@ const createPracticeDataHost = ({
       engine.context.transaction(() => {
         world.services.invoices.ensureSeries();
         ensureQuoteSeries(world);
+        ensureExpenseKinds(world);
       });
       const stock = createPracticeStock(world);
       const startDay = (): void => {
         world.services.followCards();
         world.services.lookAgain();
       };
-      const operations = {
+      const operations: OperationTable = {
         ...coreModule(world),
         ...attachmentsModule(world),
         ...partyModule(world, accounts),
@@ -193,16 +218,16 @@ const createPracticeDataHost = ({
         ...messagingModule(world),
         ...followupsModule(world),
         ...quotesModule(world, plans),
-        ...billingModule(world, { cancelWork, charges, plans }),
+        ...billingModule(world, { cancelWork, charges, plans, stock }),
         ...paymentsModule(world, {
           charges,
           money,
           instalments: createInstalments(world, { charges, money, plans }),
         }),
         ...treasuryModule(world),
-        ...invoicesModule(world, invoices),
+        ...invoicesModule(world, invoices, cancelWork),
         ...commissionModule(world, createCommission(world)),
-        ...stockModule(world, stock),
+        ...stockModule(world, stock, cancelWork),
         ...labworkModule(world, createLabWork(world, calendar)),
         ...receptionModule(world, createReception(world, { calendar, rights })),
         ...retentionModule(world),
@@ -211,6 +236,7 @@ const createPracticeDataHost = ({
           world,
           () => sector.reports?.(world.program.term, world.program) ?? []
         ),
+        ...barModule(world, () => operations),
         ...transferModule(world, sector.records),
         ...sampleModule(world, {
           script: sector.sample ?? NO_SAMPLE,
@@ -218,12 +244,33 @@ const createPracticeDataHost = ({
           modules: sector.modules ?? [],
           parts: sector.sampleParts ?? [],
         }),
-        ...sector.operations?.(world, { rights, stock }),
+        ...sector.operations?.(world, {
+          rights,
+          sessions: createSessions(world, charges, encounters),
+          hours: calendar,
+          charges: {
+            post: (work, charge) =>
+              charges.post({
+                ...charge,
+                source: { type: MANUAL_SALE, id: work },
+              }),
+            cancel: (work, why) => {
+              for (const { id } of charges.ofSource({
+                type: MANUAL_SALE,
+                id: work,
+              }))
+                charges.cancel(id, why);
+            },
+          },
+          cancelWork: (client, said, work) =>
+            cancelWork(needFile(world, client).account_id, said, work),
+          stock,
+        }),
       };
       registerOutputs(world, accounts);
       registerCareOutputs(world, { calendar, encounters, plans }, operations);
       registerMoneyOutputs(world);
-      registerInvoiceOutputs(world, { accounts, invoices });
+      registerInvoiceOutputs(world, invoices);
       world.outputs.install();
       return operations;
     },

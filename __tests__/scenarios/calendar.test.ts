@@ -102,7 +102,6 @@ describe("an appointment", () => {
     const who = { ...base, client: clinic.ayse.id };
     const wrong: Values[] = [
       base,
-      who,
       { ...who, staff: clinic.doctor.id, kind: "home_visit" },
       { ...who, staff: clinic.doctor.id, kind: "overnight" },
       { ...who, staff: clinic.doctor.id, endsAt: at("09:00") },
@@ -158,15 +157,15 @@ describe("an appointment", () => {
       resources: [clinic.room.id],
     });
     expect(clinic.open(id).holds.map(({ name }) => name)).toEqual(["Oda 1"]);
-    expect(
-      refused(clinic, "calendar.book", {
-        appointment: id,
-        client: clinic.client("Başka Biri").id,
-        service: clinic.service.id,
-        staff: clinic.doctor.id,
-        startsAt: at("15:00"),
-      })
-    ).toBe("INVALID");
+    const other = clinic.client("Başka Biri").id;
+    clinic.call("calendar.book", {
+      appointment: id,
+      client: other,
+      service: clinic.service.id,
+      staff: clinic.doctor.id,
+      startsAt: at("15:00"),
+    });
+    expect(clinic.get("calendar.appointment", id)["client"]).toBe(other);
   });
 
   test("goes through its day and can be taken back", () => {

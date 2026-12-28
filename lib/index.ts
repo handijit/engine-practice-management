@@ -16,6 +16,8 @@ export {
 export type { ConsentDraft } from "./shared/consent-texts";
 export { PROCEDURE_TOPICS, RISKS } from "./shared/procedure-consent";
 export type { ProcedureTopic } from "./shared/procedure-consent";
+export { barFigure, barReason, DEFAULT_BAR } from "./shared/bar";
+export type { BarFigure, BarFigureId, BarKind } from "./shared/bar";
 export { practiceError } from "./shared/errors";
 export {
   DEFAULT_VAT_RATE,
@@ -130,6 +132,7 @@ export {
   PAYMENT_KINDS,
   PAYMENT_STATUSES,
 } from "./shared/records/billing";
+export { lowerText } from "./shared/lower-text";
 export { omit } from "./shared/omit";
 export { unitText } from "./shared/unit-text";
 export {

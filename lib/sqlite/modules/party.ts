@@ -1,4 +1,9 @@
-import type { AccountId, Contact, ContactId } from "@handijitcom/domain-party";
+import type {
+  AccountId,
+  Contact,
+  ContactId,
+  PhoneOwner,
+} from "@handijitcom/domain-party";
 import { createStore } from "@handijitcom/data/sqlite";
 import {
   ANIMAL,
@@ -25,7 +30,7 @@ import { z } from "zod";
 
 import type { PracticeAccounts } from "../account";
 import type { TimelineEntry } from "../hooks";
-import { day, id } from "../input";
+import { answers, day, id } from "../input";
 import {
   animalRecord,
   clientRecord,
@@ -33,6 +38,7 @@ import {
   dossierRecord,
   groupRecord,
   institutionRecord,
+  isFileInUse,
   ownerRecord,
   relationRecord,
 } from "../party-records";
@@ -46,6 +52,9 @@ const values = z.record(z.string(), z.unknown());
 
 /** The end of time in ISO 8601: the newest entries come first. */
 const NOW_OR_LATER = "9998-12-31T23:59:59.999Z";
+
+/** What one read of the debtors gives at most. */
+const MOST_DEBTORS = 2000;
 
 /** `party`: the files, whom they are tied to, who pays, and one file made of two. */
 const partyModule = (
@@ -68,10 +77,27 @@ const partyModule = (
       return saved;
     },
   });
+  /** Nobody waits for the deceased: their hours and their calls end with the word. */
+  const minded = (record: RecordService): RecordService => ({
+    ...record,
+    save: (save, previous) => {
+      const wasDeceased = previous?.["client_status"] === "deceased";
+      const saved = record.save(save, previous);
+      const isDeceased = files.require(saved)["status"] === "deceased";
+      if (isDeceased !== wasDeceased)
+        hooks.events.emit({
+          type: isDeceased
+            ? "practice.client.deceased"
+            : "practice.client.living",
+          clientId: saved,
+        });
+      return saved;
+    },
+  });
   const records = {
-    ...bridge(CLIENT, followed(clientRecord(world))),
+    ...bridge(CLIENT, minded(followed(clientRecord(world)))),
     ...bridge(OWNER, followed(ownerRecord(world))),
-    ...bridge(ANIMAL, followed(animalRecord(world))),
+    ...bridge(ANIMAL, minded(followed(animalRecord(world)))),
     ...bridge(INSTITUTION, followed(institutionRecord(world))),
     ...bridge(DOSSIER, dossierRecord(world)),
     ...bridge(RELATION, followed(relationRecord(world))),
@@ -121,6 +147,32 @@ const partyModule = (
       .save({ id: null, version: null, values: checked.values }, null);
   };
 
+  const ownerOf = ({
+    name,
+    phone,
+  }: Readonly<Record<string, unknown>>): PhoneOwner | null =>
+    typeof phone !== "string" || phone === ""
+      ? null
+      : party.contacts.phoneOwner(phone, { name: String(name ?? "") });
+  /** The same person opened twice has two accounts: asked before it is written. */
+  const askSame = (
+    typed: Readonly<Record<string, unknown>>,
+    isOwner: boolean
+  ): void => {
+    const known = ownerOf(typed);
+    if (known === null || (!isOwner && !known.sameName)) return;
+    const { id: contact, name, roles } = known.contact;
+    const file = isOwner ? null : services.clientOf(contact);
+    if (isOwner ? !roles.includes("owner") : file === null) return;
+    throw new EngineError(
+      isOwner
+        ? `Bu telefon ${name} adına kayıtlı. Onun hayvanıysa listeden seçin. Ayrı bir kişi olarak kaydedilsin mi?`
+        : `Bu ad ve telefonla bir dosya var: ${name}. Yine de yeni dosya açılsın mı?`,
+      "CONFLICT",
+      { details: { accept: "same_phone" } }
+    );
+  };
+
   return {
     ...records,
     ...operationTable(operations, "party", {
@@ -138,9 +190,12 @@ const partyModule = (
             .object({ notice: id, channel: z.enum(["signature", "verbal"]) })
             .nullable()
             .default(null),
+          accept: answers,
         }),
         undo: "Dosya açıldı",
-        run: ({ client, owner, relation, coverage, told }) => {
+        run: ({ accept, client, owner, relation, coverage, told }) => {
+          if (typeof owner !== "string" && !accept.includes("same_phone"))
+            askSame(owner ?? client, owner !== null);
           const file =
             owner === null
               ? added(CLIENT, client)
@@ -191,6 +246,7 @@ const partyModule = (
                 ? null
                 : { account: payer.id, name: contactOf(payer.contactId).name },
             accountId,
+            isEmpty: !isFileInUse(world, client, own.id),
             account: account.state(accountId),
             primaryStaff: staffNameOf(
               world,
@@ -237,6 +293,22 @@ const partyModule = (
             rows: entries.slice(0, limit),
             hasMore: entries.length > limit,
           };
+        },
+      }),
+      /** The owners a new one's phone is already written for. */
+      "party.owner.find": operation({
+        input: z.object({ phone: z.string() }),
+        run: ({ phone }) => {
+          const known = ownerOf({ phone });
+          return known === null
+            ? []
+            : [
+                {
+                  id: known.contact.id,
+                  name: known.contact.name,
+                  phone: known.contact.phoneE164,
+                },
+              ];
         },
       }),
       "party.duplicates.find": operation({
@@ -414,19 +486,50 @@ const partyModule = (
         input: z.object({
           search: z.string().default(""),
           overdue: z.boolean().default(false),
+          /** False: people only; what the institutions owe is read on their own page. */
+          institutions: z.boolean().default(true),
           offset: z.number().int().min(0).default(0),
           limit: z.number().int().min(1).max(500).default(100),
         }),
-        run: ({ search, overdue, offset, limit }) => {
-          const page = party.ledger.debtors({
-            today: clock.today(),
-            search,
-            overdueOnly: overdue,
-            offset,
-            limit,
-          });
+        run: ({ search, overdue, institutions, offset, limit }) => {
+          const read = (from: number, count: number) =>
+            party.ledger.debtors({
+              today: clock.today(),
+              search,
+              overdueOnly: overdue,
+              offset: from,
+              limit: count,
+            });
+          const people = () => {
+            const owing = new Set(
+              (
+                data.db
+                  .prepare(
+                    `SELECT c.id AS id FROM party_contact c JOIN json_each(c.roles) r
+                     WHERE r.value = 'institution' AND c.deleted_at IS NULL`
+                  )
+                  .all() as { id: string }[]
+              ).map((row) => row.id)
+            );
+            const rows: ReturnType<typeof read>["rows"][number][] = [];
+            for (let from = 0, total = 1; from < total; from += MOST_DEBTORS) {
+              const part = read(from, MOST_DEBTORS);
+              total = part.total;
+              rows.push(
+                ...part.rows.filter((row) => !owing.has(row.contactId))
+              );
+            }
+            return {
+              total: rows.length,
+              amount: rows.reduce((sum, { balance }) => sum + balance, 0),
+              rows: rows.slice(offset, offset + limit),
+            };
+          };
+          const page = institutions ? read(offset, limit) : people();
           return {
             total: page.total,
+            /** What the people of the list owe together; null when institutions stand in it. */
+            amount: "amount" in page ? page.amount : null,
             rows: page.rows.map((row) => {
               const contact = contactOf(row.contactId);
               return {

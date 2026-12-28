@@ -21,6 +21,12 @@ const ENCOUNTER = defineRecord({
   terms: { one: "encounter", many: "encounter.plural" },
   fields: {
     date: { kind: "date", label: "Tarih", readOnly: true },
+    started_at: { kind: "text", label: "Başladı", readOnly: true },
+    services: {
+      kind: "text",
+      label: { term: "service.plural" },
+      readOnly: true,
+    },
     client: { ...CLIENT_REF, readOnly: true },
     staff: { ...STAFF_REF, readOnly: true },
     encounter_kind: { kind: "text", label: "Tür", readOnly: true },

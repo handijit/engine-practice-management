@@ -137,6 +137,13 @@ type PracticeEncounters = {
       readonly next?: Omit<Booking, "client" | "group"> | null | undefined;
     }
   ) => { readonly appointment: string | null };
+  /**
+   * Pays a service of a finished encounter with rights that were given after it (a report entered
+   * late): how many they covered; the client owes the rest. The note stays as it is, locked or not.
+   */
+  readonly cover: (id: string, service: string, reason: string) => number;
+  /** Gives back what an institution's right paid of it; `cover` says who pays it instead. */
+  readonly release: (id: string, service: string, reason: string) => boolean;
   readonly reopen: (id: string, reason: string) => void;
   /** A finished one is opened first: its charges, rights and supplies go back with it. */
   readonly cancel: (id: string, reason: string) => void;
@@ -559,6 +566,71 @@ const createEncounters = (
     };
   };
 
+  /** Writes how a finished encounter's service was paid, without opening it. */
+  const settleLine = (
+    row: EncounterRow,
+    service: string,
+    paid: { readonly covered: number; readonly given: number },
+    reason: string
+  ): void => {
+    table.update(
+      row.id,
+      row.version,
+      {
+        services_json: servicesOf(row).map((each) =>
+          each.service === service ? { ...each, ...paid } : each
+        ),
+      },
+      { reason }
+    );
+  };
+  const release: PracticeEncounters["release"] = (id, service, reason) => {
+    const row = need(id);
+    const line = servicesOf(row).find((each) => each.service === service);
+    if (row.status !== "closed" || line === undefined || line.given === 0)
+      return false;
+    rights.giveBack(row.client_id, service, sourceOf(id));
+    settleLine(row, service, { covered: 0, given: 0 }, reason);
+    hooks.events.emit({
+      type: "practice.encounter.released",
+      encounterId: id,
+      service,
+      reason,
+    });
+    return true;
+  };
+  const cover: PracticeEncounters["cover"] = (id, service, reason) => {
+    const row = need(id);
+    const line = servicesOf(row).find((each) => each.service === service);
+    if (
+      row.status !== "closed" ||
+      line === undefined ||
+      line.planItem !== null ||
+      line.covered + line.charged > 0
+    )
+      return 0;
+    const used = rights.use({
+      client: row.client_id,
+      service,
+      quantity: line.quantity,
+      on: row.seen_on,
+      source: sourceOf(id),
+    });
+    settleLine(row, service, used, reason);
+    hooks.events.emit({
+      type: "practice.encounter.covered",
+      encounterId: id,
+      clientId: row.client_id,
+      staffId: row.staff_id,
+      on: row.seen_on,
+      service,
+      quantity: line.quantity,
+      ...used,
+      reason,
+    });
+    return used.covered;
+  };
+
   const reopen: PracticeEncounters["reopen"] = (id, reason) => {
     const row = need(id);
     if (row.status !== "closed")
@@ -606,7 +678,12 @@ const createEncounters = (
   const cancel: PracticeEncounters["cancel"] = (id, reason) => {
     if (need(id).status === "closed") reopen(id, reason);
     const row = needOpen(id);
-    table.update(id, row.version, { status: "cancelled" }, { reason });
+    table.update(
+      id,
+      row.version,
+      { status: "cancelled", cancelled_on: clock.today() },
+      { reason }
+    );
     hooks.events.emit({
       type: "practice.encounter.cancelled",
       encounterId: id,
@@ -630,7 +707,7 @@ const createEncounters = (
         "WRONG_STATUS",
         "Bu randevu için başka bir görüşme açılmış; önce onu iptal edin."
       );
-    table.update(id, row.version, { status: "open" });
+    table.update(id, row.version, { status: "open", cancelled_on: null });
   };
 
   const addendum: PracticeEncounters["addendum"] = ({
@@ -660,6 +737,8 @@ const createEncounters = (
     save,
     saveShared,
     close,
+    cover,
+    release,
     reopen,
     cancel,
     restore,

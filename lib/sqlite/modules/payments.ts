@@ -90,6 +90,13 @@ const paymentRecord = ({ data }: PracticeWorld): RecordService => {
   );
 };
 
+/** What a client's account and history call the money that came and went. */
+const MONEY_NAMES: Readonly<Record<string, string>> = {
+  collection: "Tahsilat",
+  down_payment: "Kapora",
+  refund: "Para iadesi",
+};
+
 const instalmentRecord = ({ clock, data }: PracticeWorld): RecordService => {
   const open = `COALESCE((SELECT o.open_amount FROM party_open_item o
     WHERE o.movement_id = a.party_movement_id), 0)`;
@@ -141,6 +148,18 @@ const paymentsModule = (
     return { id: payment, number };
   };
 
+  hooks.statementSources.set("treasury.movement", (payment, { isReversal }) => {
+    const row = money.movement(payment);
+    const isPaid = row.kind === "payment";
+    const name = isPaid ? "Ödeme" : (MONEY_NAMES[row.kind] ?? "Tahsilat");
+    const number = row.number ?? "";
+    return {
+      document: isPaid ? "payment" : "collection",
+      documentId: row.id,
+      number,
+      label: takenBack([name, number].filter(Boolean).join(" "), isReversal),
+    };
+  });
   hooks.statementSources.set(ACCRUAL_TYPE, (accrual, { isReversal }) => {
     const { plan, label } = instalments.labelOf(accrual);
     return {
@@ -172,11 +191,7 @@ const paymentsModule = (
       ).map(({ kind, number, ...entry }) => ({
         ...entry,
         kind: "payment",
-        title: {
-          collection: "Tahsilat",
-          down_payment: "Kapora",
-          refund: "İade",
-        }[kind],
+        title: MONEY_NAMES[kind] as string,
         detail: number,
       })),
   });
@@ -289,22 +304,27 @@ const paymentsModule = (
         run: ({ payment }) => {
           const row = money.movement(payment);
           const isBack = isGivenBack(row);
+          const refundable = isBack ? 0 : money.refundable(payment);
+          const paid = ledger
+            .allocations(row.partyMovementId as never)
+            .map(({ amount, debitId }) => ({ debt: debitId, amount }));
+          const unspent =
+            refundable - paid.reduce((sum, { amount }) => sum + amount, 0);
           return {
             id: row.id,
             number: row.number,
             kind: isBack ? "refund" : row.kind,
             method: row.method,
             amount: row.amount,
-            refundable: isBack ? 0 : money.refundable(payment),
+            refundable,
+            unspent: unspent > 0 ? unspent : null,
             date: row.date,
             payer: row.partyName,
             account: row.partyAccountId,
             note: row.description,
             isTakenBack: row.reversedBy !== null || row.takenBackBy !== null,
             canTakeBack: money.canTakeBack(payment),
-            paid: ledger
-              .allocations(row.partyMovementId as never)
-              .map(({ amount, debitId }) => ({ debt: debitId, amount })),
+            paid,
           };
         },
       }),

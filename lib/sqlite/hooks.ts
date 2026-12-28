@@ -33,6 +33,11 @@ type PracticeEvent =
       readonly fromId: string;
       readonly toId: string;
     }
+  /** A file was written deceased, or that was a mistake and is taken back. */
+  | {
+      readonly type: "practice.client.deceased" | "practice.client.living";
+      readonly clientId: string;
+    }
   /** A consent was taken back: a later module stops what rested on it. */
   | {
       readonly type: "practice.consent.withdrawn";
@@ -128,11 +133,20 @@ type PracticeEvent =
       readonly cancelClass: "late" | "on_time";
       readonly on: string;
     }
+  /** It was given to the wrong person: the right one has it now. */
+  | {
+      readonly type: "practice.appointment.reassigned";
+      readonly appointmentId: string;
+      readonly from: string;
+      readonly to: string;
+      readonly startsAt: string;
+    }
   /** A cancelled appointment stands again, at its own hour. */
   | {
       readonly type: "practice.appointment.restored";
       readonly appointmentId: string;
       readonly clientIds: readonly string[];
+      readonly startsAt: string;
     }
   | {
       readonly type: "practice.appointment.no_show";
@@ -241,6 +255,27 @@ type PracticeEvent =
       readonly usageId: string;
       readonly reason: string;
     }
+  /** Rights given later cover so many of a finished encounter's service; the client owes the rest. */
+  | {
+      readonly type: "practice.encounter.covered";
+      readonly encounterId: string;
+      readonly clientId: string;
+      readonly staffId: string;
+      readonly on: string;
+      readonly service: string;
+      readonly quantity: number;
+      readonly covered: number;
+      /** How many of them an institution gave: they are charged to it. */
+      readonly given: number;
+      readonly reason: string;
+    }
+  /** What an institution's right had paid of it is given back, to be paid anew. */
+  | {
+      readonly type: "practice.encounter.released";
+      readonly encounterId: string;
+      readonly service: string;
+      readonly reason: string;
+    }
   | {
       readonly type: "practice.encounter.reopened";
       readonly encounterId: string;
@@ -330,6 +365,14 @@ type PracticeHooks = {
   readonly disposalHolds: ((clientId: string) => string | null)[];
   /** How much a sector wrote in a plan (a diet's lines): an empty one is not given to anybody. */
   readonly planContent: ((planId: string) => number)[];
+  /** What looks forgotten in a plan of the sector's own content: asked before it is given. */
+  readonly planConcerns: ((planId: string) => string | null)[];
+  /** Refuses what cannot be planned (a filling of a tooth there is not). */
+  readonly planItemRules: ((item: {
+    readonly clientId: string;
+    readonly service: string;
+    readonly area: string;
+  }) => void)[];
   /** What a charged work cost outside (a laboratory's bill), by its charge, in kuruş. */
   readonly workCost: ((chargeId: string) => number)[];
   /** How many of a service were charged when the client was admitted. */
@@ -359,6 +402,8 @@ const createHooks = (events: EventBus): PracticeHooks => ({
   statementSources: new Map(),
   disposalHolds: [],
   planContent: [],
+  planConcerns: [],
+  planItemRules: [],
   workCost: [],
   chargedAtDesk: [],
   chargedFor: [],

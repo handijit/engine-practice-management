@@ -9,7 +9,6 @@ import {
   formatMoney,
   Select,
   Text,
-  Textarea,
   toast,
 } from "@handijitcom/ui";
 import type { ReactElement } from "react";
@@ -18,12 +17,12 @@ import { useState } from "react";
 import {
   ListProblem,
   RecordChoice,
-  unfilled,
   useEngine,
   useLoadOf,
   useSave,
 } from "../kit";
 import type { Named } from "../kit";
+import { CancelDialog } from "./cancel";
 import type { Route } from "../routes";
 
 type Waiting = {
@@ -174,8 +173,6 @@ const InvoiceReturnDialog = ({
 }): ReactElement => {
   const { call } = useEngine();
   const [left, setLeft] = useState<readonly string[]>([]);
-  const [reason, setReason] = useState("");
-  const save = useSave(["charges", "reason"]);
   const open = useLoad(
     () =>
       call<{ readonly returnable: readonly Omit<Waiting, "on">[] }>(
@@ -185,69 +182,42 @@ const InvoiceReturnDialog = ({
     [invoice]
   );
   const rows = open.data?.returnable ?? [];
-  const back = rows.filter(({ charge }) => !left.includes(charge));
   return (
-    <WriteFormDialog
-      isOpen
-      onClose={onClose}
+    <CancelDialog
       title="Faturayı iade et"
       description="İade faturası kesilir ve iade edilen ücretlerin borcu kalkar."
       submitLabel="İade faturasını kes"
-      isSubmitting={save.isSaving}
-      isDirty={reason !== "" || left.length > 0}
-      error={save.error}
       reads={[open]}
-      onSubmit={async () => {
-        const isDone = await save.run(
-          () =>
-            call("billing.invoice.return", {
-              invoice,
-              charges:
-                left.length === 0 ? null : back.map(({ charge }) => charge),
-              reason,
-            }),
-          [
-            ...(back.length === 0
-              ? [{ field: "charges", message: "İade edilecek satırı seçin." }]
-              : []),
-            ...unfilled("reason", reason, "Nedenini yazın."),
-          ]
-        );
-        if (!isDone) return;
+      onClose={onClose}
+      onCancel={async (said) => {
+        await call("billing.invoice.return", {
+          invoice,
+          charges:
+            left.length === 0
+              ? null
+              : rows
+                  .filter(({ charge }) => !left.includes(charge))
+                  .map(({ charge }) => charge),
+          ...said,
+        });
         toast.success("İade faturası kesildi.");
         onDone();
       }}
-      size="standard"
       testId="invoice-return-dialog"
     >
-      <FormGrid>
-        <FormGridItem span={12}>
-          {rows.map((row) => (
-            <Checkbox
-              key={row.charge}
-              label={`${row.what} · ${formatMoney(row.amount)}`}
-              checked={!left.includes(row.charge)}
-              onChange={(event) =>
-                setLeft(toggled(left, row.charge, !event.target.checked))
-              }
-            />
-          ))}
-          <ListProblem text={save.fieldError("charges")} />
-        </FormGridItem>
-        <FormGridItem span={12}>
-          <Field label="Neden" isRequired error={save.fieldError("reason")}>
-            {(props) => (
-              <Textarea
-                {...props}
-                rows={2}
-                value={reason}
-                onChange={(event) => setReason(event.target.value)}
-              />
-            )}
-          </Field>
-        </FormGridItem>
-      </FormGrid>
-    </WriteFormDialog>
+      <FormGridItem span={12}>
+        {rows.map((row) => (
+          <Checkbox
+            key={row.charge}
+            label={`${row.what} · ${formatMoney(row.amount)}`}
+            checked={!left.includes(row.charge)}
+            onChange={(event) =>
+              setLeft(toggled(left, row.charge, !event.target.checked))
+            }
+          />
+        ))}
+      </FormGridItem>
+    </CancelDialog>
   );
 };
 

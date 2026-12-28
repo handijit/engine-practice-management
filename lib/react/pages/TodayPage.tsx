@@ -21,6 +21,7 @@ import { useState } from "react";
 import { closed } from "../cells";
 import { state, text } from "../columns";
 import { BookingDialog } from "../dialogs/booking";
+import { PricesDialog } from "../dialogs/prices";
 import { statusBadge, useEngine } from "../kit";
 import type { ClientRow, Page, Row } from "../kit";
 import { subjectOf } from "../menu";
@@ -66,10 +67,12 @@ const TodayPage = (): ReactElement => {
   const navigation = useNavigation<Route>();
   const slots = useSlots();
   const checklistSeen = useSeen("checklist");
+  const pricesSeen = useSeen("prices");
   const subject = subjectOf(profile);
   const files = `party.${subject}:list`;
   const [visit, setVisit] = useState<string | null>(null);
   const [isBooking, setBooking] = useState(false);
+  const [isPricing, setPricing] = useState(false);
   const today = { from: todayIso(), to: todayIso() };
   const hasReception = profile.isModuleOn("reception");
   /** Read only by a program that has the module. */
@@ -89,7 +92,7 @@ const TodayPage = (): ReactElement => {
           readAll<Row>(call, "calendar.appointment:list", {
             filters: {
               date: today,
-              status: ["planned", "confirmed", "arrived", "done"],
+              status: ["planned", "confirmed", "arrived", "done", "no_show"],
             },
             sort: { field: "date", direction: "asc" },
           }),
@@ -129,7 +132,7 @@ const TodayPage = (): ReactElement => {
         clients: () => call<Page<unknown>>(files, { limit: 1 }),
         staff: () => call<Page<unknown>>("staff.employee:list", { limit: 1 }),
         services: () =>
-          call<Page<unknown>>("services.service:list", { limit: 1 }),
+          call<Page<Row>>("services.service:list", { limit: 200 }),
         texts: () => call<Page<unknown>>("consent.notice:list", { limit: 1 }),
         company: () =>
           call<{ address: string | null; phone: string | null }>(
@@ -284,8 +287,11 @@ const TodayPage = (): ReactElement => {
       id: "services",
       label: "Hizmetlerinizi ve fiyatlarını yazın",
       hint: "Excel listeniz varsa Ayarlar › İçe ve dışa aktarma'dan alın.",
-      isDone: (data?.services?.total ?? 0) > 0,
-      onSelect: () => navigation.navigate({ view: "services" }),
+      // The program came with a price for each: they are the practice's own once it says so.
+      isDone:
+        pricesSeen.isSeen !== false ||
+        (data?.services?.rows ?? []).some(({ version }) => version > 1),
+      onSelect: () => setPricing(true),
     },
     {
       id: "client",
@@ -299,6 +305,14 @@ const TodayPage = (): ReactElement => {
     data !== null &&
     checklistSeen.isSeen === false &&
     checklist.some((item) => !item.isDone);
+  const steps = isStarting && (
+    <StartChecklist
+      items={checklist}
+      onDismiss={() => void checklistSeen.markSeen()}
+    />
+  );
+  // The day's appointments come before the first steps once there are any.
+  const isBusy = (data?.visits ?? []).length > 0;
   return (
     <>
       <HomePage
@@ -312,7 +326,9 @@ const TodayPage = (): ReactElement => {
           {
             id: "visits",
             label: "Bugünkü randevu",
-            count: data?.visits?.length ?? 0,
+            count: (data?.visits ?? []).filter(
+              (row) => row["appointment_status"] !== "no_show"
+            ).length,
             tone: "info",
             hint: "Takvimi aç",
             onOpen: () => navigation.navigate({ view: "calendar" }),
@@ -339,8 +355,14 @@ const TodayPage = (): ReactElement => {
             label: "Geciken ödeme",
             count: data?.late?.total ?? 0,
             tone: "danger",
+            // What only institutions owe is on their own page.
             onOpen: () =>
-              navigation.navigate({ view: "clients", tab: "debtors" }),
+              navigation.navigate(
+                data?.late?.rows.every(({ isInstitution }) => isInstitution) ===
+                  true && data.late.total > 0
+                  ? { view: "institutions" }
+                  : { view: "clients", tab: "debtors" }
+              ),
           },
           ...(slots.homeTiles ?? []),
         ]}
@@ -351,43 +373,47 @@ const TodayPage = (): ReactElement => {
           tip: "Gelenler, ödemesi gecikenler, yarım kalan formlar ve ön kayıtlar burada görünür.",
         }}
         aside={
-          <TableCard title="Bugünkü randevular">
-            <DataTable<Row>
-              label="Bugünkü randevular"
-              rows={[...(data?.visits ?? [])]}
-              getRowKey={(row) => row.id}
-              emptyMessage="Bugün randevu yok."
-              onRowActivate={(row) => setVisit(row.id)}
-              columns={closed("page", [
-                { ...text("time", "Saat"), isAlwaysVisible: true },
-                { ...text("who", term("client")), isAlwaysVisible: true },
-                {
-                  ...state(
-                    "appointment_status",
-                    APPOINTMENT_STATUSES,
-                    VISIT_TONES
-                  ),
-                  isAlwaysVisible: true,
-                },
-              ])}
-            />
-          </TableCard>
+          <>
+            <TableCard title="Bugünkü randevular">
+              <DataTable<Row>
+                label="Bugünkü randevular"
+                rows={[...(data?.visits ?? [])]}
+                getRowKey={(row) => row.id}
+                emptyMessage="Bugün randevu yok."
+                onRowActivate={(row) => setVisit(row.id)}
+                columns={closed("page", [
+                  { ...text("time", "Saat"), isAlwaysVisible: true },
+                  { ...text("who", term("client")), isAlwaysVisible: true },
+                  {
+                    ...state(
+                      "appointment_status",
+                      APPOINTMENT_STATUSES,
+                      VISIT_TONES
+                    ),
+                    isAlwaysVisible: true,
+                  },
+                ])}
+              />
+            </TableCard>
+            {isBusy && steps}
+          </>
         }
-        {...(isStarting
-          ? {
-              checklist: (
-                <StartChecklist
-                  items={checklist}
-                  onDismiss={() => void checklistSeen.markSeen()}
-                />
-              ),
-            }
-          : {})}
+        checklist={!isBusy && steps}
         isLoading={load.isLoading && data === null}
         error={load.error}
         onRetry={load.reload}
         testId="today"
       />
+      {isPricing && (
+        <PricesDialog
+          onClose={() => setPricing(false)}
+          onDone={async () => {
+            await pricesSeen.markSeen();
+            setPricing(false);
+            load.reload();
+          }}
+        />
+      )}
       {isBooking && (
         <BookingDialog
           ask={{}}

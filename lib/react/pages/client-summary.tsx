@@ -83,6 +83,8 @@ type Opened = {
   readonly nextControlOn?: string | null;
   readonly appointments?: readonly VisitLine[];
   readonly noShows?: number;
+  /** Nothing hangs on the file yet: one opened by mistake may go. */
+  readonly isEmpty: boolean;
   readonly followups?: readonly {
     readonly id: string;
     readonly kindLabel: string;
@@ -165,11 +167,15 @@ type Editing = {
 /** Özet: what must be known, who pays, the card, the relatives and the policies. */
 const SummaryTab = ({
   opened,
+  onEdit,
+  onVisit,
   onCustom,
   onConsents,
   onChanged,
 }: {
   readonly opened: Opened;
+  readonly onEdit: () => void;
+  readonly onVisit: (appointment: string) => void;
   readonly onCustom: () => void;
   readonly onConsents: () => void;
   readonly onChanged: () => void;
@@ -184,6 +190,7 @@ const SummaryTab = ({
   } | null>(null);
   const { client, contact, payer, relations, coverages, custom } = opened;
   const isAnimal = opened.kind === "animal";
+  const next = opened.appointments?.[0];
   const value = (label: string, content: ReactNode, span: 4 | 6 | 12 = 4) => (
     <FormGridItem span={span}>
       <ReadOnlyValue label={label} value={content} />
@@ -239,7 +246,18 @@ const SummaryTab = ({
           <ReadOnlyValue label="Borcu ödeyen" value={payer.name} />
         )}
       </ContentCard>
-      <ContentCard title="Bilgiler">
+      <ContentCard
+        title="Bilgiler"
+        actions={
+          <WriteButton
+            type="button"
+            variant={UIVariant.SECONDARY}
+            onClick={onEdit}
+          >
+            Düzenle
+          </WriteButton>
+        }
+      >
         <FormGrid>
           {isAnimal &&
             value(
@@ -284,9 +302,12 @@ const SummaryTab = ({
           )}
           {value(
             "Sıradaki randevu",
-            opened.appointments?.[0] === undefined
-              ? null
-              : `${whenText(opened.appointments[0].startsAt)} · ${opened.appointments[0].serviceName}`
+            next === undefined ? null : (
+              <Reference
+                text={`${whenText(next.startsAt)} · ${next.serviceName}`}
+                onOpen={() => onVisit(next.id)}
+              />
+            )
           )}
           {value(
             term("control.next"),

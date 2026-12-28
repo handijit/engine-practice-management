@@ -231,7 +231,14 @@ const write = (
   client: Row,
   on: string,
   items: readonly Values[]
-) => clinic.call("forms.measure.save", { client: client.id, on, items });
+) =>
+  clinic.call("forms.measure.save", {
+    client: client.id,
+    on,
+    items,
+    // Whether a value far from the last one is meant is asked elsewhere (`plainly-said`).
+    accept: ["unusual"],
+  });
 const valuesOf = (clinic: Practice, client: Row, code: string) =>
   measured(clinic, client)
     .filter((row) => row.code === code)
@@ -296,6 +303,8 @@ describe("what is measured", () => {
     expect(valuesOf(clinic, client, "bki")).toEqual([
       [DAY, 30],
       ["2026-11-01", 18.75],
+      // Somebody grown was as tall before the height was written.
+      ["2026-10-01", 20],
     ]);
     const rows = measured(clinic, client);
 

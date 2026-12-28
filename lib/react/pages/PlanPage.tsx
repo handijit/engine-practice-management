@@ -1,6 +1,10 @@
 import { closed, RecordTable } from "../cells";
 import { withAlertNote } from "../alert-note";
-import { formatDay, formatDateTime } from "@handijitcom/app-kit";
+import {
+  formatDay,
+  formatDateTime,
+  ProgramRefusalError,
+} from "@handijitcom/app-kit";
 import {
   ProgramRecordDialog,
   ReasonDialog,
@@ -115,6 +119,7 @@ type Dialog =
       /** The client said yes to these just now. */
       readonly accepts?: readonly Item[];
     }
+  | { readonly kind: "give"; readonly concerns: string }
   | { readonly kind: "goal"; readonly row: Row | null }
   | { readonly kind: "item"; readonly row: Item | null }
   | {
@@ -270,10 +275,27 @@ const PlanPage = ({
     onClick: () =>
       setDialog({ kind: "book", item: waiting[0], accepts: waiting }),
   };
+  /** Given at once, or after what looks forgotten in it was read and meant. */
+  const give = (accept: readonly string[]): Promise<void> =>
+    act(async () => {
+      try {
+        await call("plans.give", { plan: id, accept });
+      } catch (refusal) {
+        if (
+          !(refusal instanceof ProgramRefusalError) ||
+          refusal.details["accept"] !== "concerns"
+        )
+          throw refusal;
+        setDialog({ kind: "give", concerns: refusal.message });
+        return;
+      }
+      changed();
+      toast.success("Plan verildi.");
+    });
   const nextOfContent = isDraft
     ? {
         label: "Planı ver",
-        onClick: () => run("plans.give", { plan: id }, "Plan verildi."),
+        onClick: () => give([]),
       }
     : status === "in_progress"
       ? {
@@ -461,7 +483,7 @@ const PlanPage = ({
                     </>
                   )}
                   {isPriced && ` · ${formatMoney(plan.total)}`}
-                  {plan.revision > 1 && ` · ${String(plan.revision)}. sürüm`}
+                  {plan.revision > 1 && ` · ${String(plan.revision)}. hâli`}
                 </>
               ),
             })}
@@ -545,9 +567,20 @@ const PlanPage = ({
                               }
                             ),
                           ]
-                        : [opens("revise", "Yeni sürüm aç")]),
+                        : [opens("revise", "Planı değiştir")]),
                       ...(!isPriced && status === "in_progress"
                         ? [
+                            {
+                              id: "takeBack",
+                              label: "Vermeyi geri al",
+                              isWrite: true,
+                              onSelect: () =>
+                                run(
+                                  "plans.takeBack",
+                                  { plan: id },
+                                  "Plan yeniden düzenlenebilir; yanlışsa silebilirsiniz."
+                                ),
+                            },
                             {
                               id: "finish",
                               label: "Planı bitir",
@@ -606,7 +639,7 @@ const PlanPage = ({
                         const title =
                           name === ""
                             ? phases.length > 1
-                              ? "Fazı yazılmamış"
+                              ? "Grubu yazılmamış"
                               : "Kalemler"
                             : name;
                         return (
@@ -784,10 +817,10 @@ const PlanPage = ({
             : [
                 {
                   id: "revisions",
-                  label: "Sürümler",
+                  label: "Önceki hâlleri",
                   content: (
                     <DataTable<Revision>
-                      label="Sürümler"
+                      label="Planın hâlleri"
                       rows={[...revisions]}
                       getRowKey={(row) => row.id}
                       emptyMessage=""
@@ -797,9 +830,9 @@ const PlanPage = ({
                       columns={closed("log", [
                         {
                           key: "revision",
-                          label: "Sürüm",
+                          label: "Hangisi",
                           isAlwaysVisible: true,
-                          render: (row) => `${String(row.revision)}. sürüm`,
+                          render: (row) => `${String(row.revision)}. hâli`,
                         },
                         {
                           key: "at",
@@ -938,13 +971,13 @@ const PlanPage = ({
         />
       ) : opened.kind === "revise" ? (
         <ReasonDialog
-          title="Yeni sürüm açılsın mı?"
+          title="Plan değiştirilsin mi?"
           description={
             isPriced
-              ? "Bu sürüm olduğu gibi kalır; yapılan kalemler yeni sürüme geçer, ötekiler orada değiştirilir."
-              : "Bu sürüm olduğu gibi kalır; içi yeni sürüme kopyalanır ve orada değiştirilir."
+              ? "Planın bugünkü hâli saklanır. Yapılmış işler olduğu gibi kalır, ötekileri değiştirirsiniz."
+              : "Planın bugünkü hâli saklanır; değişiklikleri kopyasında yaparsınız."
           }
-          submitLabel="Yeni sürüm aç"
+          submitLabel="Planı değiştir"
           onClose={close}
           onSubmit={async (reason) => {
             const { id: made } = await call<{ id: string }>("plans.revise", {
@@ -955,6 +988,15 @@ const PlanPage = ({
             navigation.navigate({ view: "plan", id: made });
           }}
         />
+      ) : opened.kind === "give" ? (
+        <ConfirmDialog
+          isOpen
+          title="Plan böyle verilsin mi?"
+          description={opened.concerns}
+          confirmLabel="Böyle ver"
+          onClose={close}
+          onConfirm={() => give(["concerns"])}
+        />
       ) : (
         <ConfirmDialog
           isOpen
@@ -963,7 +1005,9 @@ const PlanPage = ({
           description={
             isPriced
               ? "Yalnız kalemi ve hedefi olmayan, sunulmamış plan silinir."
-              : "Henüz verilmemiş plan, içindekilerle birlikte silinir."
+              : plan.revision > 1
+                ? "Hazırladığınız değişiklik silinir; önceki plan yürürlüğe döner."
+                : "Henüz verilmemiş plan, içindekilerle birlikte silinir."
           }
           confirmLabel="Sil"
           onClose={close}

@@ -21,7 +21,14 @@ import { closed } from "../cells";
 import { RecordChoice, unfilled, useEngine, useSave } from "../kit";
 import type { Named } from "../kit";
 import { whenText } from "../visit";
-import { ANYONE, ChoiceField, TimeField, useHolders } from "./booking";
+import {
+  ANYONE,
+  ChoiceField,
+  StaffField,
+  TimeField,
+  useHolders,
+  useStaff,
+} from "./booking";
 
 type Clash = { readonly startsAt: string; readonly message: string };
 type Result = {
@@ -49,6 +56,32 @@ type WithinRight = {
   readonly until: string;
 };
 
+/** What of a reason tells only its day; the days are said beside it. */
+const DAY_WORDS =
+  /(?:Pazartesi|Salı|Çarşamba|Perşembe|Cuma|Cumartesi|Pazar)\s+|\s*\(\d{2}\.\d{2}\.\d{4}\)/gu;
+
+/** The refused hours, those of one reason on one line. */
+const together = (
+  clashes: readonly Clash[]
+): (Clash & { readonly at: string })[] => {
+  const groups = new Map<string, Clash[]>();
+  for (const clash of clashes) {
+    const reason = clash.message.replace(DAY_WORDS, "");
+    groups.set(reason, [...(groups.get(reason) ?? []), clash]);
+  }
+  const said = (at: string): string => (at === "" ? "–" : whenText(at));
+  return [...groups].map(([message, rows]) => {
+    const [first] = rows as [Clash];
+    return rows.length === 1
+      ? { ...first, at: said(first.startsAt) }
+      : {
+          startsAt: first.startsAt,
+          message,
+          at: `${String(rows.length)} randevu, ilki ${said(first.startsAt)}`,
+        };
+  });
+};
+
 /** Toplu randevu: one person's repeated hours, or one service for many files. */
 const SeriesDialog = ({
   client: given = null,
@@ -68,7 +101,7 @@ const SeriesDialog = ({
   const [client, setClient] = useState(given);
   const [clients, setClients] = useState<readonly Named[]>([]);
   const [service, setService] = useState(within?.service ?? null);
-  const [staff, setStaff] = useState(within?.staff ?? ANYONE);
+  const [staff, setStaff] = useStaff(holders.staff, within?.staff ?? null);
   const [place, setPlace] = useState(ANYONE);
   const [from, setFrom] = useState(today);
   const [to, setTo] = useState(within?.until ?? "");
@@ -102,17 +135,16 @@ const SeriesDialog = ({
           </Button>
         }
       >
-        <DataTable<Clash>
+        <DataTable<Clash & { readonly at: string }>
           label="Verilemeyenler"
-          rows={[...result.clashes]}
+          rows={together(result.clashes)}
           getRowKey={(row) => `${row.startsAt}:${row.message}`}
           columns={closed("log", [
             {
               key: "at",
               label: "Verilemeyen",
               isAlwaysVisible: true,
-              render: (row) =>
-                row.startsAt === "" ? "–" : whenText(row.startsAt),
+              render: (row) => row.at,
             },
             {
               key: "why",
@@ -131,7 +163,7 @@ const SeriesDialog = ({
         ? await call<Result>("calendar.bookSeries", {
             client: client?.id,
             service: service?.id,
-            staff: staff === ANYONE ? null : staff,
+            staff: staff?.id ?? null,
             ...(place === ANYONE ? {} : { resources: [place] }),
             from,
             time,
@@ -143,7 +175,7 @@ const SeriesDialog = ({
         : await call<Result>("calendar.bookBatch", {
             clients: clients.map(({ id }) => id),
             service: service?.id,
-            staff: staff === ANYONE ? null : staff,
+            staff: staff?.id ?? null,
             from,
             to,
           });
@@ -152,7 +184,7 @@ const SeriesDialog = ({
       ...(isOne
         ? [
             ...unfilled("client", client?.id ?? "", "Dosyayı seçin."),
-            ...unfilled("staff", staff, `${term("staff")} seçin.`),
+            ...unfilled("staff", staff?.id ?? "", `${term("staff")} seçin.`),
             ...unfilled("time", time, "Saati yazın."),
             ...(within === undefined
               ? [
@@ -288,12 +320,9 @@ const SeriesDialog = ({
           />
         </FormGridItem>
         <FormGridItem span={6}>
-          <ChoiceField
-            label={term("staff")}
-            options={holders.staff}
+          <StaffField
             value={staff}
             onChange={setStaff}
-            none={isOne ? "Seçin" : "Fark etmez"}
             isRequired={isOne}
             error={save.fieldError("staff")}
           />

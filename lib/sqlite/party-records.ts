@@ -58,19 +58,24 @@ const RELATIVE_NUMBERS = `COALESCE((SELECT group_concat('0' || n || ' ' || n || 
   || substr(n, 9) || ' ' || substr(n, 7), ' ')
   FROM (SELECT substr(r.phone_e164, 4) AS n FROM ${RELATIVES} AND r.phone_e164 LIKE '+90%')), '')`;
 
+const isFileInUse = (
+  { hooks, services }: Pick<PracticeWorld, "hooks" | "services">,
+  clientId: string,
+  contactId: string
+): boolean =>
+  services.isFileUsed(clientId) ||
+  hooks.fileUses.some((isUsed) => isUsed(clientId, contactId));
+
 /** A file with something in it stays: it is made passive, or destroyed with its record. */
 const refuseUsedFile = (
   { hooks, services }: PracticeWorld,
   clientId: string,
   contactId: string
 ): void => {
-  if (
-    services.isFileUsed(clientId) ||
-    hooks.fileUses.some((isUsed) => isUsed(clientId, contactId))
-  )
+  if (isFileInUse({ hooks, services }, clientId, contactId))
     throw practiceError(
       "BLOCKED",
-      "Dosyasında kayıt var. Durumunu Pasif yapın; kaydı yok etmek için Saklama ve imha'yı kullanın."
+      "Dosyasında kayıt var. Durumunu Pasif yapın; kaydı yok etmek için Diğer işlemler › Kişisel veriyi imha et'i kullanın."
     );
 };
 
@@ -100,7 +105,7 @@ const clientRecord = (world: PracticeWorld): RecordService => {
       save: ({ accountId, contactId }, { values }, previous) => {
         const { name } = party.contacts.get(contactId) as Contact;
         const columns = {
-          ...fileColumns(values),
+          ...fileColumns(values, clock.today()),
           ...(Object.hasOwn(values, "file_no") || previous === null
             ? numbers.columns(values["file_no"], previous as never)
             : {}),
@@ -232,7 +237,8 @@ const animalRecord = (world: PracticeWorld): RecordService => {
               "color",
               "passport_no",
             ].map((field) => [field, value(field)])
-          )
+          ),
+          clock.today()
         ),
         ...numbers.columns(value("file_no"), previous as never),
         ...(previous === null
@@ -674,6 +680,7 @@ export {
   dossierRecord,
   groupRecord,
   institutionRecord,
+  isFileInUse,
   ownerRecord,
   relationRecord,
 };

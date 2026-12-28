@@ -782,7 +782,7 @@ const EncounterPage = ({ id }: { readonly id: string }): ReactElement => {
           ...(profile.hasMedicines
             ? [paper("Reçete notunu yazdır", "prescription-note")]
             : []),
-          paper("Seans föyünü yazdır", "session-sheet"),
+          paper(`${term("encounter")} föyünü yazdır`, "session-sheet"),
           ...(encounter.status === "cancelled"
             ? []
             : (slots.encounterActions ?? []).map((each) =>

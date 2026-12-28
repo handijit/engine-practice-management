@@ -21,6 +21,8 @@ type Payment = {
   readonly method: string;
   readonly amount: number;
   readonly refundable: number;
+  /** What of it paid nothing yet; null: all of it paid a debt. */
+  readonly unspent: number | null;
   readonly date: string;
   readonly payer: string | null;
   readonly account: string;
@@ -122,6 +124,7 @@ const PaymentDrawer = ({
         <RefundDialog
           payment={id}
           refundable={payment.refundable}
+          first={payment.unspent ?? payment.refundable}
           onClose={close}
           onRefunded={done}
         />

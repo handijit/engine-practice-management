@@ -26,6 +26,30 @@ describe("a program on the engine", () => {
     expect(program.isModuleOn("unknown")).toBe(false);
   });
 
+  it("shows the day and the money under its pages, and no figure without a list", () => {
+    expect(definePracticeProgram(SPEC).bar).toEqual([
+      "visits",
+      "receivable",
+      "cash",
+      "bank",
+    ]);
+    for (const [bar, without] of [
+      [["critical"], "stock"],
+      [["waiting"], "reception"],
+      [["calls:vaccine"], ""],
+      [["profit"], ""],
+    ] as const)
+      expect(() =>
+        definePracticeProgram({
+          ...SPEC,
+          bar: bar as never,
+          modules: MODULE_LIST.filter(
+            (module) => module !== without && module !== "labwork"
+          ),
+        })
+      ).toThrow("has no list for the figure");
+  });
+
   it("refuses a module set that lacks what one of its modules needs", () => {
     expect(() =>
       definePracticeProgram({

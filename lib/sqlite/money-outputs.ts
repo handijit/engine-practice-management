@@ -18,6 +18,7 @@ const SENTENCES: Readonly<Record<string, string>> = {
 
 /** The papers of money: a receipt and a day's end. The look is domain-treasury's. */
 const registerMoneyOutputs = ({
+  data,
   outputs,
   services: { treasury },
 }: PracticeWorld): void => {
@@ -46,13 +47,23 @@ const registerMoneyOutputs = ({
     frozen: () => true,
     live: (id) => receiptLiveData(treasury.receiptData(id as never)),
   });
+  const keptBefore = data.db.prepare(
+    `SELECT 1 FROM doctemplate_print WHERE output = 'cash-close' AND record_id = ? AND document = ''
+       AND created_at < ? AND deleted_at IS NULL`
+  );
   outputs.register({
     code: "cash-close",
     layouts: { A4: templates.closing, "receipt-80": templates.closingRoll },
     data: (id, company) =>
       sessionPrintData(treasury.sessionSummary(id as never), { company }),
-    frozen: (id) =>
-      treasury.sessionSummary(id as never).session.status === "closed",
+    frozen: (id) => {
+      const { closedAt, status } = treasury.sessionSummary(id as never).session;
+      if (status !== "closed") return false;
+      // Ended once more after it was opened again, the day has a paper of its own.
+      return keptBefore.get(id, closedAt) === undefined
+        ? true
+        : (closedAt as string);
+    },
   });
 };
 

@@ -1,3 +1,4 @@
+import { lowerText } from "@handijitcom/engine-practice-management";
 import { tourTargets } from "@handijitcom/app-kit/react";
 import type { GuidedTour } from "@handijitcom/app-kit/react";
 import type { PracticeProgramDefinition } from "@handijitcom/engine-practice-management";
@@ -10,8 +11,6 @@ const { action, listRow, menu, search, tab } = tourTargets;
 
 type MenuId = PracticeProgramDefinition["menu"][number];
 
-const lower = (text: string): string => text.toLocaleLowerCase("tr-TR");
-
 /**
  * The guided tours (TASARIM section 11) in the program's own words: the general one first, which
  * the first start offers and which stops at every item of the sidebar, then one for each main task (ux section 3). A tour of a menu item the
@@ -23,8 +22,8 @@ const toursOf = (
 ): readonly GuidedTour<Route>[] => {
   const { term } = program;
   const subject = subjectOf(program);
-  const one = lower(term(subject));
-  const work = lower(term("encounter"));
+  const one = lowerText(term(subject));
+  const work = lowerText(term("encounter"));
   const items = menuOf(program, pages);
   const has = (id: MenuId): boolean => program.menu.includes(id);
   /** What the general tour says at each menu item; it stops at every one the program has. */
@@ -274,7 +273,7 @@ const toursOf = (
           id: "search",
           target: search(`${searchTextOf(program)} ara`),
           title: "Her yerden arayın",
-          content: `Adın birkaç harfi, telefon ya da dosya numarası yeter. Sayfanın başında borç, sekmelerinde geçmiş ${lower(term("encounter.plural"))} ve ödemeler durur.`,
+          content: `Adın birkaç harfi, telefon ya da dosya numarası yeter. Sayfanın başında borç, sekmelerinde geçmiş ${lowerText(term("encounter.plural"))} ve ödemeler durur.`,
           route: { view: "today" },
         },
       ],

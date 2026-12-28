@@ -23,9 +23,42 @@ All notable changes to this package are documented here. The format follows
 - Money above the debt, and cash the till does not have, are questions; the second press is the yes.
 - A plan's item that was accepted can be given up or decided again, and one written by mistake is deleted, with
   "Geri al"; the instalments follow (`plans.decide`: `undecided`).
+- "Fiyatlarınızı yazın": the ready services' prices are the practice's own before they are written to anybody.
+- An appointment is moved to another person, several are cancelled together, and somebody without a file is added where
+  the appointment is given. The only member of staff there is, is chosen. An hour that has passed is said.
+- A file opened by mistake is deleted while it is empty. "Vefat etti" closes the file's hours and calls, and is taken back.
+- What was sold comes back to the stock with its charge's cancellation. The last day end can be opened again. The usual
+  kinds of expense are ready.
+- A plan given by mistake is prepared again (`plans.takeBack`); a revision given up leaves the plan before it in force. A
+  sector says what looks forgotten in a plan before it is given (`hooks.planConcerns`) and refuses what cannot be planned
+  (`hooks.planItemRules`).
+- A height in metres is read in centimetres. A second value of a day, and a weight or height far from the last, are asked
+  about (`forms.measure.save`: `accept`).
+- "Randevusuz gelen" in the daily report.
+- For a sector's operations: `charges`, `cancelWork`, `sessions` (a session charged to the family passes to a report, and
+  back), `hours` and `stock`.
+- The figures of the strip under every page: a program names them (`definePracticeProgram`: `bar`) and `dashboard.bar`
+  reads each of the very list it opens. "Borçlular" says what is owed in all.
+- `lowerText`: a name inside a sentence keeps its abbreviations ("Yeni BEP").
 
 ### Changed
 
+- An account and an institution's statement open with everything there is, the newest first; the days are chosen when
+  wanted, one end alone too, and what was carried over is said only then (`billing.institution.statement`, `.print`:
+  `from` and `to` optional).
+- In an account's statement, on paper and in Excel, work paid in instalments stands on its own day at its own amount.
+  The move of its debt to the instalments and back, which adds up to nothing, is not shown; a price that changed is. The
+  instalments still to be paid have a table of their own under it: day, amount, paid, left.
+- No invoice says what its account owes from before; the account's statement does. An invoice printed until now is
+  printed again as it was (`accountLineOf` is gone).
+- A month without a commission says where the rate is written: "Personel › Kurallar".
+- "Borçlular" of the clients' page is of people; institutions are on their own (`party.account.debtors`: `institutions`).
+- One "Bilgileri düzenle" on a file, its contact details with it. Appointments to come stand apart from the past ones.
+- A plan is changed with "Planı değiştir"; "sürüm" and "faz" are no longer said. A plan agreed in part shows both sums.
+- Today's appointments stand above the first steps. "Gelmedi" stays in the day's list.
+- Refused hours of a series with the same reason are one line.
+- A laboratory's work is tied to the plan's only open item by itself, and says what it means when it is tied to none.
+- The session sheet is called by the program's own word ("Muayene föyü").
 - A collection suggests what is owed now, and pays it before the instalments of the months to come.
 - The instalments of a plan can be cancelled with payments made; the dialog says what stays owed.
 - An account shows what was cancelled and the line that took it back; the printed statement does not.
@@ -39,6 +72,9 @@ All notable changes to this package are documented here. The format follows
   nothing (migration step 9: `practice_encounter.supplies_json`).
 - The service an encounter is named after is offered when nothing else says what was done.
 - A price agreed again in a plan's new version changes the instalments and the debt too; they stayed at the old price.
+- Work whose debt its instalments wrote is not counted again in what an encounter's end says is owed.
+- An instalment plan given up goes back to the work's own debt on that day; the days between said that nothing was owed.
+- Nobody is called for the sessions left in a package that was cancelled.
 - A sold package goes with its instalments, and comes back at its whole price (`practice_charge.full_total`).
 
 ## [1.2.12] - 2026-12-28

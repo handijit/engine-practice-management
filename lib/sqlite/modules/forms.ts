@@ -45,7 +45,7 @@ import { z } from "zod";
 import { needFile } from "../client";
 import { checkScores, scoresOf } from "../form-scores";
 import type { ScoreRule } from "../form-scores";
-import { day, id } from "../input";
+import { answers, day, id } from "../input";
 import { createMeasurements } from "../measurements";
 import { PRACTICE_TABLE } from "../schema";
 import { everyRow } from "../every-row";
@@ -680,9 +680,15 @@ const formsModule = (world: PracticeWorld): OperationTable => {
             )
             .min(1, "En az bir ölçüm yazın.")
             .max(200),
+          accept: answers,
         }),
         undo: "Ölçüm yazıldı",
-        run: (input) => ({ ids: measurements.save(input) }),
+        run: ({ accept, ...input }) => ({
+          ids: measurements.save({
+            ...input,
+            items: measurements.check(input, accept),
+          }),
+        }),
       }),
       "forms.measure.remove": operation({
         input: versioned,

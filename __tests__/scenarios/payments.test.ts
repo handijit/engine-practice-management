@@ -475,6 +475,7 @@ describe("a payment plan", () => {
       DROP TABLE practice_plan_item_day;
       ALTER TABLE practice_charge_day DROP COLUMN staff_id;
       ALTER TABLE practice_encounter DROP COLUMN supplies_json;
+      ALTER TABLE practice_encounter DROP COLUMN cancelled_on;
       ALTER TABLE practice_charge DROP COLUMN full_total;
       UPDATE practice_schema SET version = 4`);
     const kept = () => [
@@ -554,10 +555,10 @@ describe("a payment plan", () => {
     ]);
     expect(
       till
-        .call<{ rows: { label: string }[] }>("party.account.statement", {
+        .call<{ instalments: { label: string }[] }>("party.account.statement", {
           account: till.account,
         })
-        .rows.map(({ label }) => label)
+        .instalments.map(({ label }) => label)
     ).toContain("3/3. taksit");
     expect(
       till.refusal("billing.charge.cancel", { charge, reason: "Vazgeçti" })
@@ -909,8 +910,10 @@ describe("the day's end", () => {
     );
     till.add("billing.expense-kind", { name: "Eski tür", active: false });
     expect(
-      till.list("billing.expense-kind", { filters: { active: true } }).rows
-    ).toMatchObject([{ name: "Kırtasiye ve sarf", active: true }]);
+      till
+        .list("billing.expense-kind", { filters: { active: true } })
+        .rows.map(({ name }) => name)
+    ).toEqual(["Diğer", "Fatura", "Kira", "Kırtasiye ve sarf", "Malzeme"]);
     expect(
       till.refusal(
         "billing.expense-kind:remove",

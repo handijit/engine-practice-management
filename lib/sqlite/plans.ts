@@ -104,6 +104,12 @@ type PracticePlans = {
   readonly present: (id: string) => void;
   /** A plan of the sector's own content goes to the client: there is no price to say yes to. */
   readonly give: (id: string) => void;
+  /** It was given by mistake: it is prepared again, and can be deleted. */
+  readonly takeBack: (id: string) => void;
+  /** The revision being prepared is given up: the one before it goes on. */
+  readonly resume: (id: string) => void;
+  /** The revision after it stands again. */
+  readonly replace: (id: string) => void;
   /** It has served its time. */
   readonly finish: (id: string) => void;
   readonly decide: (id: string, decisions: readonly PlanDecision[]) => void;
@@ -147,7 +153,7 @@ const createPlans = ({
     if (row.status === "superseded")
       throw practiceError(
         "LOCKED",
-        "Bu planın yeni sürümü var; eski sürüm değiştirilmez."
+        "Bu plan sonradan değiştirildi; önceki hâli değişmez."
       );
     return row;
   };
@@ -193,6 +199,25 @@ const createPlans = ({
       presented_on: clock.today(),
       decided_on: clock.today(),
     });
+  };
+  const takeBack: PracticePlans["takeBack"] = (id) => {
+    const row = needCurrent(id);
+    if (row.status === "draft" || itemsOf(id).length > 0)
+      throw practiceError("WRONG_STATUS", "Yalnız verilmiş plan geri alınır.");
+    plans.update(id, row.version, {
+      status: "draft",
+      presented_on: null,
+      decided_on: null,
+    });
+  };
+  const resume: PracticePlans["resume"] = (id) => {
+    const row = plan(id);
+    if (row.status === "superseded")
+      plans.update(id, row.version, { status: "in_progress" });
+  };
+  const replace: PracticePlans["replace"] = (id) => {
+    const row = needCurrent(id);
+    plans.update(id, row.version, { status: "superseded" });
   };
   const finish: PracticePlans["finish"] = (id) => {
     const row = needCurrent(id);
@@ -260,7 +285,7 @@ const createPlans = ({
     if (row.status === "draft")
       throw practiceError(
         "WRONG_STATUS",
-        "Hazırlanan plan doğrudan düzenlenir; yeni sürüm sunulan plana açılır."
+        "Hazırlanan plan zaten değiştirilebilir."
       );
     plans.update(id, row.version, { status: "superseded" });
     const next = plans.insert({
@@ -431,6 +456,9 @@ const createPlans = ({
     needCurrent,
     present,
     give,
+    takeBack,
+    resume,
+    replace,
     finish,
     decide,
     revise,

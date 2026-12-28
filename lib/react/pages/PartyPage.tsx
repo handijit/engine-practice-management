@@ -7,6 +7,7 @@ import {
   RecordPage,
   TableCard,
   useNavigation,
+  WriteButton,
 } from "@handijitcom/app-kit/react";
 import {
   ConfirmDialog,
@@ -16,6 +17,7 @@ import {
   ReadOnlyValue,
   StatusBadge,
   toast,
+  UIVariant,
 } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
@@ -23,7 +25,7 @@ import { useState } from "react";
 import { AccountTab } from "../account";
 import { RecordTable } from "../cells";
 import { act, LIST_LIMIT, statusBadge, useEngine } from "../kit";
-import type { ClientRow, Page, Row } from "../kit";
+import type { ClientRow, Named, Page, Row } from "../kit";
 import type { Route } from "../routes";
 
 type PartyRow = Row & {
@@ -58,6 +60,7 @@ const KINDS: Readonly<Record<PartyKind["record"], PartyKind>> = {
     back: { view: "clients", tab: "owners" },
     fields: [
       "name",
+      ...CONTACT_FIELDS,
       "tax_number",
       "tax_office",
       "e_invoice",
@@ -71,6 +74,7 @@ const KINDS: Readonly<Record<PartyKind["record"], PartyKind>> = {
     fields: [
       "name",
       "kind",
+      ...CONTACT_FIELDS,
       "tax_number",
       "tax_office",
       "e_invoice",
@@ -81,19 +85,31 @@ const KINDS: Readonly<Record<PartyKind["record"], PartyKind>> = {
 };
 
 /** The animals of an owner, each opening its file. */
-const Animals = ({ owner }: { readonly owner: string }): ReactElement => {
+const Animals = ({ owner }: { readonly owner: Named }): ReactElement => {
   const { call, lower, term } = useEngine();
   const navigation = useNavigation<Route>();
   const load = useLoad(
     () =>
       call<Page<ClientRow>>("party.animal:list", {
-        filters: { owner: [owner] },
+        filters: { owner: [owner.id] },
         limit: LIST_LIMIT,
       }),
-    [owner]
+    [owner.id]
   );
   return (
-    <TableCard title={term("animal.plural")}>
+    <TableCard
+      title={term("animal.plural")}
+      toolbar={
+        <WriteButton
+          type="button"
+          isNew
+          variant={UIVariant.SECONDARY}
+          onClick={() => navigation.navigate({ view: "new-client", owner })}
+        >
+          {`${term("animal")} ekle`}
+        </WriteButton>
+      }
+    >
       <RecordTable<ClientRow>
         record="party.animal"
         onChanged={load.reload}
@@ -139,9 +155,7 @@ const PartyPage = ({
   const { call, term } = useEngine();
   const navigation = useNavigation<Route>();
   const { accountOf, back, fields, record } = KINDS[kind];
-  const [dialog, setDialog] = useState<"card" | "contact" | "remove" | null>(
-    null
-  );
+  const [dialog, setDialog] = useState<"card" | "remove" | null>(null);
   const load = useLoad(
     () => call<PartyRow>(`party.${record}:get`, id),
     [record, id]
@@ -173,12 +187,6 @@ const PartyPage = ({
             label: "Bilgileri düzenle",
             isWrite: true,
             onSelect: () => setDialog("card"),
-          },
-          {
-            id: "contact",
-            label: "İletişimi düzenle",
-            isWrite: true,
-            onSelect: () => setDialog("contact"),
           },
           {
             id: "remove",
@@ -222,7 +230,9 @@ const PartyPage = ({
                       )}
                     </FormGrid>
                   </ContentCard>
-                  {kind === "owner" && <Animals owner={id} />}
+                  {kind === "owner" && (
+                    <Animals owner={{ id, name: row.name }} />
+                  )}
                 </>
               ),
           },
@@ -269,7 +279,7 @@ const PartyPage = ({
         <ProgramRecordDialog
           record={record}
           row={row}
-          fields={dialog === "card" ? fields : CONTACT_FIELDS}
+          fields={fields}
           title={row.name}
           onClose={close}
           onSaved={() => {

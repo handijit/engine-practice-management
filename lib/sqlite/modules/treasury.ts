@@ -49,6 +49,7 @@ const movementView = (row: MovementListRow) => ({
     (row.partyAccountId === null || row.kind === "payment")
       ? row.undo
       : null,
+  isReversal: row.reversalOf !== null,
   isCollection: ["collection", "down_payment"].includes(row.kind),
   isTakenBack: row.reversedBy !== null || row.takenBackBy !== null,
 });
@@ -90,6 +91,21 @@ const expenseKindRecord = ({
     remove: stays,
     restore: stays,
   };
+};
+
+/** An expense can be written on the first day: the usual kinds are there, to rename or to leave. */
+const ensureExpenseKinds = ({
+  data,
+  services: { treasury },
+}: Pick<PracticeWorld, "data" | "services">): void => {
+  const known = data.db
+    .prepare(
+      `SELECT 1 FROM ${TREASURY_TABLES.category.name} WHERE kind = 'expense' LIMIT 1`
+    )
+    .get();
+  if (known === undefined)
+    for (const name of ["Kira", "Fatura", "Malzeme", "Diğer"])
+      treasury.createCategory({ kind: "expense", name });
 };
 
 /** The till, the POS and the bank: a day's end, what is spent and what moves between them. */
@@ -219,6 +235,22 @@ const treasuryModule = (world: PracticeWorld): OperationTable => {
           }));
         },
       }),
+      /** The day ended by mistake goes on: only today's, so that no day gone by changes. */
+      "treasury.session.reopen": operation({
+        input: z.object({ session: id }),
+        write: true,
+        run: ({ session }) => {
+          const { closingDate } = treasury.sessionSummary(
+            session as never
+          ).session;
+          if (closingDate !== clock.today())
+            throw practiceError(
+              "WRONG_STATUS",
+              "Yalnız bugün yapılan gün sonu geri alınır."
+            );
+          return { id: treasury.reopenSession(session as never).id };
+        },
+      }),
       "treasury.session.list": operation({
         input: z.object({
           offset: z.number().int().min(0).default(0),
@@ -234,7 +266,14 @@ const treasuryModule = (world: PracticeWorld): OperationTable => {
               ? 1
               : 0;
           const page = treasury.listSessions({ limit, offset: offset + open });
-          return { rows: page.rows, total: page.total - open };
+          const last = isClosed && offset === 0 ? page.rows[0]?.id : undefined;
+          return {
+            rows: page.rows.map((row) => ({
+              ...row,
+              canReopen: row.id === last && row.closingDate === clock.today(),
+            })),
+            total: page.total - open,
+          };
         },
       }),
       "treasury.accounts": operation({
@@ -380,4 +419,4 @@ const treasuryModule = (world: PracticeWorld): OperationTable => {
   };
 };
 
-export { treasuryModule };
+export { ensureExpenseKinds, treasuryModule };

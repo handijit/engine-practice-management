@@ -1,4 +1,4 @@
-import { formatDay } from "@handijitcom/app-kit";
+import { formatDay, formatMoney } from "@handijitcom/app-kit";
 import {
   ListCount,
   useMoreList,
@@ -13,6 +13,7 @@ import {
   useNavigation,
 } from "@handijitcom/app-kit/react";
 import type { DebtorRow } from "@handijitcom/app-kit/react";
+import type { Kurus } from "@handijitcom/decimal";
 import { GROUP_KINDS } from "@handijitcom/engine-practice-management";
 import { formatPhone, StatusBadge } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
@@ -84,7 +85,10 @@ const ClientsPage = ({
       countOf("prospect"),
       countOf("passive"),
       countOf("all"),
-      read("party.account.debtors", { limit: 1 }),
+      call<Page<unknown> & { amount: Kurus }>("party.account.debtors", {
+        institutions: false,
+        limit: 1,
+      }),
       isAnimals
         ? read("party.owner:list", { limit: 1 })
         : profile.hasGroups
@@ -97,6 +101,7 @@ const ClientsPage = ({
       passive: passive.total,
       all: all.total,
       debtors: debtors.total,
+      owed: debtors.amount,
       extra: extra.total,
     };
   }, [round]);
@@ -112,6 +117,7 @@ const ClientsPage = ({
     {
       ...(states.length === 0 ? {} : { filters: { status: states } }),
       ...(search === "" ? {} : { search }),
+      ...(tab === "debtors" ? { institutions: false } : {}),
     },
     [round]
   );
@@ -246,7 +252,12 @@ const ClientsPage = ({
                 ? "Ad ya da telefon"
                 : searchTextOf(profile),
         }}
-        footer={{ count: <ListCount list={list} /> }}
+        footer={{
+          count: <ListCount list={list} />,
+          ...(tab === "debtors" && search === "" && counts.data !== null
+            ? { hint: `Toplam alacak ${formatMoney(counts.data.owed)}` }
+            : {}),
+        }}
         isLoading={page === null && list.error === null}
         error={list.error}
         onRetry={list.reload}
@@ -257,7 +268,7 @@ const ClientsPage = ({
           tab === "debtors"
             ? {
                 title: "Borçlu yok.",
-                description: "Borcu olanlar burada listelenir.",
+                description: `Borcu olanlar burada listelenir. Kurumların borcu ${term("institution.plural")} sayfasındadır.`,
               }
             : tab === "owners"
               ? {

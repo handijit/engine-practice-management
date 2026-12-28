@@ -18,6 +18,7 @@ import {
   DataTable,
   DateField,
   Field,
+  Alert,
   formatPhone,
   FormGrid,
   FormGridItem,
@@ -199,6 +200,12 @@ const EmployeePage = ({ id }: { readonly id: string }): ReactElement => {
                     </FormGrid>
                   </ContentCard>
                   <ContentCard title="Çalışma saatleri">
+                    {person.hours.length === 0 && (
+                      <Alert tone="info">
+                        Kendi saatleri yazılmamış; kurumun açık olduğu saatlerde
+                        randevu alır.
+                      </Alert>
+                    )}
                     <TotalsList
                       items={WEEKDAYS.map(({ value, label }) => ({
                         term: label,
@@ -206,7 +213,10 @@ const EmployeePage = ({ id }: { readonly id: string }): ReactElement => {
                           person.hours
                             .filter((row) => row.day === value)
                             .map((row) => `${row.start}–${row.end}`)
-                            .join(", ") || "Çalışmıyor",
+                            .join(", ") ||
+                          (person.hours.length === 0
+                            ? "Kurum açıkken"
+                            : "Çalışmıyor"),
                       }))}
                     />
                   </ContentCard>

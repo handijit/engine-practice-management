@@ -50,7 +50,7 @@ const givenColumns = (first: readonly Column[]): readonly Column[] => [
   day("presented_on", "Verildi"),
   {
     key: "revision",
-    label: "Sürüm",
+    label: "Kaçıncı hâli",
     isNumeric: true,
     render: (row) => String(row["revision"]),
   },
@@ -59,7 +59,19 @@ const pricedColumns = (first: readonly Column[]): readonly Column[] => [
   name("Başlık", "title"),
   ...first,
   choice("plan_kind", "Tür", PLAN_KINDS),
-  money("total", "Toplam"),
+  {
+    ...money("total", "Toplam"),
+    // Agreed in part, both are said: the whole is not what is owed.
+    render: (row) => {
+      const [total, agreed] = [row["total"], row["accepted_total"]] as [
+        number,
+        number,
+      ];
+      return agreed > 0 && agreed < total
+        ? `${formatMoney(agreed)} / ${formatMoney(total)}`
+        : formatMoney(total);
+    },
+  },
   {
     ...money("open_total", "Kalan iş"),
     // Nothing is left to do of a plan nobody has said yes to.

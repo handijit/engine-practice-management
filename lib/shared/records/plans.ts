@@ -19,7 +19,7 @@ const PLAN_STATUSES = Object.freeze([
   { value: "in_progress", label: "Sürüyor" },
   { value: "completed", label: "Tamamlandı" },
   { value: "declined", label: "Vazgeçildi" },
-  { value: "superseded", label: "Eski sürüm" },
+  { value: "superseded", label: "Önceki hâli" },
 ] as const);
 
 const PLAN_ITEM_STATUSES = Object.freeze([
@@ -141,7 +141,7 @@ const PLAN_ITEM = defineRecord({
     plan: { ...PLAN_REF, required: true },
     client: { ...CLIENT_REF, readOnly: true },
     service: { ...SERVICE_REF, required: true },
-    phase: { kind: "text", label: "Faz", maxLength: 60 },
+    phase: { kind: "text", label: "Grup", maxLength: 60 },
     // What a sector says of a place: a tooth and its surface, a region of the body.
     area: { kind: "text", label: { term: "planArea" }, maxLength: 40 },
     detail: { kind: "text", label: { term: "planDetail" }, maxLength: 80 },

@@ -1,6 +1,5 @@
 import {
   ProgramRecordDialog,
-  ReasonDialog,
   RecordListSettings,
   useVatRateHint,
 } from "@handijitcom/app-kit/program-react";
@@ -28,6 +27,7 @@ import {
 import type { Column } from "../columns";
 import { DiscardDialog, UsageDialog } from "../dialogs/stock";
 import type { FromStock } from "../dialogs/stock";
+import { CancelDialog } from "../dialogs/cancel";
 import { RowButton, useEngine } from "../kit";
 import type { Row } from "../kit";
 import { ListScreen, listTab } from "../list";
@@ -274,15 +274,15 @@ const StockPage = ({
       ) : shown.kind === "discard" ? (
         <DiscardDialog from={shown.from} onClose={close} onDone={done} />
       ) : (
-        <ReasonDialog
+        <CancelDialog
           title="Kullanım geri alınsın mı?"
           description="Ürün stoğa döner; yazılmış ücreti varsa o da geri alınır."
           submitLabel="Geri al"
           onClose={close}
-          onSubmit={async (reason) => {
+          onCancel={async (said) => {
             await call("stock.consume.reverse", {
               usage: shown.usage,
-              reason,
+              ...said,
             });
             toast.success("Kullanım geri alındı.");
             done();

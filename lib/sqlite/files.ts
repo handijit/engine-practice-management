@@ -41,8 +41,16 @@ const FILE_TEXTS = {
 } as const;
 
 const fileColumns = (
-  values: Readonly<Record<string, unknown>>
+  values: Readonly<Record<string, unknown>>,
+  today: string
 ): Record<string, unknown> => {
+  const { birth_date: born } = values;
+  if (typeof born === "string" && born > today)
+    throw practiceError(
+      "INVALID",
+      "Doğum tarihi bugünden ileri olamaz.",
+      "birth_date"
+    );
   const patch: Record<string, unknown> = {};
   for (const [field, column] of Object.entries(FILE_COLUMNS))
     if (Object.hasOwn(values, field)) patch[column] = values[field];

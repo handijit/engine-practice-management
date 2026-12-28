@@ -239,7 +239,11 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
           />
         );
       case "new-client":
-        return <NewClientPage />;
+        return (
+          <NewClientPage
+            {...(route.owner === undefined ? {} : { owner: route.owner })}
+          />
+        );
       case "owner":
       case "institution":
         return (

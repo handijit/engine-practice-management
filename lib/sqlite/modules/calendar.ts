@@ -2,6 +2,7 @@ import {
   clientNameSql,
   clientSearchSql,
 } from "@handijitcom/engine-practice-management";
+import { isServiceError } from "@handijitcom/data";
 import { createStore } from "@handijitcom/data/sqlite";
 import {
   addDays,
@@ -45,10 +46,11 @@ import {
   STATUS_SQL,
   VISIT_JOINS,
 } from "../calendar";
-import type { PracticeCalendar, Visit } from "../calendar";
+import type { Booking, PracticeCalendar, Visit } from "../calendar";
 import { cancelling } from "../cancelled-money";
 import type { CancelWork } from "../cancelled-money";
 import { needFile } from "../client";
+import { DECEASED } from "../followups";
 import { ALL_DAY_CALENDAR, companyCalendar } from "../company-calendar";
 import { day, id, nothing } from "../input";
 import { PRACTICE_TABLE } from "../schema";
@@ -455,6 +457,20 @@ const calendarModule = (
     );
   };
 
+  /** The hours of the same person and the same work that are given after one. */
+  const after = ({ client, service, startsAt }: Visit): readonly string[] =>
+    client === null
+      ? []
+      : (
+          data.db
+            .prepare(
+              `SELECT t.id FROM practice_appointment t
+               JOIN scheduling_appointment s ON s.id = t.source_id AND s.status = 'booked'
+               WHERE t.client_id = ? AND t.service_id = ? AND t.deleted_at IS NULL
+                 AND s.starts_at > ? ORDER BY s.starts_at, t.id`
+            )
+            .all(client, service, startsAt) as { id: string }[]
+        ).map((row) => row.id);
   const detail = (appointmentId: string) => {
     const found = calendar.visit(appointmentId);
     const held = found.resources.map(({ resourceId }) =>
@@ -470,6 +486,8 @@ const calendarModule = (
     const file = found.client === null ? null : needFile(world, found.client);
     return {
       ...found,
+      /** How many hours of the same work are given after this one. */
+      after: after(found).length,
       // Nobody has failed to come to an hour that is still ahead.
       isStarted: found.startsAt <= calendar.nowWall(),
       statusLabel: labelOf(found.status),
@@ -687,6 +705,49 @@ const calendarModule = (
     }
   };
 
+  const isUnheld = ({ appointment, resources, staff }: Booking): boolean =>
+    appointment == null && staff == null && (resources ?? []).length === 0;
+  /** "Fark etmez" with an hour written by hand: whoever is free then, their usual one first. */
+  const bookAnyone = (booking: Booking): string => {
+    const usual =
+      booking.client == null
+        ? null
+        : (
+            data.db
+              .prepare(
+                "SELECT primary_staff_id AS id FROM practice_client WHERE id = ?"
+              )
+              .get(needFile(world, booking.client).id) as { id: string | null }
+          ).id;
+    const people = services.employee.staff
+      .list({ status: "active" })
+      .rows.map((each) => each.id as string)
+      .sort((a, b) => Number(b === usual) - Number(a === usual));
+    const who = program.term("staff").toLocaleLowerCase("tr");
+    if (people.length === 0)
+      throw practiceError(
+        "INVALID",
+        `Randevuyu kim yapacak? Önce bir ${who} ekleyin.`,
+        "staff"
+      );
+    const refusals: EngineError[] = [];
+    for (const staff of people)
+      try {
+        return data.transaction(() => calendar.book({ ...booking, staff }));
+      } catch (error) {
+        const refusal = error as EngineError;
+        if (refusal.code !== "CONFLICT") throw error;
+        refusals.push(refusal);
+      }
+    // One person's reason can be written past; of several, one is chosen first.
+    if (people.length === 1) throw refusals[0] as EngineError;
+    throw practiceError(
+      "INVALID",
+      `Bu saatte boş ${who} yok; başka bir saat ya da ${who} seçin.`,
+      "staff"
+    );
+  };
+
   /** Whether a client's money may be waiting for another hour of theirs. */
   const hasAnother = (client: string, but: string): boolean =>
     data.db
@@ -702,6 +763,24 @@ const calendarModule = (
   const isOwed = ({ kind, status }: Visit): boolean =>
     (kind === "overnight" && status === "done") ||
     (status === "no_show" && settings.read("calendar.noShowFee") !== 0);
+
+  hooks.events.on("practice.client.deceased", ({ clientId }) => {
+    for (const { id, status } of calendar.ahead(clientId))
+      if (status === "planned" || status === "confirmed")
+        calendar.cancel(id, { reason: DECEASED, by: "practice" });
+  });
+  hooks.events.on("practice.client.living", ({ clientId }) => {
+    for (const { cancelReason, id, status } of calendar.ahead(clientId))
+      if (status === "cancelled" && cancelReason === DECEASED)
+        try {
+          data.transaction(() => {
+            calendar.restore(id);
+          });
+        } catch (refusal) {
+          // Its hour was given to somebody else since.
+          if (!isServiceError(refusal)) throw refusal;
+        }
+  });
 
   return {
     ...bridge(APPOINTMENT, appointmentRecord(world)),
@@ -758,7 +837,18 @@ const calendarModule = (
               kind,
               staff: kind === "person" ? subjectId : null,
             })),
-            blocks: holdings.flatMap(({ appointment, resource }) => {
+            blocks: [
+              ...holdings,
+              // Who did not come holds nothing any more, and is still seen where they were awaited.
+              ...[...rows.values()]
+                .filter(({ status }) => status === "no_show")
+                .flatMap((line) =>
+                  calendar.visit(line.id).resources.map(({ resourceId }) => ({
+                    appointment: line.id,
+                    resource: resourceId as string,
+                  }))
+                ),
+            ].flatMap(({ appointment, resource }) => {
               const line = rows.get(appointment);
               return line === undefined || !shown.has(resource)
                 ? []
@@ -889,7 +979,11 @@ const calendarModule = (
               accepts.plan,
               accepts.items.map((item) => ({ item, decision: "accepted" }))
             );
-          return { id: calendar.book(booking) };
+          return {
+            id: isUnheld(booking)
+              ? bookAnyone(booking)
+              : calendar.book(booking),
+          };
         },
       }),
       /** Repeats an appointment by a rule, or gives a plan's items an hour each. */
@@ -1134,16 +1228,24 @@ const calendarModule = (
         input: z.object({
           appointment: id,
           by: z.enum(["client", "practice"]),
+          /** The hours of the same work after it are given up too. */
+          isRest: z.boolean().default(false),
           ...cancelling,
         }),
         write: true,
-        run: ({ appointment, by, ...said }) => {
+        run: ({ appointment, by, isRest, ...said }) => {
           const found = calendar.visit(appointment);
-          const work = () =>
-            calendar.cancel(appointment, { reason: said.reason, by });
+          const rest = isRest ? after(found) : [];
+          const work = () => {
+            for (const next of rest)
+              calendar.cancel(next, { reason: said.reason, by });
+            return calendar.cancel(appointment, { reason: said.reason, by });
+          };
           const cancelClass = undoable(
             operations,
-            "Randevu iptal edildi",
+            rest.length === 0
+              ? "Randevu iptal edildi"
+              : "Randevular iptal edildi",
             said.money === "give_back" ||
               (by === "client" &&
                 settings.read("calendar.lateCancelFee") !== 0),
@@ -1180,6 +1282,25 @@ const calendarModule = (
             /** Who waits for the hour that came free. */
             waiting: suitable(found.startsAt, staff ?? null, found.service),
           };
+        },
+      }),
+      /** An hour that was never meant to be: it is gone, not cancelled. */
+      "calendar.remove": operation({
+        input: z.object({ appointment: id }),
+        write: true,
+        run: ({ appointment }) => {
+          const found = calendar.visit(appointment);
+          return undoable(
+            operations,
+            "Randevu silindi",
+            isOwed(found) ||
+              (found.cancelClass === "late" &&
+                settings.read("calendar.lateCancelFee") !== 0),
+            () => {
+              calendar.remove(appointment);
+              return { id: appointment };
+            }
+          );
         },
       }),
       "calendar.restore": operation({

@@ -246,7 +246,10 @@ const registerCareOutputs = (
       const file = needFile(world, one?.client_id ?? recordId);
       return {
         company,
-        document: document("session-sheet"),
+        document: {
+          title: `${program.term("encounter")} föyü`,
+          subtitle: "",
+        },
         ...labels,
         person: file.display_name,
         fileNo: file.file_no,

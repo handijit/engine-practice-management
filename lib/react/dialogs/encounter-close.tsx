@@ -71,6 +71,8 @@ type Preview = {
     readonly given: number;
     readonly left: number | null;
     readonly isUnowed: boolean;
+    /** Its debt was written before, with its instalments. */
+    readonly isOwed: boolean;
     readonly unitPrice: number | null;
     readonly discount: number;
     readonly client: number;
@@ -157,8 +159,8 @@ const doubtsOf = (
   ...(client === 0 &&
   institutions.every(({ amount }) => amount === 0) &&
   !lines.some(
-    ({ charged, fromPackage, isUnowed }) =>
-      isUnowed || charged > 0 || fromPackage > 0
+    ({ charged, fromPackage, isOwed, isUnowed }) =>
+      isOwed || isUnowed || charged > 0 || fromPackage > 0
   )
     ? [
         hasServices
@@ -417,6 +419,10 @@ const ClosingForm = ({
                         textOf(row, "area"),
                         textOf(row, "stage"),
                         formatMoney((row["total"] as number | null) ?? 0),
+                        // Agreed with instalments: ending it asks for nothing more.
+                        (row["charged"] as number | null) === null
+                          ? null
+                          : "borcu yazılı",
                       ]
                         .filter(Boolean)
                         .join(" · ")}

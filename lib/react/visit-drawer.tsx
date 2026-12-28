@@ -63,7 +63,7 @@ type VisitPaper = { readonly label: string; readonly output: string };
 type Shown =
   | { readonly kind: "book"; readonly ask: BookingAsk }
   | { readonly kind: "absence"; readonly client: string | null }
-  | { readonly kind: "cancel" }
+  | { readonly kind: "cancel" | "remove" }
   | { readonly kind: "end" }
   | { readonly kind: "leave" }
   | { readonly kind: "message"; readonly to: MessageTo };
@@ -228,6 +228,18 @@ const VisitDrawer = ({
           },
         ]
       : []),
+    ...(now.group === null &&
+    (isWaiting(now.status) ||
+      now.status === "cancelled" ||
+      now.status === "no_show")
+      ? [
+          {
+            label: "Yanlış girildi, sil",
+            isDanger: true,
+            onClick: () => setShown({ kind: "remove" }),
+          },
+        ]
+      : []),
   ];
   const badge = visit === null ? null : visitBadge(visit.status);
   return (
@@ -377,6 +389,23 @@ const VisitDrawer = ({
           onClose={close}
           onDone={changed}
           onBook={(ask) => setShown({ kind: "book", ask })}
+        />
+      )}
+      {shown?.kind === "remove" && (
+        <ConfirmDialog
+          isOpen
+          onClose={close}
+          title="Randevu silinsin mi?"
+          description="Hiç verilmemiş gibi listelerden çıkar; geç iptal ya da gelmedi diye yazılmaz."
+          confirmLabel="Sil"
+          onConfirm={() =>
+            act(async () => {
+              await call("calendar.remove", { appointment: id });
+              toast.success("Randevu silindi.");
+              onChanged();
+              onClose();
+            })
+          }
         />
       )}
       {shown?.kind === "end" &&

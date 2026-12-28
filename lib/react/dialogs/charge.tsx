@@ -7,6 +7,7 @@ import {
 } from "@handijitcom/app-kit/react";
 import { EXTERNAL_KINDS } from "@handijitcom/engine-practice-management";
 import {
+  Checkbox,
   ChipGroup,
   DateField,
   Field,
@@ -27,9 +28,10 @@ import {
   unfilled,
   useEngine,
   useOpen,
+  useLoadOf,
   useSave,
 } from "../kit";
-import type { Named } from "../kit";
+import type { Named, Row } from "../kit";
 import type { Route } from "../routes";
 import { CancelDialog } from "./cancel";
 import { CollectFor } from "./collect";
@@ -59,6 +61,8 @@ type Charge = {
   readonly institutionShare: number;
   readonly clientShare: number;
   readonly isCancelled: boolean;
+  /** How much of a product it sold ("2 adet"); null when nothing can come back to the stock. */
+  readonly sold: string | null;
   readonly externalNo: string;
   readonly paper: "esmm" | "invoice";
   readonly plan: string | null;
@@ -89,6 +93,14 @@ const ChargeAddDialog = ({
   const [quantity, setQuantity] = useState("1");
   const [price, setPrice] = useState<number | null>(null);
   const [on, setOn] = useState(todayIso());
+  const channel = kind === "service" ? "services.service" : "catalog.product";
+  const listed = useLoadOf(
+    () =>
+      what === null
+        ? Promise.resolve(null)
+        : call<Row>(`${channel}:get`, what.id),
+    `${channel}|${what?.id ?? ""}`
+  ).data?.["sale_price"];
   const save = useSave(["client", "product", "quantity", "price", "on"]);
   return (
     <WriteFormDialog
@@ -160,9 +172,7 @@ const ChargeAddDialog = ({
         <FormGridItem span={12}>
           <RecordChoice
             key={kind}
-            channel={
-              kind === "service" ? "services.service" : "catalog.product"
-            }
+            channel={channel}
             filters={{ active: true }}
             label={term(kind)}
             placeholder="Ad ya da kod"
@@ -188,7 +198,13 @@ const ChargeAddDialog = ({
             label="Birim fiyat (KDV dahil)"
             value={price}
             onChange={setPrice}
-            hint="Boş bırakılırsa liste fiyatı yazılır."
+            hint={
+              what === null
+                ? "Boş bırakılırsa liste fiyatı yazılır."
+                : typeof listed === "number"
+                  ? `Boş bırakılırsa liste fiyatı yazılır: ${formatMoney(Math.round(listed / 100))}.`
+                  : "Kartında fiyat yok; buraya yazın."
+            }
             error={save.fieldError("price")}
           />
         </FormGridItem>
@@ -396,6 +412,46 @@ const ExternalDocDialog = ({
   );
 };
 
+/** Ücreti iptal et: what was sold comes back to the shelf, unless it did not come back. */
+const ChargeCancelDialog = ({
+  charge: { id, sold },
+  onClose,
+  onDone,
+}: DialogProps & { readonly charge: Charge }): ReactElement => {
+  const { call } = useEngine();
+  const [isReturned, setReturned] = useState(sold !== null);
+  return (
+    <CancelDialog
+      title="Ücreti iptal et"
+      description="Borç kalkar."
+      onCancel={async (said) => {
+        await call("billing.charge.cancel", {
+          charge: id,
+          isReturned,
+          ...said,
+        });
+        toast.success(
+          isReturned
+            ? "Ücret iptal edildi; ürün stoğa döndü."
+            : "Ücret iptal edildi."
+        );
+        onDone();
+      }}
+      onClose={onClose}
+    >
+      {sold !== null && (
+        <FormGridItem span={12}>
+          <Checkbox
+            label={`${sold} stoğa dönsün`}
+            checked={isReturned}
+            onChange={(event) => setReturned(event.target.checked)}
+          />
+        </FormGridItem>
+      )}
+    </CancelDialog>
+  );
+};
+
 type Shown =
   | { readonly kind: "cancel" | "due" | "invoice" | "paper" | "plan" | "price" }
   | { readonly kind: "collect"; readonly debt: Debt };
@@ -557,6 +613,18 @@ const ChargeDrawer = ({
               row.externalNo === ""
                 ? null
                 : { label: "Belge no", value: row.externalNo },
+              // Why its price and its cancellation are not among the acts.
+              row.isCancelled ||
+              (row.plan === null && row.invoices.length === 0)
+                ? null
+                : {
+                    label: "Değiştirmek için",
+                    value:
+                      row.invoices.length > 0
+                        ? "Önce faturasını iptal edin; sonra fiyatı değişir ya da ücret iptal edilir."
+                        : "Önce ödeme planını iptal edin; sonra fiyatı değişir ya da ücret iptal edilir.",
+                    isWide: true,
+                  },
             ]}
           />
         )}
@@ -600,16 +668,7 @@ const ChargeDrawer = ({
           onDone={done}
         />
       ) : (
-        <CancelDialog
-          title="Ücreti iptal et"
-          description="Borç kalkar."
-          onCancel={async (said) => {
-            await call("billing.charge.cancel", { charge: id, ...said });
-            toast.success("Ücret iptal edildi.");
-            done();
-          }}
-          onClose={close}
-        />
+        <ChargeCancelDialog charge={charge} onClose={close} onDone={done} />
       )}
     </>
   );

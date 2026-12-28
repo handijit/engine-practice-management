@@ -26,6 +26,9 @@ import {
 } from "@handijitcom/engine-practice-management";
 import { z } from "zod";
 
+import { cancelling, whyOf } from "../cancelled-money";
+import type { CancelWork } from "../cancelled-money";
+import { needFile } from "../client";
 import { day, id, optionalText, reason } from "../input";
 import { PRACTICE_TABLE } from "../schema";
 import type { PracticeStock } from "../stock";
@@ -189,7 +192,8 @@ const usageRecord = ({ data }: PracticeWorld): RecordService =>
 /** `stock`: what is kept, what came, what was used and for whom, and until when it is good. */
 const stockModule = (
   world: PracticeWorld,
-  stock: PracticeStock
+  stock: PracticeStock,
+  cancelWork: CancelWork
 ): OperationTable => {
   const { bridge, clock, data, hooks, operations } = world;
   const { item } = stock;
@@ -304,12 +308,17 @@ const stockModule = (
         }),
       }),
       "stock.consume.reverse": operation({
-        input: z.object({ usage: id, reason }),
+        input: z.object({ usage: id, ...cancelling }),
         write: true,
-        run: ({ usage, reason: why }) => {
-          stock.giveBack(usage, why);
-          return { id: usage };
-        },
+        run: ({ usage, ...said }) =>
+          cancelWork(
+            needFile(world, stock.usage(usage).client_id).account_id,
+            said,
+            () => {
+              stock.giveBack(usage, whyOf(said));
+              return { id: usage };
+            }
+          ),
       }),
       "stock.receive": operation({
         input: z.object({

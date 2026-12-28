@@ -148,7 +148,7 @@ describe("an invoice", () => {
     ).toBe("Bu ücretin faturası kesildi; önce faturayı iptal edin.");
   });
 
-  it("prints what was owed before it, and what is owed with it", () => {
+  it("prints its own lines and nothing of an older debt", () => {
     const office = openOffice();
     office.owe(office.extra);
     const { id } = office.issue(office.account, [office.owe(office.extra)]);
@@ -157,7 +157,8 @@ describe("an invoice", () => {
       { output: "invoice", record: id }
     );
     expect(title).toMatch(/^Fatura SFT/);
-    expect(html).toContain("600,00");
+    expect(html).not.toContain("600,00");
+    expect(html).not.toMatch(/borcunuz/iu);
     // The line is as it was agreed, with its tax; the tax itself is said once, under the lines.
     const [row] =
       html.match(/<tr[^>]*>(?:(?!<\/tr>)[^])*Rapor[^]*?<\/tr>/u) ?? [];
@@ -188,9 +189,9 @@ describe("an invoice", () => {
         record,
         params,
       });
-    expect(refused(office.axaAccount, { from: "2026-12-01" })).toBe(
-      "Dönemi seçin."
-    );
+    expect(
+      refused(office.axaAccount, { from: "2026-12-31", to: "2026-12-01" })
+    ).toBe("Dönemi seçin.");
     expect(refused(office.ayse.id, period)).toBe("Kurum bulunamadı.");
   });
 

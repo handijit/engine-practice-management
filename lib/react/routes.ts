@@ -51,7 +51,11 @@ type Route =
   | { readonly view: "encounter"; readonly id: string }
   | { readonly view: "clients"; readonly tab?: ClientsTab }
   | { readonly view: "client"; readonly id: string; readonly tab?: string }
-  | { readonly view: "new-client" }
+  | {
+      readonly view: "new-client";
+      /** Whose animal it is, when it is added from their page. */
+      readonly owner?: { readonly id: string; readonly name: string };
+    }
   | { readonly view: "plans"; readonly tab?: PlansTab }
   | { readonly view: "plan"; readonly id: string; readonly tab?: string }
   | { readonly view: "owner"; readonly id: string; readonly tab?: string }

@@ -1,10 +1,10 @@
 import { WriteFormDialog } from "@handijitcom/app-kit/react";
 import type { ReactElement } from "react";
-import { useState } from "react";
 
 import { RecordChoice, unfilled, useEngine, useSave } from "../kit";
 import type { Named } from "../kit";
 import { useOpenEncounter } from "../visit-drawer";
+import { useHolders, useStaff } from "./booking";
 
 /** Görüşme aç without an appointment: who sees them is asked for. */
 const OpenEncounterDialog = ({
@@ -16,7 +16,8 @@ const OpenEncounterDialog = ({
 }): ReactElement => {
   const { term } = useEngine();
   const openEncounter = useOpenEncounter();
-  const [staff, setStaff] = useState<Named | null>(null);
+  const holders = useHolders();
+  const [staff, setStaff] = useStaff(holders.staff, null);
   const save = useSave(["staff"]);
   return (
     <WriteFormDialog
@@ -27,6 +28,7 @@ const OpenEncounterDialog = ({
       isSubmitting={save.isSaving}
       isDirty={staff !== null}
       error={save.error}
+      reads={[holders.load]}
       onSubmit={async () => {
         await save.run(
           () => openEncounter({ client: client.id, staff: staff?.id }),

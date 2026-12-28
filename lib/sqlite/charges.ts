@@ -16,6 +16,8 @@ import { PRACTICE_TABLE } from "./schema";
 import type { PracticeWorld } from "./world";
 
 const CHARGE_TYPE = PRACTICE_RECORD_TYPES.charge;
+/** Work charged by hand, or by a sector for its own record. */
+const MANUAL_SALE = "practice.sale";
 
 /** `practice_charge` as the engine reads it. */
 type ChargeRow = {
@@ -89,6 +91,8 @@ type PracticeCharges = {
     row: ChargeRow,
     pricedOn: string
   ) => ChargeTerms & { readonly price?: number };
+  /** Whether nothing holds a charge as it is: no invoice, no payment plan. */
+  readonly isFree: (row: ChargeRow) => boolean;
   /** The live charges of a source. */
   readonly ofSource: (source: ChargeSource) => readonly ChargeRow[];
   /** The last charge of a card that was taken back from a source; undefined when none was. */
@@ -142,6 +146,10 @@ type PracticeCharges = {
   readonly cancel: (id: string, reason: string) => void;
   /** Puts back what `cancel` took from a source: owed again from today, by its own payment day. */
   readonly revive: (source: ChargeSource) => void;
+  /** What of a file's work nobody has paid on an account that is not its any more. */
+  readonly left: (clientId: string) => readonly ChargeRow[];
+  /** Whoever answers for the file now owes it from today on. */
+  readonly follow: (row: ChargeRow) => void;
   /** The institution whose policy covers the file on a day; the newest one of several. */
   readonly institutionOn: (clientId: string, on: string) => string | null;
 };
@@ -184,11 +192,11 @@ const createCharges = (
     return row;
   };
   const { invoices } = services;
+  const papersOf = (row: ChargeRow) =>
+    invoices.liveInvoices({ origin: { type: CHARGE_TYPE, id: row.id } });
   /** What was invoiced stands until it is taken back; its charge does not move under it. */
   const needUninvoiced = (row: ChargeRow): ChargeRow => {
-    const [paper] = invoices.liveInvoices({
-      origin: { type: CHARGE_TYPE, id: row.id },
-    });
+    const [paper] = papersOf(row);
     if (paper !== undefined)
       throw practiceError(
         "WRONG_STATUS",
@@ -475,8 +483,32 @@ const createCharges = (
     );
   };
 
+  const isFree: PracticeCharges["isFree"] = (row) =>
+    row.plan_id === null && papersOf(row).length === 0;
+
   return {
     get,
+    isFree,
+    left: (clientId) =>
+      (
+        table.list({
+          where:
+            "client_id = ? AND payer_account_id <> ? AND status = 'live' AND client_share > 0",
+          params: [clientId, needFile(world, clientId).account_id],
+          orderBy: "charged_on, id",
+        }) as unknown as ChargeRow[]
+      ).filter((row) => isFree(row) && openShare(row) === row.client_share),
+    follow: (row) => {
+      const due = lastDue.get(row.id) as { day: string } | undefined;
+      settle(
+        rowOf(
+          table.update(row.id, row.version, {
+            payer_account_id: needFile(world, row.client_id).account_id,
+          })
+        ),
+        due?.day
+      );
+    },
     ofSource: ({ type, id }) =>
       table.list({
         where: "source_type = ? AND source_id = ? AND status = 'live'",
@@ -539,4 +571,4 @@ const createCharges = (
 };
 
 export type { ChargeInput, ChargeRow, ChargeSource, PracticeCharges };
-export { CHARGE_TYPE, createCharges };
+export { CHARGE_TYPE, MANUAL_SALE, createCharges };

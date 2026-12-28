@@ -14,6 +14,7 @@ export { closed, RecordTable } from "./react/cells";
 /** What a sector's own dialogs choose a record with, as the engine's do. */
 export type { Named } from "./react/kit";
 export { AlertNote } from "./react/alert-note";
+export { CancelDialog } from "./react/dialogs/cancel";
 export { MoneyField, RecordChoice, WordField } from "./react/kit";
 /** The places' nights, for a sector that keeps somebody overnight. */
 export { StayBoard } from "./react/pages/StayBoard";

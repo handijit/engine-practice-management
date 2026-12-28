@@ -8,7 +8,7 @@ import {
   formatMoney,
   Textarea,
 } from "@handijitcom/ui";
-import type { ReactElement, ReactNode } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { useState } from "react";
 
 import { useAsked } from "../asked";
@@ -34,6 +34,7 @@ const CancelDialog = ({
   onCancel,
   onClose,
   children,
+  reads,
   testId = "cancel-dialog",
 }: {
   readonly title: string;
@@ -44,6 +45,8 @@ const CancelDialog = ({
   readonly onClose: () => void;
   /** What else it asks, over the reason. */
   readonly children?: ReactNode;
+  /** What it is written over (`WriteFormDialog`). */
+  readonly reads?: ComponentProps<typeof WriteFormDialog>["reads"];
   readonly testId?: string;
 }): ReactElement => {
   const ask = useAsked();
@@ -57,6 +60,7 @@ const CancelDialog = ({
       onClose={onClose}
       title={title}
       {...(description === undefined ? {} : { description })}
+      {...(reads === undefined ? {} : { reads })}
       submitLabel={submitLabel}
       isSubmitting={save.isSaving}
       isDirty={reason !== "" || money !== null}

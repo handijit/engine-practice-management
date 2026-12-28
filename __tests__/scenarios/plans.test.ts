@@ -322,7 +322,9 @@ describe("a plan's card, its items and its goals", () => {
     expect(
       refusal("plans.item:save", { ...versionOf(one), version: 2, ...values })
         .message
-    ).toBe("Sunulan planın kalemi değişmez; yeni sürüm açın.");
+    ).toBe(
+      "Sunulan planın kalemi doğrudan değişmez; önce Diğer işlemler'den “Planı değiştir” deyin."
+    );
     const card = { title: "Yeni ad", plan_kind: "treatment" };
     const now = call<Row>("plans.plan:get", made.id);
     expect(

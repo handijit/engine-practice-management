@@ -1,5 +1,6 @@
 import {
   Button,
+  Checkbox,
   ChipGroup,
   DataTable,
   Field,
@@ -46,6 +47,7 @@ const VisitCancelDialog = ({
 }): ReactElement => {
   const { call, lower } = useEngine();
   const [by, setBy] = useState<"client" | "practice">("client");
+  const [isRest, setRest] = useState(false);
   const [answer, setAnswer] = useState<Cancelled | null>(null);
   const service = { id: visit.service, name: visit.serviceName };
   const staff = visit.holds.find((held) => held.staff !== null)?.staff ?? null;
@@ -145,6 +147,7 @@ const VisitCancelDialog = ({
         const given = await call<Cancelled>("calendar.cancel", {
           appointment: visit.id,
           by,
+          isRest,
           ...said,
         });
         const { makeup, waiting, cancelClass } = given;
@@ -152,7 +155,9 @@ const VisitCancelDialog = ({
         toast.success(
           cancelClass === "late"
             ? "Randevu iptal edildi; geç iptal olarak yazıldı."
-            : "Randevu iptal edildi."
+            : isRest
+              ? `${String(visit.after + 1)} randevu iptal edildi.`
+              : "Randevu iptal edildi."
         );
         if (waiting.length > 0 || (makeup.length > 0 && visit.group === null))
           setAnswer(given);
@@ -185,6 +190,16 @@ const VisitCancelDialog = ({
           )}
         </Field>
       </FormGridItem>
+      {visit.after > 0 && (
+        <FormGridItem span={12}>
+          <Checkbox
+            label={`Sonraki ${String(visit.after)} randevusu da iptal edilsin`}
+            hint={`Bundan sonraki bütün “${visit.serviceName}” randevuları.`}
+            checked={isRest}
+            onChange={(event) => setRest(event.target.checked)}
+          />
+        </FormGridItem>
+      )}
     </CancelDialog>
   );
 };

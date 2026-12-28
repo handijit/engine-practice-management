@@ -62,6 +62,7 @@ type MovementRow = Omit<ReverseMovementDialogProps["movement"], "undo"> & {
   readonly party: string | null;
   readonly description: string | null;
   readonly isCollection: boolean;
+  readonly isReversal: boolean;
   readonly isTakenBack: boolean;
 };
 type Shown =
@@ -406,8 +407,10 @@ const BillingPage = ({
                 key: "kind",
                 label: "Hareket",
                 isAlwaysVisible: true,
-                render: (row) =>
-                  TREASURY_TEXTS.movementKinds[row.kind] ?? row.kind,
+                render: (row) => {
+                  const kind = TREASURY_TEXTS.movementKinds[row.kind];
+                  return row.isReversal ? `${kind ?? ""} geri alındı` : kind;
+                },
               },
               {
                 key: "what",

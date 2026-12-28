@@ -1,4 +1,7 @@
-import { clientSearchSql } from "@handijitcom/engine-practice-management";
+import {
+  lowerText,
+  clientSearchSql,
+} from "@handijitcom/engine-practice-management";
 import { createStore } from "@handijitcom/data/sqlite";
 import { newId } from "@handijitcom/data";
 import { addDays, addMonths, endOfMonth } from "@handijitcom/date";
@@ -16,6 +19,7 @@ import {
   PRACTICE_RECORD_TYPES,
   practiceError,
 } from "@handijitcom/engine-practice-management";
+import { EngineError } from "@handijitcom/engine-kit";
 import type { RecordService } from "@handijitcom/engine-kit";
 import {
   inClause,
@@ -29,7 +33,7 @@ import { z } from "zod";
 import { cancelling, whyOf } from "../cancelled-money";
 import type { CancelWork } from "../cancelled-money";
 import { needFile } from "../client";
-import { day, id, reason } from "../input";
+import { answers, day, id, reason } from "../input";
 import { itemTotal, stagesOf } from "../plans";
 import type { PlanItemRow, PlanRow, PracticePlans } from "../plans";
 import { ENTITLEMENT_SOURCES, isByHand, kindOf, serviceOf } from "../rights";
@@ -46,10 +50,15 @@ const sumOf = (statuses: string): string =>
     WHERE i.plan_id = t.id AND i.deleted_at IS NULL AND i.status ${statuses})`;
 
 const planRecord = (
-  { clock, data }: PracticeWorld,
+  { clock, data, program }: PracticeWorld,
   plans: PracticePlans
-): RecordService =>
-  tableRecord(data, {
+): RecordService => {
+  /** The revision before one, when it was a plan of the sector's own content. */
+  const before = (planId: string): string | null =>
+    (createStore(data, PRACTICE_TABLE.plan).require(planId, { deleted: true })[
+      "previous_id"
+    ] as string | null) ?? null;
+  const record = tableRecord(data, {
     table: PRACTICE_TABLE.plan,
     joins: "JOIN practice_client c ON c.id = t.client_id",
     select: `t.client_id AS client, t.title AS title, t.kind AS plan_kind,
@@ -100,11 +109,17 @@ const planRecord = (
       };
     },
     canRemove: ({ id: planId }) => {
-      const { status, revision } = plans.plan(planId);
-      if (status !== "draft" || revision > 1)
+      const { status } = plans.plan(planId);
+      const last = before(planId);
+      if (
+        status !== "draft" ||
+        (last !== null && plans.itemsOf(last).length > 0)
+      )
         throw practiceError(
           "BLOCKED",
-          "Sunulmuş plan silinmez; kalemlerinden vazgeçildiğini yazın."
+          program.plans.isPriced
+            ? "Sunulmuş plan silinmez; vazgeçilen işleri “Kararı yaz”dan yazın."
+            : "Verilmiş plan silinmez; önce “Vermeyi geri al”a basın."
         );
       if (
         plans.itemsOf(planId).length > 0 ||
@@ -120,6 +135,23 @@ const planRecord = (
         );
     },
   });
+  return {
+    ...record,
+    remove: (row, previous) => {
+      const removed = record.remove(row, previous);
+      const last = before(row.id);
+      // Whoever has the plan is not left without one.
+      if (last !== null) plans.resume(last);
+      return removed;
+    },
+    restore: (row) => {
+      const restored = record.restore(row);
+      const last = before(row.id);
+      if (last !== null) plans.replace(last);
+      return restored;
+    },
+  };
+};
 
 /** What stands on an item: it is not deleted under them. Cancelled ones do not hold it. */
 const ON_ITEM: readonly (readonly [string, string])[] = [
@@ -144,7 +176,7 @@ const itemRecord = (
   world: PracticeWorld,
   plans: PracticePlans
 ): RecordService => {
-  const { clock, data } = world;
+  const { clock, data, hooks } = world;
   const prices = createPrices(world);
   /** Only a plan being prepared is edited; one that was shown opens a new revision. */
   const needDraft = (planId: string): PlanRow => {
@@ -152,7 +184,7 @@ const itemRecord = (
     if (plan.status !== "draft")
       throw practiceError(
         "WRONG_STATUS",
-        "Sunulan planın kalemi değişmez; yeni sürüm açın."
+        "Sunulan planın kalemi doğrudan değişmez; önce Diğer işlemler'den “Planı değiştir” deyin."
       );
     return plan;
   };
@@ -225,6 +257,14 @@ const itemRecord = (
       const plan = needDraft(planId);
       if (previous !== null) needUnstarted(plans.item(previous.id));
       const service = value("service") as string;
+      const area = (value("area") as string | null) ?? "";
+      if (
+        previous === null ||
+        area !== (previous["area"] ?? "") ||
+        service !== previous["service"]
+      )
+        for (const check of hooks.planItemRules)
+          check({ clientId: plan.client_id, service, area });
       const given = value("unit_price") as number | null;
       const quantity = value("quantity") as number;
       const unitPrice =
@@ -250,7 +290,7 @@ const itemRecord = (
           ...(previous === null
             ? {}
             : (JSON.parse(previous["attributes_json"] as string) as object)),
-          area: value("area") ?? "",
+          area,
           detail: value("detail") ?? "",
         },
         quantity,
@@ -512,7 +552,7 @@ const plansModule = (
       )
       .get(clientId) === undefined
       ? null
-      : `Bitmemiş ${program.term("plan").toLocaleLowerCase("tr")} var.`
+      : `Bitmemiş ${lowerText(program.term("plan"))} var.`
   );
   hooks.staffWork.push({
     preview: (staffId) => [
@@ -629,10 +669,25 @@ const plansModule = (
         },
       }),
       "plans.give": operation({
-        input: z.object({ plan: id }),
+        input: z.object({ plan: id, accept: answers }),
         undo: "Plan verildi",
-        run: ({ plan }) => {
+        run: ({ accept, plan }) => {
+          const concerns = hooks.planConcerns.flatMap(
+            (look) => look(plan) ?? []
+          );
+          if (concerns.length > 0 && !accept.includes("concerns"))
+            throw new EngineError(concerns.join(" "), "BLOCKED", {
+              details: { accept: "concerns" },
+            });
           plans.give(plan);
+          return { status: plans.plan(plan).status };
+        },
+      }),
+      "plans.takeBack": operation({
+        input: z.object({ plan: id }),
+        undo: "Verilen plan geri alındı",
+        run: ({ plan }) => {
+          plans.takeBack(plan);
           return { status: plans.plan(plan).status };
         },
       }),
@@ -671,7 +726,7 @@ const plansModule = (
       }),
       "plans.revise": operation({
         input: z.object({ plan: id, reason }),
-        undo: "Yeni sürüm açıldı",
+        undo: "Plan değiştirilmeye açıldı",
         run: ({ plan, reason: why }) => ({ id: plans.revise(plan, why) }),
       }),
       "plans.item.advance": operation({

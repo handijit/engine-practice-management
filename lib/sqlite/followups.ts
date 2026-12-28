@@ -1,5 +1,6 @@
 import type { DataContext } from "@handijitcom/data/sqlite";
 import { addDays } from "@handijitcom/date";
+import { FOLLOWUP_LIVE_STATUSES } from "@handijitcom/domain-reminder";
 import type {
   FollowupCandidate,
   FollowupRule,
@@ -238,7 +239,9 @@ const createFinds = (
       all<Omit<Visit, "staff"> & { left: number; name: string }>(
         `SELECT * FROM (
            SELECT k.id AS id, k.owner_id AS client, SUM(m.units) AS left, q.name AS name,
-             MAX(CASE WHEN m.kind = 'consume' THEN m.occurred_on END) AS "on"
+             MAX(CASE WHEN m.kind = 'consume' THEN m.occurred_on END) AS "on",
+             -- One that was given up runs out for nobody.
+             SUM(m.kind = 'close' AND m.reversed_by IS NULL AND m.reverses_id IS NULL) AS given_up
            FROM entitlement_package k
            JOIN entitlement_movement m ON m.package_id = k.id AND m.deleted_at IS NULL
            JOIN practice_service s ON 's' || replace(s.id, '-', '') = k.kind
@@ -246,7 +249,7 @@ const createFinds = (
            WHERE k.owner_type = '${client}' AND k.deleted_at IS NULL /* of k.owner_id */
              AND k.source_type <> '${ENTITLEMENT_SOURCES.report}'
              AND k.starts_on <= @today AND (k.expires_on IS NULL OR k.expires_on >= @today)
-           GROUP BY k.id) WHERE "on" >= @from AND left <= @low`,
+           GROUP BY k.id) WHERE "on" >= @from AND left <= @low AND given_up = 0`,
         { today, from: addDays(today, -RECENT_DAYS), low: measure(rule) },
         file
       ).map((row) => ({
@@ -322,6 +325,9 @@ const createFinds = (
 };
 
 /** The follow-ups of one open file (domain-reminder's), and what the engine asks of them. */
+/** What closes the hours and the calls of the deceased, and opens them again with the file. */
+const DECEASED = "Vefat etti.";
+
 type PracticeFollowups = FollowupService & {
   /** Opens what the rules find of one file now, without waiting for the night. */
   readonly look: (clientId: string) => void;
@@ -380,14 +386,22 @@ const createFollowups = (
         service.open(rule.id, candidate);
     }
   };
+  const deceased = data.db.prepare(
+    `SELECT DISTINCT c.id FROM practice_client c JOIN reminder_followup f
+       ON f.subject_type = '${client}' AND f.subject_id = c.id AND f.deleted_at IS NULL
+     WHERE c.status = 'deceased' AND f.status IN (${FOLLOWUP_LIVE_STATUSES.map((status) => `'${status}'`).join(", ")})`
+  );
   const lookAll: PracticeFollowups["lookAll"] = () => {
     const { added, reopened, closed, failed } = service.scan();
     const [first] = failed;
     if (first !== undefined) throw first.error;
+    // A file written deceased by an earlier version still had its calls.
+    for (const { id } of deceased.all() as { id: string }[])
+      service.closeSubject({ type: client, id });
     return { added, reopened, closed };
   };
   return { ...service, look, lookAll };
 };
 
 export type { PracticeFollowups };
-export { BOOKED_AHEAD, createFollowups, stepsAround };
+export { BOOKED_AHEAD, createFollowups, DECEASED, stepsAround };

@@ -26,7 +26,8 @@ type Fields = {
   readonly problems: readonly string[];
   /** What the record's save takes. */
   readonly toSave: () => FormValues;
-  readonly draw: (fields: readonly string[]) => ReactElement;
+  /** `isAsked` false: nothing of them has to be filled, so none is marked. */
+  readonly draw: (fields: readonly string[], isAsked?: boolean) => ReactElement;
 };
 
 /** The state of a new record's fields, drawn and checked from its definition. */
@@ -93,10 +94,11 @@ const useFields = (record: string, initial: FormValues = {}): Fields => {
     },
     problems: Object.keys(errors),
     toSave: () => valuesToSave(definition, values),
-    draw: (drawn) => (
+    draw: (drawn, isAsked = true) => (
       <FormGrid>
         {drawn.map((key) => {
-          const field = fields[key] as FieldDef;
+          const own = fields[key] as FieldDef;
+          const field = isAsked ? own : { ...own, required: false };
           const error = errors[key];
           return (
             <FormGridItem key={key} span={spanOf(field)}>

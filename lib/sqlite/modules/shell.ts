@@ -1,5 +1,6 @@
 import {
   ALL_RECORDS,
+  EXPENSE_KIND,
   FOLLOWUP_RULE,
   PRODUCT_GROUP,
 } from "@handijitcom/engine-practice-management";
@@ -20,8 +21,12 @@ import { searchSources } from "../search";
 import type { PracticeWorld } from "../world";
 import { z } from "zod";
 
-/** A new file has the program's own rules and kinds of product. */
-const READY: readonly string[] = [FOLLOWUP_RULE.id, PRODUCT_GROUP.id];
+/** A new file has the program's own rules, kinds of product and kinds of expense. */
+const READY: readonly string[] = [
+  EXPENSE_KIND.id,
+  FOLLOWUP_RULE.id,
+  PRODUCT_GROUP.id,
+];
 
 /** `shell`: the first start, the start of a day and the search in the top bar. */
 const shellModule = (

@@ -1,9 +1,10 @@
-import { todayIso } from "@handijitcom/app-kit";
+import { formatDay, todayIso } from "@handijitcom/app-kit";
 import { useLoad } from "@handijitcom/app-kit/program-react";
 import {
   AccountState,
   ContentCard,
   StatementTable,
+  TableCard,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import type {
@@ -11,16 +12,25 @@ import type {
   StatementRange,
   StatementRow,
 } from "@handijitcom/app-kit/react";
-import { formatMoney, Text, UIVariant } from "@handijitcom/ui";
+import {
+  Alert,
+  DataTable,
+  formatMoney,
+  Text,
+  toast,
+  UIVariant,
+} from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { closed } from "./cells";
 import { ChargeAddDialog, ChargeDrawer } from "./dialogs/charge";
 import { CollectFor, DepositDialog, PayOutDialog } from "./dialogs/collect";
 import { InstalmentDrawer, InstalmentPlanDialog } from "./dialogs/instalments";
+import { PackageSaleDialog } from "./dialogs/package-sale";
 import { PaymentDrawer } from "./dialogs/payment";
 import { useHolder } from "./holder";
-import { useEngine } from "./kit";
+import { act, useEngine } from "./kit";
 import type { AccountNow, Named } from "./kit";
 
 type StatementLine = Omit<StatementRow, "document"> & {
@@ -28,16 +38,23 @@ type StatementLine = Omit<StatementRow, "document"> & {
   readonly documentId: string;
   readonly label: string;
 };
-
-/** The statement's first range: from the first day of last month up to today. */
-const firstRange = (): StatementRange => {
-  const today = todayIso();
-  const [year, month] = today.split("-").map(Number) as [number, number];
-  return {
-    from: new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 10),
-    to: today,
-  };
+type Instalment = {
+  readonly id: string;
+  readonly plan: string;
+  readonly label: string;
+  readonly dueOn: string;
+  readonly amount: number;
+  readonly paid: number;
+  readonly open: number;
 };
+
+/** Every movement there is: whoever wants fewer days chooses them. */
+const ALL_TIME: StatementRange = { from: "", to: "" };
+/** The ends that were chosen; one left out is open. */
+const chosenDays = ({ from, to }: StatementRange): Partial<StatementRange> => ({
+  ...(from === "" ? {} : { from }),
+  ...(to === "" ? {} : { to }),
+});
 
 /** An account's state as app-kit draws it. */
 const balanceOf = (state: AccountNow | null): AccountBalance => ({
@@ -47,7 +64,8 @@ const balanceOf = (state: AccountNow | null): AccountBalance => ({
   today: todayIso(),
 });
 
-type MoneyAct = "charge" | "collect" | "deposit" | "payOut" | "plan";
+type MoneyAct =
+  "charge" | "collect" | "deposit" | "package" | "payOut" | "plan";
 type Shown =
   | { [Kind in MoneyAct]: { readonly kind: Kind } }[MoneyAct]
   | {
@@ -56,16 +74,65 @@ type Shown =
       readonly id: string;
     };
 
+/** What the file owes on the account of its last owner or payer, and the way to bring it here. */
+const LeftBehind = ({
+  client,
+  onMoved,
+}: {
+  readonly client: Named;
+  readonly onMoved: () => void;
+}): ReactElement | null => {
+  const { call } = useEngine();
+  const load = useLoad(
+    () =>
+      call<{ readonly amount: number; readonly names: readonly string[] }>(
+        "billing.charge.left",
+        { client: client.id }
+      ),
+    [client.id]
+  );
+  const left = load.data;
+  if (left === null || left.amount === 0) return null;
+  return (
+    <Alert tone="warning" title="Borcu önceki hesapta kaldı">
+      <div className="hd-practice-stack">
+        <Text>{`${client.name} için ${left.names.join(", ")} adına ${formatMoney(left.amount)} borç duruyor.`}</Text>
+        <div className="hd-practice-actions">
+          <WriteButton
+            type="button"
+            variant={UIVariant.SECONDARY}
+            reads={[load]}
+            onClick={() =>
+              act(async () => {
+                await call("billing.charge.follow", { client: client.id });
+                toast.success("Borç bu hesaba geçti.");
+                load.reload();
+                onMoved();
+              })
+            }
+          >
+            Borcu bu hesaba geçir
+          </WriteButton>
+        </div>
+      </div>
+    </Alert>
+  );
+};
+
 /** Hesap: what is owed now, the money's acts, and every movement with its document. */
 const AccountTab = ({
   account,
+  client = null,
 }: {
   readonly account: string;
+  /** The file it was opened from. */
+  readonly client?: Named | null;
 }): ReactElement => {
-  const { call, excel, print } = useEngine();
+  const { call, excel, print, profile, term } = useEngine();
+  const hasPackages = profile.isModuleOn("plans");
   const { holder, load: holding } = useHolder(account);
   const [shown, setShown] = useState<Shown | null>(null);
-  const [range, setRange] = useState<StatementRange>(firstRange);
+  const [range, setRange] = useState<StatementRange>(ALL_TIME);
   const state = useLoad(
     () => call<AccountNow>("party.account.state", { account }),
     [account]
@@ -75,12 +142,14 @@ const AccountTab = ({
       call<{
         readonly opening: number;
         readonly rows: readonly StatementLine[];
+        readonly instalments: readonly Instalment[];
       }>("party.account.statement", {
         account,
-        ...range,
+        ...chosenDays(range),
       }),
     [account, range.from, range.to]
   );
+  const instalments = statement.data?.instalments ?? [];
   const close = (): void => setShown(null);
   const changed = (): void => {
     state.reload();
@@ -119,12 +188,21 @@ const AccountTab = ({
   const item = {
     output: "account-statement",
     record: account,
-    params: { from: range.from, to: range.to },
+    params: chosenDays(range),
   };
   return (
     <>
+      {client !== null && (
+        <LeftBehind key={account} client={client} onMoved={changed} />
+      )}
       <ContentCard
-        title={isSupplier && theirs > 0 ? "Bizim borcumuz" : "Güncel borç"}
+        title={
+          isSupplier && theirs > 0
+            ? "Bizim borcumuz"
+            : client !== null && name !== "" && name !== client.name
+              ? `${name} adına hesap`
+              : "Güncel borç"
+        }
       >
         <div className="hd-practice-stack">
           {isSupplier && theirs > 0 ? (
@@ -138,6 +216,9 @@ const AccountTab = ({
               {theirs > 0 &&
                 button(isSupplier ? "Ödeme yap" : "Para geri ver", "payOut")}
               {holder.files.length > 0 && button("Ücret yaz", "charge")}
+              {hasPackages &&
+                file !== null &&
+                button(`${term("package")} sat`, "package")}
               {holder.files.length > 0 && button("Kapora al", "deposit")}
               {owed > 0 && file !== null && button("Ödeme planı yap", "plan")}
             </div>
@@ -154,7 +235,8 @@ const AccountTab = ({
               : { onOpen: opens(line) as () => void }),
           },
         }))}
-        opening={statement.data?.opening}
+        // Without a first day there is nothing before it.
+        opening={range.from === "" ? undefined : statement.data?.opening}
         range={range}
         isSupplier={isSupplier}
         onRangeChange={setRange}
@@ -163,8 +245,69 @@ const AccountTab = ({
         isLoading={statement.isLoading && statement.data === null}
         error={statement.error}
         onRetry={statement.reload}
-        emptyText="Bu tarihler arasında hareket yok."
+        emptyText={
+          range.from === "" && range.to === ""
+            ? "Henüz hareket yok."
+            : "Bu tarihler arasında hareket yok."
+        }
       />
+      {instalments.length > 0 && (
+        <TableCard
+          title="Taksitler"
+          footer={
+            <Text variant="caption">
+              Yukarıdaki borcun ödeme günleridir; bu tutarlar borca ayrıca
+              eklenmez.
+            </Text>
+          }
+        >
+          <DataTable<Instalment>
+            label="Taksitler"
+            rows={[...instalments]}
+            getRowKey={({ id }) => id}
+            onRowActivate={({ plan }) =>
+              setShown({
+                kind: "document",
+                document: "instalmentPlan",
+                id: plan,
+              })
+            }
+            columns={closed("final", [
+              {
+                key: "label",
+                label: "Taksit",
+                isAlwaysVisible: true,
+                render: ({ label }) => label,
+              },
+              {
+                key: "dueOn",
+                label: "Ödeme günü",
+                isAlwaysVisible: true,
+                render: ({ dueOn }) => formatDay(dueOn),
+              },
+              {
+                key: "amount",
+                label: "Tutar",
+                isMoney: true,
+                render: ({ amount }) => formatMoney(amount),
+              },
+              {
+                key: "paid",
+                label: "Ödenen",
+                isMoney: true,
+                render: ({ paid }) => (paid === 0 ? "–" : formatMoney(paid)),
+              },
+              {
+                key: "open",
+                label: "Kalan",
+                isAlwaysVisible: true,
+                isMoney: true,
+                render: ({ open }) => formatMoney(open),
+              },
+            ])}
+          />
+        </TableCard>
+      )}
       {shown === null ? null : shown.kind === "collect" ? (
         <CollectFor
           account={account}
@@ -184,6 +327,15 @@ const AccountTab = ({
         />
       ) : shown.kind === "charge" ? (
         <ChargeAddDialog client={file} onClose={close} onDone={done} />
+      ) : shown.kind === "package" ? (
+        <PackageSaleDialog
+          client={file as Named}
+          onClose={close}
+          onDone={() => {
+            toast.success(`${term("package")} satıldı.`);
+            done();
+          }}
+        />
       ) : shown.kind === "deposit" ? (
         <DepositDialog client={file} onClose={close} onTaken={done} />
       ) : shown.kind === "plan" ? (

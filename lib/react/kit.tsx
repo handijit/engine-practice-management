@@ -14,7 +14,10 @@ import {
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import type { FormRead } from "@handijitcom/app-kit/react";
-import { CLIENT_STATUSES } from "@handijitcom/engine-practice-management";
+import {
+  CLIENT_STATUSES,
+  lowerText,
+} from "@handijitcom/engine-practice-management";
 import type { PracticeProgramDefinition } from "@handijitcom/engine-practice-management";
 import {
   Alert,
@@ -44,8 +47,10 @@ type Row = Readonly<Record<string, unknown>> & {
 /** The most rows a read of a naturally small list takes (staff, places, one plan's lines). */
 const LIST_LIMIT = 200;
 
-const useEngine = (): Engine<PracticeProgramDefinition> =>
-  useKitEngine<PracticeProgramDefinition>();
+const useEngine = (): Engine<PracticeProgramDefinition> => {
+  const engine = useKitEngine<PracticeProgramDefinition>();
+  return { ...engine, lower: (key) => lowerText(engine.term(key)) };
+};
 
 /** What opens a record's page, for a `Reference`; nothing without an id. */
 const useOpen = (): ReturnType<typeof useOpenRoute<Route>> =>
@@ -177,6 +182,9 @@ const unfilled = (
   message = "Bu alanı doldurun."
 ): readonly FieldProblem[] => (value.trim() === "" ? [{ field, message }] : []);
 
+/** The choice that adds instead of choosing. */
+const ADD = "+";
+
 /** A record picked by searching its name: a file, an institution, a service. */
 const RecordChoice = ({
   channel = "",
@@ -190,6 +198,8 @@ const RecordChoice = ({
   exclude,
   placeholder = "Ad ya da numara",
   isRequired = false,
+  none = "Seçin",
+  add,
 }: {
   /** The record's channels (`party.dossier`). */
   readonly channel?: string;
@@ -205,9 +215,28 @@ const RecordChoice = ({
   readonly exclude?: string;
   readonly placeholder?: string;
   readonly isRequired?: boolean;
+  /** What stands there until one is chosen. */
+  readonly none?: string;
+  /** Adds the one whose name was written and not found; a person of the staff is by itself. */
+  readonly add?: {
+    readonly one: string;
+    readonly run: (name: string) => Named | Promise<Named>;
+  };
 }): ReactElement => {
-  const { call } = useEngine();
+  const { call, lower } = useEngine();
   const [search, setSearch] = useState("");
+  const adding =
+    add ??
+    (channel === "staff.employee"
+      ? {
+          one: lower("staff"),
+          run: (name: string) =>
+            call<Named>("staff.employee:save", { name }).then(
+              ({ id, name: saved }) => ({ id, name: saved })
+            ),
+        }
+      : undefined);
+  const typed = search.trim();
   const page = useLoad(
     () =>
       call<Page<Row & Named>>(source, {
@@ -224,6 +253,14 @@ const RecordChoice = ({
       .filter((part) => typeof part === "string" && part !== "")
       .join(" · "),
   }));
+  const isNew =
+    adding !== undefined &&
+    typed.length > 1 &&
+    !page.isLoading &&
+    !rows.some(
+      ({ name }) =>
+        name.toLocaleLowerCase("tr-TR") === typed.toLocaleLowerCase("tr-TR")
+    );
   const chosen =
     value === null || options.some((option) => option.value === value.id)
       ? options
@@ -240,18 +277,37 @@ const RecordChoice = ({
           {...aria}
           id={id}
           label={label}
-          options={chosen}
+          options={
+            isNew
+              ? [
+                  ...chosen,
+                  {
+                    value: ADD,
+                    label: `+ “${typed}” adıyla ${adding.one} ekle`,
+                  },
+                ]
+              : chosen
+          }
           value={value?.id ?? null}
           onChange={(picked) => {
+            if (picked === ADD && adding !== undefined) {
+              void act(async () => {
+                onChange(await adding.run(typed));
+              });
+              return;
+            }
             const row = rows.find((each) => each.id === picked);
             onChange(row === undefined ? null : { id: row.id, name: row.name });
           }}
           onSearch={setSearch}
           isLoading={page.isLoading}
           labels={{
-            placeholder: "Seçin",
+            placeholder: none,
             searchPlaceholder: placeholder,
-            emptyMessage: "Bulunamadı.",
+            emptyMessage:
+              adding === undefined
+                ? "Bulunamadı."
+                : `Henüz yok. Adını yazın, ${adding.one} olarak ekleyin.`,
             clearLabel: "Seçimi kaldır",
           }}
         />

@@ -1,6 +1,8 @@
 import { checkProfile } from "@handijitcom/engine-kit";
 import type { TermWords, TextRef } from "@handijitcom/engine-kit";
 
+import { barFigure, barReason, DEFAULT_BAR } from "./bar";
+import type { BarFigureId } from "./bar";
 import { ANIMAL_CONSENT_DRAFTS, CONSENT_DRAFTS } from "./consent-texts";
 import type { ConsentDraft } from "./consent-texts";
 import { followupKindsOf } from "./followups";
@@ -137,6 +139,8 @@ type PracticeProgramSpec = {
   readonly hasMedicines?: boolean;
   /** The sidebar, in order; default every item of the engine. */
   readonly menu?: readonly MenuItemId[];
+  /** The figures under every page, in order; default the day's appointments and the money. */
+  readonly bar?: readonly BarFigureId[];
   /** The program's modules; default every module of the engine. */
   readonly modules?: readonly string[];
   /** The sector's words over the engine's. */
@@ -194,6 +198,7 @@ const definePracticeProgram = (
     hasMedicines = true,
     vatRate = DEFAULT_VAT_RATE,
     menu = MENU_ITEMS,
+    bar = DEFAULT_BAR,
     modules = MODULE_LIST,
     terms = {},
     consentTexts = clients === "animals"
@@ -221,6 +226,18 @@ const definePracticeProgram = (
     throw new TypeError(
       `definePracticeProgram: two follow-up kinds are called "${twice}"`
     );
+  for (const figure of bar) {
+    const known = barFigure(figure);
+    const reason = barReason(figure);
+    if (
+      known === undefined ||
+      (known.module !== undefined && !modules.includes(known.module)) ||
+      (reason !== null && !reasons.includes(reason))
+    )
+      throw new TypeError(
+        `definePracticeProgram: the program has no list for the figure "${figure}"`
+      );
+  }
   const term = ENGINE_TERMS.of(terms);
   const program: PracticeProgramDefinition = Object.freeze({
     id,
@@ -232,6 +249,7 @@ const definePracticeProgram = (
     hasMedicines,
     vatRate,
     menu,
+    bar,
     modules,
     consentTexts,
     lists: { ...NO_LISTS, ...lists },

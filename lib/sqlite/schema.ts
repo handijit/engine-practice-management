@@ -604,6 +604,8 @@ const GROWN_TABLES = {
         sql: "TEXT",
         spec: { type: "json", nullable: true },
       },
+      // The day it was given up on: what was given up later was still seen on its own day.
+      cancelled_on: optionalDay,
     },
   },
   charge: {
@@ -621,6 +623,8 @@ const GROWN_TABLES = {
 const GROWN = defineTables(ENGINE.prefix, GROWN_TABLES);
 /** What is put back as it was: an encounter's supplies, a package's price. */
 const PUT_BACK_SQL = `ALTER TABLE practice_encounter ADD COLUMN supplies_json TEXT;
+  ALTER TABLE practice_encounter
+    ADD COLUMN cancelled_on ${GROWN_TABLES.encounter.columns.cancelled_on.sql.replaceAll("$", "cancelled_on")};
   ALTER TABLE practice_charge ADD COLUMN full_total INTEGER`;
 const { plan_item_day } = DAY_TABLES;
 

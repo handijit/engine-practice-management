@@ -494,7 +494,9 @@ const NAMES = [
 describe("a person who is no more", () => {
   it("leaves what was earned of them when it is destroyed", async () => {
     const day = openDay();
-    const before = day.said(DAY, NAMES);
+    // A destroyed visit is gone with its health record: money stays, the head count does not.
+    const kept = [...NAMES, "walked"];
+    const before = day.said(DAY, kept);
     day.later(2);
     const destroy = async (method: "anonymize" | "delete") =>
       (
@@ -512,7 +514,7 @@ describe("a person who is no more", () => {
     // Whoever paid is in the books: only their words go.
     expect(await destroy("delete")).toBe("blocked");
     expect(await destroy("anonymize")).toBe("done");
-    expect(day.said(DAY, NAMES)).toEqual(before);
+    expect(day.said(DAY, kept)).toEqual(before);
   });
 
   it("leaves what was done of both when two files are joined", () => {

@@ -16,7 +16,7 @@ const TEXTS: CommissionScreenTextOverrides = {
     peopleHint: "Her kişinin hakedişi ve dayandığı işler.",
     lockedHint: "Bu ayın hakedişi onaylandı; onaylı hakediş değişmez.",
     empty:
-      "Bu ay hakediş doğuran iş yok. Hakediş kurallarını ve işi yapanı kontrol edin.",
+      "Bu ay hakediş doğuran iş yok. Payın oranı Personel › Kurallar sekmesinde yazılır; işin kaydında yapanın seçili olduğuna da bakın.",
     warnings: "Hakediş yazılmayan kayıtlar",
     running:
       "Bu ay henüz bitmedi; onaydan sonra yapılan işin hakedişi bu aya yazılmaz.",

@@ -22,8 +22,10 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { useAsked } from "../asked";
 import { LIST_LIMIT, RecordChoice, unfilled, useEngine, useSave } from "../kit";
 import type { Named, Page, Row } from "../kit";
+import { subjectOf } from "../menu";
 import { minutesBetween, timeOf, whenText } from "../visit";
 import type { Visit } from "../visit";
 
@@ -76,6 +78,8 @@ type Choice = { readonly id: string; readonly name: string };
 const useHolders = (): {
   readonly staff: readonly Choice[];
   readonly places: readonly Choice[];
+  /** Whether somebody can stay the night in one of them. */
+  readonly hasNights: boolean;
   /** The read itself, for the form that chooses among them. */
   readonly load: FormRead;
 } => {
@@ -89,6 +93,9 @@ const useHolders = (): {
       call<Page<Row & Named>>("calendar.resource:list", { limit: LIST_LIMIT }),
     ]);
     return {
+      hasNights: places.rows.some(
+        (row) => row["in_service"] !== false && row["all_day"] === true
+      ),
       staff: staff.rows,
       places: places.rows
         .filter((row) => row["in_service"] !== false)
@@ -103,7 +110,10 @@ const useHolders = (): {
         }),
     };
   }, []);
-  return { ...(load.data ?? { staff: [], places: [] }), load };
+  return {
+    ...(load.data ?? { staff: [], places: [], hasNights: false }),
+    load,
+  };
 };
 
 /** One of a few, or "Fark etmez". */
@@ -148,13 +158,15 @@ const TimeField = ({
   value,
   onChange,
   error,
+  hint,
 }: {
   readonly label: string;
   readonly value: string;
   readonly onChange: (time: string) => void;
+  readonly hint?: string | undefined;
   readonly error?: string | undefined;
 }): ReactElement => (
-  <Field label={label} isRequired error={error}>
+  <Field label={label} isRequired error={error} hint={hint}>
     {(props) => (
       <Input
         {...props}
@@ -165,6 +177,57 @@ const TimeField = ({
     )}
   </Field>
 );
+
+/** The hour on this computer's clock. */
+const clockNow = (): string => new Date().toTimeString().slice(0, 5);
+
+/** Who does it: one of the staff, or one written here for the first time. */
+const StaffField = ({
+  value,
+  onChange,
+  error,
+  isRequired = false,
+}: {
+  readonly value: Named | null;
+  readonly onChange: (staff: Named | null) => void;
+  readonly error?: string | undefined;
+  readonly isRequired?: boolean;
+}): ReactElement => {
+  const { term } = useEngine();
+  return (
+    <RecordChoice
+      channel="staff.employee"
+      filters={ACTIVE}
+      label={term("staff")}
+      value={value}
+      onChange={onChange}
+      none={isRequired ? "Seçin" : "Fark etmez"}
+      isRequired={isRequired}
+      error={error}
+    />
+  );
+};
+const ACTIVE = { active: true } as const;
+
+/** Who was asked for; where one person works, that one until another is chosen. */
+const useStaff = (
+  people: readonly Choice[],
+  asked: string | null,
+  isNew = true
+): readonly [Named | null, (staff: Named | null) => void] => {
+  const [chosen, setChosen] = useState<Named | null | undefined>(undefined);
+  const [only, ...others] = people;
+  const first =
+    asked === null
+      ? isNew && others.length === 0
+        ? only
+        : undefined
+      : (people.find(({ id }) => id === asked) ?? { id: asked, name: "" });
+  return [chosen === undefined ? (first ?? null) : chosen, setChosen];
+};
+
+/** Somebody whose file is not opened yet. */
+const NEW = "new";
 
 /** The place a visit already takes beside its staff. */
 const placeOf = (visit: Visit | undefined): string | null =>
@@ -185,12 +248,14 @@ const BookingDialog = ({
   readonly onClose: () => void;
   readonly onBooked: (id: string) => void;
 }): ReactElement => {
-  const { call, print, term } = useEngine();
+  const { call, lower, print, profile, term } = useEngine();
+  const accept = useAsked();
   const { accepts, visit } = ask;
   const today = todayIso();
   // What it answers is one person's: the hour is not given to another in its place.
   const isTheirs =
-    visit !== undefined ||
+    (visit !== undefined &&
+      (visit.group !== null || visit.planItem !== null)) ||
     ask.group != null ||
     (ask.client != null &&
       [ask.followup, ask.waitlist, ask.planItem, accepts].some(
@@ -217,7 +282,8 @@ const BookingDialog = ({
       picked == null
         ? (
             await call<{ service: Named | null }>("calendar.usualService", {
-              client: isGroup ? null : (client?.id ?? null),
+              client:
+                isGroup || client?.id === NEW ? null : (client?.id ?? null),
               kind: isStay ? "overnight" : "visit",
             })
           ).service
@@ -226,7 +292,16 @@ const BookingDialog = ({
   );
   const service = picked === undefined ? (usual.data ?? null) : picked;
   const holders = useHolders();
-  const [staff, setStaff] = useState(staffOf(visit) ?? ask.staff ?? ANYONE);
+  const [staff, setStaff] = useStaff(
+    holders.staff,
+    staffOf(visit) ?? ask.staff ?? null,
+    visit === undefined
+  );
+  /** Of somebody new, who calls for the first time; their file is opened with the hour. */
+  const [phone, setPhone] = useState("");
+  const isNewClient = client?.id === NEW;
+  // An animal's file needs its owner: it is opened on its own page.
+  const addsClient = !isGroup && subjectOf(profile) === "client";
   const [place, setPlace] = useState(placeOf(visit) ?? ask.place ?? ANYONE);
   const [address, setAddress] = useState(visit?.address ?? "");
   const [note, setNote] = useState(visit?.note ?? "");
@@ -253,8 +328,11 @@ const BookingDialog = ({
     stay === null ? STAY_TIME : timeOf(stay.endsAt)
   );
   const [override, setOverride] = useState("");
+  /** The hour and the people it was refused for: another one is asked about anew. */
+  const [refused, setRefused] = useState<string | null>(null);
   const save = useSave([
     "client",
+    "phone",
     "service",
     "staff",
     "startsAt",
@@ -266,7 +344,7 @@ const BookingDialog = ({
   const leavesOn =
     day === "" || nights === "" ? "" : addDays(day, Number(nights));
   const holds = {
-    staff: staff === ANYONE ? null : staff,
+    staff: staff?.id ?? null,
     resources: [
       ...(place === ANYONE ? [] : [place]),
       // What else it takes is kept as it is.
@@ -278,7 +356,7 @@ const BookingDialog = ({
   const length = minutes.trim() === "" ? null : Number(minutes);
   const asked = {
     service: service?.id ?? null,
-    client: isGroup ? null : (client?.id ?? null),
+    client: isGroup || isNewClient ? null : (client?.id ?? null),
     appointment: visit?.id ?? null,
     minutes: length,
     ...holds,
@@ -309,7 +387,18 @@ const BookingDialog = ({
   const slots = suggestion.data?.slots ?? [];
   const isLater = suggestion.data?.isLater === true;
   const startsAt = time === "" ? null : `${day}T${time}`;
-  const isConflict = save.code === "CONFLICT" || override !== "";
+  const wanted = JSON.stringify([
+    startsAt,
+    asked.service,
+    holds,
+    length,
+    nights,
+    leavesAt,
+  ]);
+  const isConflict =
+    refused === wanted && (save.code === "CONFLICT" || override !== "");
+  /** Nobody is given an hour that is over; one that was forgotten is still written. */
+  const isPast = startsAt !== null && startsAt < `${today}T${clockNow()}`;
   const who = isGroup ? term("group") : term("client");
   const submit = async (): Promise<void> => {
     let booked: string | null = null;
@@ -320,11 +409,27 @@ const BookingDialog = ({
             .find((slot) => slot.startsAt === startsAt)
             ?.holds.find((held) => held.staff !== null)?.staff
         : null;
+    setRefused(wanted);
     const isDone = await save.run(async () => {
+      let who = client?.id;
+      if (isNewClient) {
+        const { id } = await accept(
+          {
+            client: {
+              name: client.name,
+              ...(phone.trim() === "" ? {} : { phone }),
+            },
+          },
+          (input) => call<{ id: string }>("party.enroll", input)
+        );
+        // A refused hour is asked again; the file is not opened twice.
+        setClient({ id, name: client.name });
+        who = id;
+      }
       ({ id: booked } = await call<{ id: string }>("calendar.book", {
         ...asked,
-        client: isGroup ? null : client?.id,
-        group: isGroup ? client?.id : null,
+        client: isGroup ? null : who,
+        group: isGroup ? who : null,
         staff: holds.staff ?? free ?? null,
         startsAt,
         minutes: isStay ? null : length,
@@ -339,7 +444,7 @@ const BookingDialog = ({
           accepts === undefined
             ? null
             : { plan: accepts.plan, items: accepts.items },
-        override: override.trim() === "" ? null : override,
+        override: !isConflict || override.trim() === "" ? null : override,
       }));
     }, [
       ...unfilled(
@@ -408,6 +513,14 @@ const BookingDialog = ({
               onChange={setClient}
               error={save.fieldError("client")}
               isRequired
+              {...(addsClient
+                ? {
+                    add: {
+                      one: `yeni ${lower("client")}`,
+                      run: (name: string) => ({ id: NEW, name }),
+                    },
+                  }
+                : {})}
             />
           ) : (
             <Field label={who}>
@@ -428,10 +541,26 @@ const BookingDialog = ({
             isRequired
           />
         </FormGridItem>
+        {isNewClient && (
+          <FormGridItem span={6}>
+            <Field
+              label="Telefon"
+              hint="Dosyası randevuyla birlikte açılır; öteki bilgileri sonra yazarsınız."
+              error={save.fieldError("phone")}
+            >
+              {(props) => (
+                <Input
+                  {...props}
+                  type="tel"
+                  value={phone}
+                  onChange={(event) => setPhone(event.target.value)}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+        )}
         <FormGridItem span={6}>
-          <ChoiceField
-            label={term("staff")}
-            options={holders.staff}
+          <StaffField
             value={staff}
             onChange={setStaff}
             error={save.fieldError("staff")}
@@ -454,7 +583,10 @@ const BookingDialog = ({
               <ChipGroup<Visit["kind"]>
                 id={id}
                 label="Yer"
-                options={[...APPOINTMENT_KINDS]}
+                options={APPOINTMENT_KINDS.filter(
+                  ({ value }) =>
+                    value !== "overnight" || holders.hasNights || isStay
+                )}
                 value={kind}
                 onChange={(next) => {
                   if (next !== null) setKind(next);
@@ -493,6 +625,11 @@ const BookingDialog = ({
             value={time}
             onChange={setTime}
             error={save.fieldError("startsAt")}
+            hint={
+              isPast && visit === undefined
+                ? "Bu saat geçti; randevu geçmişe yazılır."
+                : undefined
+            }
           />
         </FormGridItem>
         {isStay ? (
@@ -549,7 +686,9 @@ const BookingDialog = ({
                   : !isLater
                     ? undefined
                     : slots.length === 0
-                      ? "Önümüzdeki 30 günde boş saat yok; saati kendiniz yazabilirsiniz."
+                      ? holders.staff.length === 0
+                        ? `Boş saatler için önce ${lower("staff.acc")} yazın.`
+                        : "Önümüzdeki 30 günde boş saat yok; saati kendiniz yazabilirsiniz."
                       : "Bu gün yer yok. En yakın uygun saatler:"
               }
             >
@@ -630,4 +769,12 @@ const BookingDialog = ({
 };
 
 export type { BookingAsk, Choice };
-export { ANYONE, BookingDialog, ChoiceField, TimeField, useHolders };
+export {
+  ANYONE,
+  BookingDialog,
+  ChoiceField,
+  StaffField,
+  TimeField,
+  useHolders,
+  useStaff,
+};

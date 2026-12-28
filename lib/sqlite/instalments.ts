@@ -216,7 +216,8 @@ const createInstalments = (
   const cancel: PracticeInstalments["cancel"] = (id, reason) => {
     freePayments(id as PlanId);
     const plan = billingSchedule.getPlan(id as PlanId);
-    billingSchedule.cancelPlan(plan.id, plan.version, reason);
+    // The debt goes back to the work on the day this happens; the days between stay as they were.
+    billingSchedule.cancelPlan(plan.id, plan.version, reason, clock.today());
     for (const row of chargesOf(id)) {
       charges.plan(row.id, null);
       // Charged for the agreement alone: the work is not done yet.

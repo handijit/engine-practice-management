@@ -1,5 +1,10 @@
 import { createStore } from "@handijitcom/data/sqlite";
-import { practiceError } from "@handijitcom/engine-practice-management";
+import { addMonths } from "@handijitcom/date";
+import { EngineError } from "@handijitcom/engine-kit";
+import {
+  practiceError,
+  unitText,
+} from "@handijitcom/engine-practice-management";
 import { compileFormulaSet, evaluateFormula } from "@handijitcom/formula";
 import type { Formula, FormulaSet } from "@handijitcom/formula";
 
@@ -9,6 +14,14 @@ import type { PracticeWorld } from "./world";
 
 /** A measured value is kept at 1/10 000, and so is what a formula makes of it. */
 const VALUE = { type: "number", scale: 4 } as const;
+/** The measure a grown person is asked once. */
+const HEIGHT = "boy";
+/** What changes little from one time to the next, of somebody grown. */
+const STEADY = [HEIGHT, "kilo"];
+/** A change of a fifth or more is looked at again. */
+const UNUSUAL = 0.2;
+/** A height in metres ("1,65") is told by its size: nobody measured is that short in centimetres. */
+const MOST_METRES = 3 * 10_000;
 
 type MeasureType = {
   readonly id: string;
@@ -20,6 +33,18 @@ type MeasureType = {
   readonly max_value: number | null;
   readonly ref_low: number | null;
   readonly ref_high: number | null;
+};
+
+/** A kept value as it is read ("72,5"). */
+const figure = (value: number): string =>
+  (value / 10_000).toLocaleString("tr-TR", { maximumFractionDigits: 4 });
+/** Between which values it is written ("1 ile 400 kg arasında"). */
+const rangeWords = ({ max_value, min_value, unit }: MeasureType): string => {
+  return min_value !== null && max_value !== null
+    ? `${figure(min_value)} ile ${unitText(figure(max_value), unit)} arasında`
+    : min_value !== null
+      ? `en az ${unitText(figure(min_value), unit)}`
+      : `en çok ${unitText(figure(max_value as number), unit)}`;
 };
 
 /** One measured value as a save gives it. */
@@ -37,6 +62,18 @@ type MeasuredValue = {
 type Measurements = {
   /** Every formula of the live types together; its issues name the formula and what is wrong. */
   readonly compile: () => ReturnType<typeof compileFormulaSet>;
+  /**
+   * A day's values as they are meant: a height written in metres is made centimetres, and one that
+   * is already written that day is changed. What looks wrong is asked first (`details.accept`).
+   */
+  readonly check: (
+    input: {
+      readonly client: string;
+      readonly on: string;
+      readonly items: readonly MeasuredValue[];
+    },
+    accept: readonly string[]
+  ) => MeasuredValue[];
   /** Writes a day's values and what is computed from them. */
   readonly save: (input: {
     readonly client: string;
@@ -84,6 +121,12 @@ const createMeasurements = ({
       }
     );
 
+  /** Whether a height written on any day is that of every day: a grown person's is. */
+  const isGrown = (client: string, on: string): boolean => {
+    const { birth_date: born, kind } = needFile({ data }, client);
+    return kind === "person" && (born === null || addMonths(born, 216) <= on);
+  };
+
   /** The computed values of every day from `from` on, made what the measured ones say. */
   const recompute = (client: string, from: string): void => {
     const all = types();
@@ -104,6 +147,11 @@ const createMeasurements = ({
        WHERE client_id = ? AND measure_type_id = ? AND qualifier = '' AND measured_on <= ?
          AND deleted_at IS NULL ORDER BY measured_on DESC, created_at DESC, id DESC LIMIT 1`
     );
+    const anyDay = data.db.prepare(
+      `SELECT value, measured_on AS day FROM practice_measurement
+       WHERE client_id = ? AND measure_type_id = ? AND qualifier = '' AND deleted_at IS NULL
+       ORDER BY measured_on, created_at, id LIMIT 1`
+    );
     for (const day of days)
       // In the set's order: a formula follows those it reads.
       for (const code of set.order) {
@@ -111,11 +159,14 @@ const createMeasurements = ({
         const formula = set.formulas[code] as Formula;
         const parts = formula.variables.map((name) => ({
           name,
-          part: latest.get(
+          part: (latest.get(
             client,
             (byCode.get(name) as MeasureType).id,
             day
-          ) as { value: number; day: string } | undefined,
+          ) ??
+            (name === HEIGHT && isGrown(client, day)
+              ? anyDay.get(client, (byCode.get(name) as MeasureType).id)
+              : undefined)) as { value: number; day: string } | undefined,
         }));
         const isDue =
           parts.every(({ part }) => part !== undefined) &&
@@ -158,8 +209,72 @@ const createMeasurements = ({
     return row;
   };
 
+  const check: Measurements["check"] = ({ client, items, on }, accept) => {
+    const byId = new Map(types().map((type) => [type.id, type]));
+    const sameDay: string[] = [];
+    const unusual: string[] = [];
+    const meant = items.map((item): MeasuredValue => {
+      const type = byId.get(item.type);
+      if (type === undefined) return item;
+      const said = (value: number): string =>
+        unitText(figure(value), type.unit);
+      const value =
+        type.code === HEIGHT && type.unit === "cm" && item.value < MOST_METRES
+          ? item.value * 100
+          : item.value;
+      const rows = store.list({
+        where: "client_id = ? AND measure_type_id = ? AND qualifier = ?",
+        params: [client, item.type, item.qualifier],
+        orderBy: "measured_on DESC, created_at DESC, id DESC",
+      }) as unknown as readonly {
+        readonly id: string;
+        readonly version: number;
+        readonly value: number;
+        readonly measured_on: string;
+      }[];
+      const same =
+        item.id === undefined
+          ? rows.find((row) => row.measured_on === on)
+          : undefined;
+      if (same !== undefined && same.value !== value)
+        sameDay.push(`${type.name} o gün ${said(same.value)} yazılı`);
+      const before = rows.find(
+        (row) => row.id !== item.id && row.measured_on < on
+      );
+      if (
+        before !== undefined &&
+        // What the type cannot be is refused with its bounds, not asked about.
+        (type.min_value === null || value >= type.min_value) &&
+        (type.max_value === null || value <= type.max_value) &&
+        STEADY.includes(type.code) &&
+        isGrown(client, on) &&
+        Math.abs(value - before.value) >= before.value * UNUSUAL
+      )
+        unusual.push(
+          `${type.name} önceki ölçümde ${said(before.value)}, şimdi ${said(value)}`
+        );
+      return {
+        ...item,
+        value,
+        ...(same === undefined ? {} : { id: same.id, version: same.version }),
+      };
+    });
+    if (sameDay.length > 0 && !accept.includes("same_day"))
+      throw new EngineError(
+        `${sameDay.join("; ")}. Yenisi onun yerine geçsin mi?`,
+        "BLOCKED",
+        { details: { accept: "same_day" } }
+      );
+    if (unusual.length > 0 && !accept.includes("unusual"))
+      throw new EngineError(`${unusual.join("; ")}. Doğru mu?`, "BLOCKED", {
+        details: { accept: "unusual" },
+      });
+    return meant;
+  };
+
   return {
     compile: () => compileAll(types()),
+    check,
     save: ({ client, on, encounter = null, items }) => {
       needFile({ data }, client);
       if (on > clock.today())
@@ -183,7 +298,7 @@ const createMeasurements = ({
           )
             throw practiceError(
               "INVALID",
-              `${type.name} için yazılan değer sınırın dışında; değeri ve birimini denetleyin.`,
+              `${type.name} ${rangeWords(type)} yazılır.`,
               "value"
             );
           if (
@@ -196,6 +311,8 @@ const createMeasurements = ({
               "Üst sınır, alt sınırdan küçük olamaz.",
               "refHigh"
             );
+          // The days before it waited for it.
+          if (type.code === HEIGHT) from = "";
           const row = {
             client_id: client,
             measure_type_id: typeId,
@@ -227,16 +344,19 @@ const createMeasurements = ({
     },
     remove: (rowId, version) => {
       const row = written(rowId);
-      const { formula } = types().find(
+      const { code, formula } = types().find(
         ({ id }) => id === row["measure_type_id"]
-      ) ?? { formula: "" };
+      ) ?? { code: "", formula: "" };
       if (formula !== "")
         throw practiceError(
           "WRONG_STATUS",
           "Hesaplanan değer silinmez; hesaplandığı ölçümü değiştirin."
         );
       store.remove(rowId, version);
-      recompute(row["client_id"] as string, row["measured_on"] as string);
+      recompute(
+        row["client_id"] as string,
+        code === HEIGHT ? "" : (row["measured_on"] as string)
+      );
     },
   };
 };

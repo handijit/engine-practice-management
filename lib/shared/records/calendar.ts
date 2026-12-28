@@ -13,7 +13,7 @@ const RESOURCE_KINDS = Object.freeze([
 ] as const);
 
 const APPOINTMENT_KINDS = Object.freeze([
-  { value: "normal", label: "Klinikte" },
+  { value: "normal", label: "Burada" },
   { value: "home_visit", label: "Ev ziyareti" },
   { value: "overnight", label: "Gece kalış" },
 ] as const);

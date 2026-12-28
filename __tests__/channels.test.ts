@@ -22,7 +22,7 @@ it("lists every operation of the data process, and the screens call only listed 
         import: "default",
         eager: true,
       }),
-      names: [...Object.keys(SETTING_DEFAULTS), "staff.plural"],
+      names: [...Object.keys(SETTING_DEFAULTS), "staff.plural", "staff.acc"],
     })
   ).toEqual([]);
 });

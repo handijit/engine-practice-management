@@ -12,7 +12,9 @@ import {
 } from "@handijitcom/engine-practice-management";
 import { z } from "zod";
 
-import { day, id, reason } from "../input";
+import { cancelling, whyOf } from "../cancelled-money";
+import type { CancelWork } from "../cancelled-money";
+import { day, id } from "../input";
 import type { PracticeInvoices } from "../invoices";
 import type { PracticeWorld } from "../world";
 
@@ -30,11 +32,18 @@ type StatementRow = {
   readonly isInvoiced: boolean;
 };
 
+/** The days asked for, both included; an end left out is open. */
+type Period = {
+  readonly from?: string | undefined;
+  readonly to?: string | undefined;
+};
+const isBackwards = ({ from = "", to = "9999" }: Period): boolean => to < from;
+
 /** What an institution owes of a period, row by row (Kurum dönem dökümü). */
 const institutionRows = (
   { data }: PracticeWorld,
   { isInvoiced }: PracticeInvoices,
-  { account, from, to }: { account: string; from: string; to: string }
+  { account, from = "", to = "9999" }: Period & { readonly account: string }
 ): readonly StatementRow[] =>
   (
     data.db
@@ -91,8 +100,8 @@ const waitingRows = (
   ).filter(({ amount, charge }) => amount > 0 && !isInvoiced(charge, account));
 
 const statementChoices = z.object({
-  from: day,
-  to: day,
+  from: day.optional(),
+  to: day.optional(),
   /** Without the names and the policies: only the file numbers. */
   anonymous: z.boolean().default(false),
 });
@@ -100,7 +109,7 @@ type StatementChoices = z.infer<typeof statementChoices>;
 
 const readChoices = (given: unknown): StatementChoices => {
   const { data: choices } = statementChoices.safeParse(given);
-  if (choices === undefined || choices.to < choices.from)
+  if (choices === undefined || isBackwards(choices))
     throw practiceError("INVALID", "Dönemi seçin.", "from");
   return choices;
 };
@@ -132,8 +141,9 @@ const registerStatement = (
         company,
         document: { title, subtitle: "" },
         institution: nameOf(account),
-        from,
-        to,
+        // The paper says which days it is of, chosen or not.
+        from: from ?? rows[0]?.on ?? world.clock.today(),
+        to: to ?? world.clock.today(),
         hasNames: !anonymous,
         policyLabel: program.term("coverage.no"),
         rows: anonymous
@@ -147,7 +157,7 @@ const registerStatement = (
       const { from, to, anonymous } = readChoices(params);
       const lira = (kurus: number): number => kurus / 100;
       return {
-        fileName: `kurum-dokumu-${from}-${to}.xlsx`,
+        fileName: `${["kurum-dokumu", from, to].filter(Boolean).join("-")}.xlsx`,
         tables: [
           {
             name: "Kurum dökümü",
@@ -183,7 +193,8 @@ const registerStatement = (
 /** `billing`: the invoices, their e-documents and the institutions' periods. */
 const invoicesModule = (
   world: PracticeWorld,
-  invoices: PracticeInvoices
+  invoices: PracticeInvoices,
+  cancelWork: CancelWork
 ): OperationTable => {
   const { bridge, operations, outputs, services } = world;
   const { documents, invoices: papers } = services;
@@ -309,14 +320,15 @@ const invoicesModule = (
           ...invoice,
           /** The charges given back; all that is left when none is chosen. */
           charges: z.array(id).max(500).nullable().default(null),
-          reason,
+          ...cancelling,
         }),
         write: true,
-        run: ({ invoice: issued, charges, reason: why }) => {
-          const { document, cancelled } = invoices.giveBack(issued, {
-            charges,
-            reason: why,
-          });
+        run: ({ invoice: issued, charges, ...said }) => {
+          const { document, cancelled } = cancelWork(
+            invoices.payerOf(invoices.need(issued)),
+            said,
+            () => invoices.giveBack(issued, { charges, reason: whyOf(said) })
+          );
           outputs.render({ output: "invoice", record: document.id });
           return { id: document.id, number: document.number, cancelled };
         },
@@ -390,9 +402,13 @@ const invoicesModule = (
         },
       }),
       "billing.institution.statement": operation({
-        input: z.object({ account: id, from: day, to: day }),
+        input: z.object({
+          account: id,
+          from: day.optional(),
+          to: day.optional(),
+        }),
         run: (period) => {
-          if (period.to < period.from)
+          if (isBackwards(period))
             throw practiceError(
               "INVALID",
               "Bitiş başlangıçtan önce olamaz.",

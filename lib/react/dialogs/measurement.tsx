@@ -18,6 +18,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 
 import { unitText } from "@handijitcom/engine-practice-management";
 
+import { useAsked } from "../asked";
 import { LIST_LIMIT, useEngine, useSave } from "../kit";
 import type { Named, Page, Row } from "../kit";
 
@@ -165,6 +166,7 @@ const MeasurementDialog = ({
   readonly onSaved: () => void;
 }): ReactElement => {
   const { call, lower } = useEngine();
+  const ask = useAsked();
   const [on, setOn] = useState(row?.measured_on ?? day ?? todayIso());
   const [values, setValues] = useState<Readonly<Record<string, number | null>>>(
     row === null ? {} : { [row.type]: row.value }
@@ -248,7 +250,9 @@ const MeasurementDialog = ({
         const isDone = await save.run(
           () =>
             onKeep === undefined
-              ? call("forms.measure.save", { client: client.id, on, items })
+              ? ask({ client: client.id, on, items }, (input) =>
+                  call("forms.measure.save", input)
+                )
               : onKeep(items),
           items.length > 0
             ? []
