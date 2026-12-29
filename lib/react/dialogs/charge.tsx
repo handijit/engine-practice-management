@@ -666,7 +666,11 @@ const ChargeDrawer = ({
       {shown === null || charge === null ? null : shown.kind === "collect" ? (
         <CollectFor
           account={shown.debt.account}
-          name={shown.debt.isInstitution ? "Kurum" : charge.clientName}
+          name={
+            shown.debt.isInstitution
+              ? (charge.institutionName as string)
+              : charge.clientName
+          }
           suggested={shown.debt.open}
           charges={[{ charge: id, amount: shown.debt.open }]}
           onClose={close}

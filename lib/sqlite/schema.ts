@@ -655,7 +655,9 @@ const PUT_BACK_SQL = `ALTER TABLE practice_encounter ADD COLUMN supplies_json TE
   ALTER TABLE practice_charge ADD COLUMN whole_rate INTEGER;
   ALTER TABLE practice_plan ADD COLUMN discount_rate INTEGER;
   ALTER TABLE practice_plan ADD COLUMN discount_amount INTEGER;
-  ALTER TABLE practice_plan_item ADD COLUMN whole_discount INTEGER`;
+  ALTER TABLE practice_plan_item ADD COLUMN whole_discount INTEGER;
+  -- The day a debt had is asked after it is closed too: the package's index has the open ones only.
+  CREATE INDEX practice_item_due_idx ON party_item_due (movement_id)`;
 const { plan_item_day } = DAY_TABLES;
 
 /** Who did what was charged before it was kept with the day: whoever the charge names now. */

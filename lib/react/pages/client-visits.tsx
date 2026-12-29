@@ -19,7 +19,15 @@ import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 
 import { closed } from "../cells";
-import { day, money, optionsOf, state, text, useRefColumn } from "../columns";
+import {
+  day,
+  money,
+  optionsOf,
+  owed,
+  state,
+  text,
+  useRefColumn,
+} from "../columns";
 import { useEngine } from "../kit";
 import type { Row } from "../kit";
 import type { Route } from "../routes";
@@ -116,7 +124,7 @@ const VisitsTab = ({
             text("encounter_kind", "Tür"),
             text("services", term("service.plural")),
             money("total", "Tutar"),
-            money("open", "Kalan"),
+            owed,
             refColumn("staff", term("staff"), "employee"),
             ...(profile.isModuleOn("diagnoses")
               ? [text("diagnoses", term("diagnosisCode"))]

@@ -8,7 +8,7 @@ import { hostProgram } from "../../host/program";
 import { ClientPage } from "../../lib/react/pages/ClientPage";
 import { EmployeePage } from "../../lib/react/pages/EmployeePage";
 import { openPractice } from "../support/practice";
-import { asked, openProgram, settle } from "../support/screen";
+import { asked, isShown, openProgram, settle } from "../support/screen";
 
 /** The groups of buttons a page opens with where another button than the first is the chosen one. */
 const openedElsewhere = (): string[] =>
@@ -16,23 +16,32 @@ const openedElsewhere = (): string[] =>
     ...document.querySelectorAll(
       '[role="tablist"], [role="radiogroup"], [role="group"]'
     ),
-  ].flatMap((group) => {
-    const buttons = [
-      ...group.querySelectorAll(
-        '[role="tab"], [role="radio"], input[type="radio"], [aria-pressed]'
-      ),
-    ];
-    const chosen = buttons.findIndex(
-      (button) =>
-        (button instanceof HTMLInputElement && button.checked) ||
-        ["aria-selected", "aria-checked", "aria-pressed"].some(
-          (name) => button.getAttribute(name) === "true"
+  ]
+    .filter(
+      (group) =>
+        isShown(group) &&
+        // A setting shows what it is set to.
+        !["Tema", "Yazı boyutu"].includes(
+          group.getAttribute("aria-label") ?? ""
         )
-    );
-    return chosen > 0
-      ? [`${document.title}: ${group.textContent} (${String(chosen + 1)})`]
-      : [];
-  });
+    )
+    .flatMap((group) => {
+      const buttons = [
+        ...group.querySelectorAll(
+          '[role="tab"], [role="radio"], input[type="radio"], [aria-pressed]'
+        ),
+      ];
+      const chosen = buttons.findIndex(
+        (button) =>
+          (button instanceof HTMLInputElement && button.checked) ||
+          ["aria-selected", "aria-checked", "aria-pressed"].some(
+            (name) => button.getAttribute(name) === "true"
+          )
+      );
+      return chosen > 0
+        ? [`${document.title}: ${group.textContent} (${String(chosen + 1)})`]
+        : [];
+    });
 /** Presses every tab there is, once; the page and what stands in a tab open on their first button. */
 const everyTab = async (): Promise<void> => {
   expect(openedElsewhere()).toEqual([]);
@@ -65,10 +74,13 @@ test.each(["people", "animals", "plans"] as const)(
     const client = practice.client("Ayşe Demir");
     const staff = practice.employee("Dr. Elif Kaya");
     // A height that stays the same is read more often than the weight that changes.
-    const typeOf = (name: string): string =>
-      practice.add("forms.measure-type", { name, code: `trial-${name}` }).id;
-    const height = { type: typeOf("Boy deneme"), value: 1_700_000 };
-    const weight = typeOf("Kilo deneme");
+    const typeOf = (name: string, code: string): string =>
+      practice.add("forms.measure-type", { name, code }).id;
+    const height = {
+      type: typeOf("Boy deneme", "trial_height"),
+      value: 1_700_000,
+    };
+    const weight = typeOf("Kilo deneme", "trial_weight");
     for (const [on, items] of [
       ["2026-01-05", [height]],
       ["2026-01-06", [height, { type: weight, value: 600_000 }]],

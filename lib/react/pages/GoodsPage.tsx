@@ -38,7 +38,7 @@ import { VatSection } from "@handijitcom/domain-commercial-document/react";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
 
-import { closed } from "../cells";
+import { closed, rowActions } from "../cells";
 import { RecordChoice, useAdding, useEngine, useOpen, useSave } from "../kit";
 import type { Named, Row } from "../kit";
 import type { Route } from "../routes";
@@ -552,9 +552,7 @@ const ReceiveGoodsPage = ({
                 ]
               : []),
             {
-              key: "actions",
-              srLabel: "İşlemler",
-              isAlwaysVisible: true,
+              ...rowActions,
               render: (line) => (
                 <Button
                   type="button"

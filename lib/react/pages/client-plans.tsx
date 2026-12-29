@@ -12,7 +12,7 @@ import type { ReactElement } from "react";
 import { CancelDialog } from "../dialogs/cancel";
 import { useState } from "react";
 
-import { closed, RecordTable } from "../cells";
+import { closed, RecordTable, rowActions } from "../cells";
 import { useRefColumn } from "../columns";
 import { GrantDialog, PackageSaleDialog } from "../dialogs/package-sale";
 import { NewPlanDialog } from "../dialogs/plan";
@@ -197,9 +197,7 @@ const PlansTab = ({
               ),
             },
             {
-              key: "actions",
-              srLabel: "İşlemler",
-              isAlwaysVisible: true,
+              ...rowActions,
               render: ({ canRemove, canRestore, id, saleId, state }) =>
                 canRestore ? (
                   <RowButton

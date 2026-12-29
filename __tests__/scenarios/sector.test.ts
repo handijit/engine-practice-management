@@ -171,6 +171,7 @@ describe("a program's sector", () => {
                 hasGroups: true,
                 hasMeasuresTab: true,
                 hasMedicines: false,
+                bar: ["institutions", "active"],
               },
             },
             { value: "clinic", label: "Fizik tedavi" },
@@ -204,6 +205,12 @@ describe("a program's sector", () => {
       plans: { kind: "iep", isPriced: false },
       lists: { encounterKinds: ["Bireysel seans"] },
       followups: [{ id: "report", label: "Rapor bitişi" }],
+      bar: ["institutions", "active"],
+    });
+    // The figures under the pages are the kind's own.
+    expect(practice.call("dashboard.bar")).toEqual({
+      institutions: 0,
+      active: 0,
     });
     expect([
       program.term("staff"),

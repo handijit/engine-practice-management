@@ -7,6 +7,7 @@ import type { StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { rowActions } from "../cells";
 import {
   count,
   day,
@@ -351,9 +352,7 @@ const ReceptionPage = ({
     label: string,
     onPress: (visit: string) => void | Promise<void>
   ): Column => ({
-    key: "actions",
-    srLabel: "İşlemler",
-    isAlwaysVisible: true,
+    ...rowActions,
     render: (row) => (
       <RowButton label={label} onClick={() => onPress(row.id)} />
     ),

@@ -24,6 +24,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { rowActions } from "../cells";
 import { textOf } from "../columns";
 import {
   LIST_LIMIT,
@@ -119,15 +120,10 @@ type Used = Named & {
 
 const removeColumn = <Item extends Named>(
   onRemove: (row: Item) => void
-): {
-  key: string;
-  srLabel: string;
-  isAlwaysVisible: true;
-  render: (row: Item) => ReactElement;
+): typeof rowActions & {
+  readonly render: (row: Item) => ReactElement;
 } => ({
-  key: "actions",
-  srLabel: "İşlemler",
-  isAlwaysVisible: true,
+  ...rowActions,
   render: (row) => (
     <Button
       type="button"

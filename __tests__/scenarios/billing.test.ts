@@ -158,7 +158,8 @@ describe("what an encounter charges", () => {
     ]);
     expect(clinic.balance()).toBe(tl(400));
     expect(clinic.charges()[0]).toMatchObject({
-      open: tl(1000),
+      open: tl(400),
+      institution_open: tl(600),
       charge_status: "open",
     });
     expect(

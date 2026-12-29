@@ -127,7 +127,7 @@ describe("what a client takes home", () => {
       "Tuzu azaltın.",
       "22.03.2027",
       "05.01.2027 10:00",
-      "bizi, acil durumda 112'yi arayınız",
+      "0412 000 00 00 numarasını, acil durumda 112'yi arayınız",
       "Dr. Elif Kaya",
     ])
       expect(note).toContain(word);

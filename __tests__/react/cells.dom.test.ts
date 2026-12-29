@@ -8,7 +8,14 @@ import { hostProgram } from "../../host/program";
 import type { HostKind } from "../../host/program";
 import { sampleOf } from "../../host/sample";
 import { openPractice } from "../support/practice";
-import { click, goTo, openProgram, settle, type } from "../support/screen";
+import {
+  click,
+  goTo,
+  isShown,
+  openProgram,
+  settle,
+  type,
+} from "../support/screen";
 
 const open = (kind: HostKind = "people") => {
   const program = hostProgram(kind);
@@ -151,12 +158,13 @@ test("asks no branch of the staff, and still says the one written before", async
   await settle();
   fireEvent.click(await screen.findByText("Dr. Elif Kaya"));
   await settle();
-  expect(screen.getByText(label)).toBeTruthy();
+  expect(screen.queryAllByText(label).filter(isShown)).toHaveLength(1);
   expect(screen.getByText("Çocuk sağlığı")).toBeTruthy();
   await goTo("Personel");
   fireEvent.click(await screen.findByText("Dr. Can Ak"));
   await settle();
-  expect(screen.queryByText(label)).toBeNull();
+  // The page of the other one is still open, behind this one.
+  expect(screen.queryAllByText(label).filter(isShown)).toEqual([]);
 });
 
 test("says a product's kind in the list, and only a choice in the cell changes it", async () => {

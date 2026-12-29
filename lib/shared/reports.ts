@@ -46,7 +46,9 @@ const practiceReports = (
   /** The sector's own reasons to call. */
   followupKinds: readonly SectorFollowupKind[] = [],
   /** The company's day, read each time a report is; today in Turkey when it is not said. */
-  today?: () => string
+  today?: () => string,
+  /** The program's menu has a page for Hakediş; else its months are under Personel. */
+  hasCommissionPage = true
 ): readonly ReportDefinition[] => [
   daily(term),
   cashDayReport({
@@ -63,7 +65,7 @@ const practiceReports = (
     ...(today === undefined ? {} : { today }),
   }),
   institutions(term),
-  commissions(term),
+  commissions(term, hasCommissionPage),
   occupancy(term),
   missed(term),
   newClients(term),

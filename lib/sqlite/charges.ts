@@ -20,6 +20,22 @@ import { cardOf } from "./names";
 import { PRACTICE_TABLE } from "./schema";
 import type { PracticeWorld } from "./world";
 
+/**
+ * What is still open of the charge `row` in SQL: on both of its accounts, or the `person`'s or the
+ * `institution`'s own. One who pays both parts since a merge is asked for the whole.
+ */
+const openSql = (row: string, whose?: "institution" | "person"): string => {
+  const theirs = `m.account_id IS ${row}.institution_account_id
+      AND ${row}.institution_account_id <> ${row}.payer_account_id`;
+  const of =
+    whose === undefined
+      ? ""
+      : ` AND ${whose === "person" ? "NOT " : ""}(${theirs})`;
+  return `COALESCE((SELECT SUM(o.open_amount) FROM party_movement m
+    JOIN party_open_item o ON o.movement_id = m.id
+    WHERE m.source_type = '${CHARGE_TYPE}' AND m.source_id = ${row}.id AND m.side = 'debit'${of}), 0)`;
+};
+
 /** All that is taken off a charge, as it was said; a line's own beside it makes it an amount. */
 const discountSaid = (
   row: Pick<ChargeRow, "discount" | "whole_discount" | "whole_rate">
@@ -92,7 +108,7 @@ const wholeDiscount = ({
   whole_discount: amount,
   whole_rate: rate,
 }: Pick<ChargeRow, "whole_discount" | "whole_rate">): WholeDiscount | null =>
-  amount === null && rate === null ? null : { rate, amount: amount ?? 0 };
+  amount === null ? null : { rate, amount };
 
 /** What a day adds up of a charge. */
 const DAY_SUMS = [
@@ -237,9 +253,12 @@ const createCharges = (
      ORDER BY created_at DESC, id DESC LIMIT 1`
   );
 
-  /** The last payment day a charge had, whether it is owed now or not. */
+  /**
+   * The last payment day a charge had, whether it is owed now or not. The charge's movement is read
+   * first (CROSS JOIN keeps the order): the newest day would be looked for among everyone's.
+   */
   const lastDue = data.db.prepare(
-    `SELECT d.due_on AS day FROM party_item_due d JOIN party_movement m ON m.id = d.movement_id
+    `SELECT d.due_on AS day FROM party_movement m CROSS JOIN party_item_due d ON d.movement_id = m.id
      WHERE m.source_type = '${CHARGE_TYPE}' AND m.source_id = ?
      ORDER BY d.updated_at DESC, d.id DESC LIMIT 1`
   );
@@ -683,5 +702,5 @@ const createCharges = (
 };
 
 export type { ChargeInput, ChargeRow, ChargeSource, PracticeCharges };
-export { discountSaid, ownDiscount, wholeDiscount };
+export { discountSaid, openSql, ownDiscount, wholeDiscount };
 export { CHARGE_TYPE, MANUAL_SALE, createCharges };

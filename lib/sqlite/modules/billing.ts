@@ -26,6 +26,7 @@ import {
   CHARGE_TYPE,
   MANUAL_SALE,
   discountSaid,
+  openSql,
   ownDiscount,
   wholeDiscount,
 } from "../charges";
@@ -52,9 +53,7 @@ const {
 } = PRACTICE_RECORD_TYPES;
 
 /** What is still open of a charge on both of its accounts. */
-const OPEN = `COALESCE((SELECT SUM(o.open_amount) FROM party_movement m
-  JOIN party_open_item o ON o.movement_id = m.id
-  WHERE m.source_type = '${CHARGE_TYPE}' AND m.source_id = t.id AND m.side = 'debit'), 0)`;
+const OPEN = openSql("t");
 const STATUS = `CASE WHEN t.status = 'cancelled' THEN 'cancelled'
   WHEN ${OPEN} > 0 THEN 'open'
   WHEN t.plan_id IS NOT NULL THEN 'planned' ELSE 'paid' END`;
@@ -81,7 +80,8 @@ const chargeRecord = ({ data }: PracticeWorld): RecordService => {
         t.discount AS discount,
         CASE WHEN t.discount = COALESCE(t.whole_discount, 0) THEN t.whole_rate END AS discount_rate,
         t.institution_share AS institution_share, t.client_share AS client_share,
-        ${PAID} AS paid, ${OPEN} AS open, NULLIF(t.external_no, '') AS external_no,
+        ${PAID} AS paid, ${openSql("t", "person")} AS open,
+        ${openSql("t", "institution")} AS institution_open, NULLIF(t.external_no, '') AS external_no,
         ${STATUS} AS charge_status${namesOf({ client: "t.client_id", staff: "t.staff_id", institution: "t.institution_account_id" })}`,
       search: clientSearchSql("c"),
       name: "t.charged_on",

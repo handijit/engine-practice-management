@@ -314,8 +314,8 @@ const INVARIANTS: readonly Invariant<World>[] = [
            LEFT JOIN party_contact c ON c.id = f.contact_id AND c.deleted_at IS NULL
            LEFT JOIN party_account a ON a.id = f.account_id AND a.deleted_at IS NULL
            WHERE f.deleted_at IS NULL AND (c.id IS NULL OR a.id IS NULL OR
-             (SELECT COUNT(*) FROM practice_client o WHERE o.file_no = f.file_no
-               AND o.deleted_at IS NULL) > 1)`
+             f.file_no IN (SELECT o.file_no FROM practice_client o
+               WHERE o.deleted_at IS NULL GROUP BY o.file_no HAVING COUNT(*) > 1))`
         )
       ),
   },

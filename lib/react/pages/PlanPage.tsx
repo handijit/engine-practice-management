@@ -1,4 +1,4 @@
-import { closed, RecordTable } from "../cells";
+import { closed, RecordTable, rowActions } from "../cells";
 import { withAlertNote } from "../alert-note";
 import {
   discountName,
@@ -416,9 +416,7 @@ const PlanPage = ({
       ? []
       : [
           {
-            key: "actions",
-            srLabel: "İşlemler",
-            isAlwaysVisible: true,
+            ...rowActions,
             render: (row: Row) => {
               const { item_status, stage_index, stages } = row as Item;
               return ["accepted", "in_progress"].includes(item_status) ? (
@@ -823,9 +821,7 @@ const PlanPage = ({
                         money("payable", "Tutar"),
                         state("decision", QUOTE_DECISIONS, QUOTE_TONES),
                         {
-                          key: "actions",
-                          srLabel: "İşlemler",
-                          isAlwaysVisible: true,
+                          ...rowActions,
                           render: (row) =>
                             row["decision"] === "waiting" ? (
                               <RowButton

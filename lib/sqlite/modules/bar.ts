@@ -12,6 +12,12 @@ import type { PracticeWorld } from "../world";
 /** The appointments that hold their hour: neither cancelled nor missed. */
 const HELD = ["planned", "confirmed", "arrived", "done"];
 
+/** A page of the institutions with what each owes. */
+type Owing = {
+  readonly rows: readonly { readonly balance: number }[];
+  readonly nextCursor: string | null;
+};
+
 /** `dashboard.bar`: the figures under every page, each read of the list it opens. */
 const barModule = (
   { clock, operations, program }: PracticeWorld,
@@ -36,6 +42,17 @@ const barModule = (
     ask<{ kind: string; balance: number }[]>("treasury.accounts", undefined)
       .filter((account) => account.kind === kind)
       .reduce((sum, { balance }) => sum + balance, 0);
+  /** What is owed only: one an institution paid too much of is no less of another's debt. */
+  const owedByInstitutions = (): number => {
+    let sum = 0;
+    let cursor: string | null = null;
+    do {
+      const page: Owing = ask("party.institution:list", { cursor });
+      for (const { balance } of page.rows) sum += Math.max(0, balance);
+      cursor = page.nextCursor;
+    } while (cursor !== null);
+    return sum;
+  };
   const read = (id: BarFigureId): number => {
     const date = { from: clock.today(), to: clock.today() };
     const reason = barReason(id);
@@ -59,6 +76,8 @@ const barModule = (
           institutions: false,
           limit: 1,
         }).amount;
+      case "institutions":
+        return owedByInstitutions();
       case "critical":
         return count("catalog.product:list", { filters: { critical: true } });
       default:

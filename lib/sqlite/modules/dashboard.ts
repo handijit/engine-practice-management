@@ -20,7 +20,12 @@ const dashboardModule = (
   db.raw.function("practice_today", () => clock.today());
   // Read at every use: the file's kind of practice gives them their words.
   const definitions = () => [
-    ...practiceReports(program.term, program.followups, clock.today).filter(
+    ...practiceReports(
+      program.term,
+      program.followups,
+      clock.today,
+      program.menu.includes("commission")
+    ).filter(
       // Nobody says yes or no to a plan without prices, or counts diagnoses nobody writes.
       ({ id }) =>
         (program.plans.isPriced || id !== "plan-decisions") &&

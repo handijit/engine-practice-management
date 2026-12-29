@@ -22,7 +22,7 @@ import type { StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { closed } from "../cells";
+import { closed, rowActions } from "../cells";
 import {
   ConsentDialog,
   PrintTextDialog,
@@ -201,9 +201,7 @@ const ConsentsTab = ({
                     : formatDateTime(row.latest.decidedAt),
               },
               {
-                key: "actions",
-                srLabel: "İşlemler",
-                isPrintHidden: true,
+                ...rowActions,
                 render: (row) => (
                   <span className="hd-practice-actions">
                     {button("print", row, "Yazdır")}
@@ -267,9 +265,9 @@ const ConsentsTab = ({
               render: (row) => row.revision,
             },
             {
+              ...rowActions,
               key: "print",
               srLabel: "Yazdır",
-              isPrintHidden: true,
               render: (row) =>
                 ["withdrawn", "lapsed"].includes(row.state) ? null : (
                   <WriteButton

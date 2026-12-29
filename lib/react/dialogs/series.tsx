@@ -17,7 +17,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { closed } from "../cells";
+import { closed, rowActions } from "../cells";
 import { RecordChoice, unfilled, useEngine, useSave } from "../kit";
 import type { Named } from "../kit";
 import { whenText } from "../visit";
@@ -288,9 +288,7 @@ const SeriesDialog = ({
                   render: (row) => row.name,
                 },
                 {
-                  key: "actions",
-                  srLabel: "İşlemler",
-                  isAlwaysVisible: true,
+                  ...rowActions,
                   render: (row) => (
                     <Button
                       type="button"

@@ -13,7 +13,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { closed } from "../cells";
+import { closed, rowActions } from "../cells";
 import { useEngine } from "../kit";
 import { whenText } from "../visit";
 import type { Visit } from "../visit";
@@ -110,9 +110,7 @@ const VisitCancelDialog = ({
                   render: (row) => row.note || "–",
                 },
                 {
-                  key: "actions",
-                  srLabel: "İşlemler",
-                  isAlwaysVisible: true,
+                  ...rowActions,
                   render: (row) => (
                     <Button
                       type="button"

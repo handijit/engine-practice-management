@@ -152,9 +152,9 @@ const ENGINE_TERMS = createTerms({
   // The figures under every page.
   "bar.visits": "Bugünkü randevu",
   "bar.waiting": "Bekleyen",
-  "bar.active": "Aktif kişi",
   "bar.calls": "Aranacak",
   "bar.receivable": "Alacak",
+  "bar.institutions": "Kurum alacağı",
   "bar.cash": "Kasa",
   "bar.bank": "Banka",
   "bar.critical": "Azalan ürün",

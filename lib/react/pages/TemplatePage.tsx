@@ -36,6 +36,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { rowActions } from "../cells";
 import { act, labelOf, sayError, useEngine, unfilled, useSave } from "../kit";
 import type { Named, Row } from "../kit";
 import type { Route } from "../routes";
@@ -280,9 +281,7 @@ const TemplatePage = ({
                         edit: scoreCell("formula", 2000),
                       },
                       {
-                        key: "actions",
-                        srLabel: "İşlemler",
-                        isPrintHidden: true,
+                        ...rowActions,
                         render: (row) =>
                           small("Çıkar", () =>
                             act(async () => {

@@ -36,6 +36,28 @@ const money = (key: string, label: string): Column => ({
   // Where there is no amount none is said: "0,00 TL" is a price.
   render: (row) => (typeof row[key] === "number" ? formatMoney(row[key]) : "–"),
 });
+/**
+ * What the person still owes. What waits at an institution is said apart, on its own line: nobody
+ * asks the person for it.
+ */
+const owed: Column = {
+  key: "open",
+  label: "Kalan",
+  isMoney: true,
+  render: ({ institution_open: awaited, open }) =>
+    typeof open !== "number" ? (
+      "–"
+    ) : (
+      <>
+        {formatMoney(open)}
+        {typeof awaited === "number" && awaited > 0 && (
+          <small className="hd-practice-sub">
+            <span>{`Kurumda ${formatMoney(awaited)}`}</span>
+          </small>
+        )}
+      </>
+    ),
+};
 const phone = (key = "phone", label = "Telefon"): Column => ({
   key,
   label,
@@ -121,6 +143,7 @@ export {
   inUse,
   money,
   name,
+  owed,
   phone,
   state,
   text,

@@ -158,6 +158,21 @@ const slowly = (practice: Practice) => {
   };
 };
 
+/** Whether it is on view: the pages behind the open tab stay in the document, undrawn. */
+const isShown = (element: Element): boolean =>
+  element.closest('[style*="display: none"]') === null;
+/** What the user reads: no page of another tab is in it. */
+const shownText = (from: Element = document.body): string =>
+  [...from.childNodes]
+    .map((node) =>
+      node instanceof Element
+        ? isShown(node)
+          ? shownText(node)
+          : ""
+        : (node.textContent ?? "")
+    )
+    .join("");
+
 /** Lets the answers of the data process reach the page. */
 const settle = (): Promise<void> =>
   act(() => new Promise<void>((resolve) => setTimeout(resolve, 40)));
@@ -181,4 +196,14 @@ const type = async (name: RegExp, value: string): Promise<void> => {
   fireEvent.keyDown(box, { key: "Enter" });
 };
 
-export { asked, click, goTo, openProgram, settle, slowly, type };
+export {
+  asked,
+  click,
+  goTo,
+  isShown,
+  openProgram,
+  settle,
+  shownText,
+  slowly,
+  type,
+};

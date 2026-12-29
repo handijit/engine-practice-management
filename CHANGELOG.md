@@ -12,6 +12,13 @@ All notable changes to this package are documented here. The format follows
   called after whose it is; the page of a deleted record goes back to its list, and nobody destroyed is named by a tab.
   The figures stand under every page and open their lists; "Gizle" covers the amounts. Needs app-kit 8.35.0 and
   React 19.2.
+- What waits at an institution is said apart from what the person owes: `open` of a charge and of an encounter is the
+  person's, `institution_open` the institution's, on a line of its own under "Kalan" ("Kurumda 600,00 TL"). The
+  instalment plan offers only what the person owes.
+- `rowActions`: the column of a row's own buttons. It keeps its place at the end while the table scrolls sideways.
+- The figure `institutions` ("Kurum alacağı"): what the institutions owe together, opening Kurumlar. The count of open
+  files is called by the program's own word ("Aktif öğrenci"); the term `bar.active` is gone.
+- The Hakediş report says where its months are computed.
 - The step that ends an encounter says who will owe how much before it is pressed: each service's unit price (it can be
   written there), what comes off a package and how many stay, what the institution pays, what the desk charged already.
   A product given by hand is written to the debt where it has a price; one press takes it off. It asks before it ends
@@ -101,6 +108,9 @@ All notable changes to this package are documented here. The format follows
 
 ### Fixed
 
+- A goal's progress, a plan's revisions, the last payment day of a charge and the removal of somebody's data read only the
+  rows they are about; each went through a whole table. The tests explain every question they ask and refuse one that
+  reads a whole table for every row.
 - The sheet of an encounter is called as the program calls it, on paper and as a file ("Muayene föyü"), and an animal's is signed by its owner; one finished on
   another day has its start only, never an hour that comes before it.
 - The names in one cell of a list or a report (a visit's services, a product's lots) stand in the order they were written;

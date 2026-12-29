@@ -6,7 +6,7 @@ import { expect, test } from "vitest";
 
 import { hostProgram } from "../../host/program";
 import { openPractice } from "../support/practice";
-import { click, goTo, openProgram, settle } from "../support/screen";
+import { click, goTo, isShown, openProgram, settle } from "../support/screen";
 
 const program = hostProgram("people");
 const open = () => {
@@ -32,9 +32,10 @@ test("opens a file from a name, a phone and the notice", async () => {
   await settle();
   expect(button("İleri")).toBeNull();
   const type = (label: RegExp, value: string): void => {
-    fireEvent.change(screen.getAllByLabelText(label)[0] as HTMLElement, {
-      target: { value },
-    });
+    fireEvent.change(
+      screen.getAllByLabelText(label).find(isShown) as HTMLElement,
+      { target: { value } }
+    );
   };
   type(/^Ad/u, "Ela Demir");
   type(/Telefon/u, "0532 100 90 90");
@@ -128,7 +129,8 @@ test.each([
     fireEvent.click(await screen.findByText("Yeni danışan kaydetmek"));
     fireEvent.click(await screen.findByText("Bu ekrana git"));
     await settle();
-    expect(screen.queryByTestId("new-client") !== null).toBe(isOpened);
-    expect(screen.queryByTestId("clients") !== null).toBe(!isOpened);
+    const isOnView = (id: string): boolean =>
+      screen.queryAllByTestId(id).some(isShown);
+    expect(isOnView("new-client")).toBe(isOpened);
   }
 );

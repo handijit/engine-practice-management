@@ -8,6 +8,8 @@ type BarFigureId =
   | "waiting"
   | "active"
   | "receivable"
+  /** What the institutions owe together. */
+  | "institutions"
   | "cash"
   | "bank"
   | "critical"
@@ -17,8 +19,8 @@ type BarFigureId =
 type BarFigure = {
   readonly id: BarFigureId;
   readonly kind: BarKind;
-  /** The key of its word: a sector says it its own way. */
-  readonly label: string;
+  /** The key of its word: a sector says it its own way. Null: said with the menu's word for the files. */
+  readonly label: string | null;
   /** The module it counts in; a program without it cannot ask for the figure. */
   readonly module?: string;
 };
@@ -31,9 +33,10 @@ const FIGURES: Readonly<
 > = Object.freeze({
   visits: { kind: "count", label: "bar.visits" },
   waiting: { kind: "count", label: "bar.waiting", module: "reception" },
-  active: { kind: "count", label: "bar.active" },
+  active: { kind: "count", label: null },
   calls: { kind: "count", label: "bar.calls" },
   receivable: { kind: "money", label: "bar.receivable" },
+  institutions: { kind: "money", label: "bar.institutions" },
   cash: { kind: "money", label: "bar.cash" },
   bank: { kind: "money", label: "bar.bank" },
   critical: { kind: "count", label: "bar.critical", module: "stock" },

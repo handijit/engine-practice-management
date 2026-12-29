@@ -39,7 +39,7 @@ import { useState } from "react";
 
 import { balanceOf } from "../account";
 import type { Custom } from "../dialogs/client";
-import { RecordTable } from "../cells";
+import { RecordTable, rowActions } from "../cells";
 import { act, labelOf, useEngine, useOpen } from "../kit";
 import type { AccountNow, ClientRow, Row } from "../kit";
 import { whenText } from "../visit";
@@ -401,9 +401,7 @@ const SummaryTab = ({
                     .join(", ") || "–",
               },
               {
-                key: "actions",
-                srLabel: "İşlemler",
-                isPrintHidden: true,
+                ...rowActions,
                 render: (row) => removeButton("party.relation", row, row.name),
               },
             ]}
@@ -455,9 +453,7 @@ const SummaryTab = ({
                 ),
             },
             {
-              key: "actions",
-              srLabel: "İşlemler",
-              isPrintHidden: true,
+              ...rowActions,
               render: (row) =>
                 removeButton("party.coverage", row, row.institution_name),
             },

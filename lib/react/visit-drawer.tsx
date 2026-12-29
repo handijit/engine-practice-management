@@ -17,7 +17,7 @@ import type { StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { closed } from "./cells";
+import { closed, rowActions } from "./cells";
 import { BookingDialog } from "./dialogs/booking";
 import type { BookingAsk } from "./dialogs/booking";
 import { EncounterCloseDialog } from "./dialogs/encounter-close";
@@ -340,9 +340,7 @@ const VisitDrawer = ({
                     },
                   },
                   {
-                    key: "actions",
-                    srLabel: "İşlemler",
-                    isAlwaysVisible: true,
+                    ...rowActions,
                     render: (row) =>
                       now.status === "cancelled" ||
                       (row.mark === "present" && !now.isStarted) ? null : (

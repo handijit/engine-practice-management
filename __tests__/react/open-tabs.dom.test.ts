@@ -89,9 +89,14 @@ test("a deleted file leaves its tab, and taken back it is open again", async () 
   await click("Sil");
   await settle();
   expect(names()).not.toContain("Mehmet Kaya");
+  // Pressed from another tab, it brings the file to the front.
+  await goTo("Tahsilat ve kasa");
   await click("Geri al");
   await settle();
   expect(names()).toContain("Mehmet Kaya");
+  expect(
+    document.querySelector('.hd-tab-strip [aria-current="page"]')?.textContent
+  ).toContain("Mehmet Kaya");
 });
 
 test("a program whose data is locked shows neither tabs nor figures", async () => {
@@ -118,14 +123,14 @@ test("a window that saved and went on is gone when its page is looked at again",
   const { version } = practice.get("forms.template", template);
   practice.call("forms.template.publish", { id: template, version });
   await goTo(program.term("client.plural"));
-  await openFile("Ayşe Demir");
+  await openFile("Mehmet Kaya");
   await choose("Form doldur");
   fireEvent.click(await screen.findByRole("combobox", { name: /Form/u }));
   fireEvent.click(await screen.findByRole("option", { name: "Öykü" }));
   await click("Formu aç");
   await settle();
-  expect(names()).toContain("Ayşe Demir · Öykü");
-  await show("Ayşe Demir");
+  expect(names()).toContain("Mehmet Kaya · Öykü");
+  await show("Mehmet Kaya");
   expect(screen.queryByTestId("start-form-dialog")).toBeNull();
 
   // Destroyed, the person is named by no tab: not the form's either.
@@ -133,7 +138,7 @@ test("a window that saved and went on is gone when its page is looked at again",
   fireEvent.click(await screen.findByRole("checkbox", { name: /biliyorum/u }));
   await click("İmha et");
   await settle();
-  expect(names().join()).not.toContain("Ayşe");
+  expect(names().join()).not.toContain("Mehmet");
   expect(names().join()).toContain("İmha tutanağı");
 });
 

@@ -32,6 +32,12 @@ const ENCOUNTER = defineRecord({
     encounter_kind: { kind: "text", label: "Tür", readOnly: true },
     total: { kind: "number", label: "Tutar", scale: "kurus", readOnly: true },
     open: { kind: "number", label: "Kalan", scale: "kurus", readOnly: true },
+    institution_open: {
+      kind: "number",
+      label: "Kurumda bekleyen",
+      scale: "kurus",
+      readOnly: true,
+    },
     diagnoses: {
       kind: "text",
       label: { term: "diagnosisCode" },

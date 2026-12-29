@@ -239,7 +239,8 @@ const InstalmentPlanDialog = ({
           }),
     [client.id]
   );
-  const rows = owed.data ?? [];
+  // What only an institution owes is in nobody's instalments.
+  const rows = (owed.data ?? []).filter(({ open }) => open > 0);
   const charges = rows.flatMap((row) => (left.includes(row.id) ? [] : row.id));
   const terms = {
     client: client.id,

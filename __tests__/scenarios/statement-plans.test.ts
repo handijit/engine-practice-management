@@ -271,7 +271,7 @@ describe("work that is paid in instalments", () => {
     expect(body).not.toContain("geri alındı");
     for (const text of [
       "Ücret Paket 3.200,00",
-      "Tahsilat TH-2026-000001 Nakit −700,00",
+      "Tahsilat TH-2026-000001 Nakit -700,00",
       "TAKSİTLER",
       "bu tutarlar borca ayrıca eklenmez",
     ])
@@ -286,7 +286,7 @@ describe("work that is paid in instalments", () => {
     ];
     // Nothing was carried over, and no row says so.
     expect(sheet.rows).toEqual([
-      [expect.any(String), "Ücret", "", "Paket", 3200, null, 3200],
+      [expect.any(String), "Ücret", null, "Paket", 3200, null, 3200],
       [
         expect.any(String),
         "Tahsilat",
@@ -300,7 +300,7 @@ describe("work that is paid in instalments", () => {
     expect(
       rows.map(({ balance, description, no, type }) => [
         type,
-        no ?? "",
+        no === "" ? null : no,
         description,
         balance / 100,
       ])

@@ -22,7 +22,8 @@ it("gives startProgram the page's channels, the guarded writes and the outputs' 
   );
   const { titleOf } = options.outputs(undefined as never);
   for (const [output, name] of Object.entries(OUTPUT_NAMES))
-    expect(titleOf?.(output)).toBe(name);
+    // A paper called as the program calls its work keeps that word.
+    expect(titleOf?.(output)).toBe(program.outputNames[output] ?? name);
   expect(titleOf?.("unknown")).toBeUndefined();
   expect(options.jobs(undefined as never)).toMatchObject([
     { id: expect.any(String) as unknown },

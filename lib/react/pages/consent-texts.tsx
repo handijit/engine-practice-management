@@ -14,7 +14,7 @@ import { DataTable, UISize, UIVariant } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { closed } from "../cells";
+import { closed, rowActions } from "../cells";
 import { act, LIST_LIMIT, useEngine } from "../kit";
 import type { Page, Row } from "../kit";
 
@@ -85,9 +85,7 @@ const ConsentTexts = (): ReactElement => {
                     render: (row) => row.title,
                   },
                   {
-                    key: "actions",
-                    srLabel: "İşlemler",
-                    isPrintHidden: true,
+                    ...rowActions,
                     render: (row) => (
                       <WriteButton
                         type="button"

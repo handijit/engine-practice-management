@@ -46,7 +46,7 @@ const toForm = async (list: string, name: string): Promise<void> => {
   await settle();
 };
 const choose = async (name: string): Promise<void> => {
-  fireEvent.click(screen.getAllByRole("combobox")[0] as HTMLElement);
+  fireEvent.click(screen.getByRole("combobox", { name: /^Hizmet/u }));
   await settle();
   fireEvent.click(await screen.findByRole("option", { name }));
   await settle();

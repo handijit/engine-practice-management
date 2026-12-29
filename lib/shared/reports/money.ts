@@ -148,11 +148,15 @@ const institutions = (term: Term): ReportDefinition => ({
 });
 
 /** What each earned in the periods that were computed (R14). */
-const commissions = (term: Term): ReportDefinition => ({
+const commissions = (
+  term: Term,
+  /** Where the months are computed: a page of the menu, or under Personel. */
+  hasPage: boolean
+): ReportDefinition => ({
   id: "commissions",
   group: "commission",
   title: "Hakediş",
-  description: "Hesaplanan dönemlerin satırları, kişi başına toplamıyla.",
+  description: `${hasPage ? "Hakediş sayfasında" : "Personel › Hakediş dönemleri’nde"} hesaplanan ayların satırları, kişi başına toplamıyla.`,
   keywords: "hakediş prim pay hekim uzman",
   source: `SELECT l.id AS id, l.date AS date, p.label AS period, p.starts_on AS period_sort,
       e.name AS staff, e.name_sort AS staff_sort, l.staff_id AS staff_id,

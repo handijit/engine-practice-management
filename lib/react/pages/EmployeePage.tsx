@@ -8,6 +8,7 @@ import {
   RecordPage,
   TableCard,
   useNavigation,
+  useShellNavigate,
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
 import { CommissionTab } from "@handijitcom/domain-commission/react";
@@ -67,6 +68,8 @@ const EmployeePage = ({
 }): ReactElement => {
   const { call, lower, print, profile, term } = useEngine();
   const navigation = useNavigation<Route>();
+  /** From a message: the page it is about may be closed by then, or behind another. */
+  const openTab = useShellNavigate<Route>();
   const [dialog, setDialog] = useState<
     "card" | "hours" | "leave" | "remove" | null
   >(null);
@@ -309,7 +312,7 @@ const EmployeePage = ({
                         id,
                         version: gone.version,
                       });
-                      navigation.navigate({ view: "employee", id });
+                      openTab({ view: "employee", id });
                     }),
                 },
               });

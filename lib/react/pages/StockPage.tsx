@@ -13,6 +13,7 @@ import { StatusBadge, toast } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { rowActions } from "../cells";
 import {
   day,
   money,
@@ -104,9 +105,7 @@ const StockPage = ({
     },
   ];
   const actions = (render: (row: Row) => ReactElement | null): Column => ({
-    key: "actions",
-    srLabel: "İşlemler",
-    isAlwaysVisible: true,
+    ...rowActions,
     render,
   });
   return (

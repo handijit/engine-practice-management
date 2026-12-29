@@ -24,6 +24,18 @@ const closed = <Item,>(
       : column
   );
 
+/**
+ * The column of a row's own buttons. What the row is there for is never scrolled out of sight: the
+ * buttons keep their place at the end while the rest of the table moves under them.
+ */
+const rowActions = Object.freeze({
+  key: "actions",
+  srLabel: "İşlemler",
+  isAlwaysVisible: true,
+  isPrintHidden: true,
+  sticky: "end",
+} as const);
+
 type RecordTableProps<Item extends Listed> = Omit<
   ComponentProps<typeof DataTable<Item>>,
   "columns" | "getRowKey" | "rows"
@@ -133,4 +145,4 @@ const RecordTable = <Item extends Listed>({
   );
 };
 
-export { closed, RecordTable };
+export { closed, RecordTable, rowActions };

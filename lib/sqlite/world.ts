@@ -108,6 +108,9 @@ const programOfFile = (
   ];
   return {
     ...base,
+    get bar() {
+      return now().bar;
+    },
     get followups() {
       return now().followups;
     },

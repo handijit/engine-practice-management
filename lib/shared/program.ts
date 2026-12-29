@@ -68,6 +68,7 @@ const NO_LISTS: PracticeLists = {
 type PracticeChanges = Partial<
   Pick<
     PracticeProgramSpec,
+    | "bar"
     | "followups"
     | "hasGroups"
     | "hasMeasuresTab"

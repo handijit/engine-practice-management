@@ -21,6 +21,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { rowActions } from "../cells";
 import { act, RowButton, sayError, unfilled, useEngine, useSave } from "../kit";
 import type { Named, Page } from "../kit";
 
@@ -277,10 +278,7 @@ const AbsencesTab = ({ staff }: { readonly staff: Named }): ReactElement => {
               }),
             },
             {
-              key: "actions",
-              srLabel: "İşlemler",
-              isAlwaysVisible: true,
-              isPrintHidden: true,
+              ...rowActions,
               render: (row) => (
                 <RowButton
                   label="Sil"

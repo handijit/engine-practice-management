@@ -7,6 +7,7 @@ import {
   RecordPage,
   TableCard,
   useNavigation,
+  useShellNavigate,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import { formatDay } from "@handijitcom/app-kit";
@@ -173,6 +174,8 @@ const PartyPage = ({
 }): ReactElement => {
   const { call, term } = useEngine();
   const navigation = useNavigation<Route>();
+  /** From a message: the page it is about may be closed by then, or behind another. */
+  const openTab = useShellNavigate<Route>();
   const { accountOf, back, fields, record } = KINDS[kind];
   const [dialog, setDialog] = useState<"card" | "debt" | "remove" | null>(null);
   // What the account reads again after an act.
@@ -304,7 +307,7 @@ const PartyPage = ({
                         id,
                         version: gone.version,
                       });
-                      navigation.navigate({ view: record, id });
+                      openTab({ view: record, id });
                     }),
                 },
               });

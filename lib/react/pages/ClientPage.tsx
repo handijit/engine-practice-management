@@ -4,7 +4,11 @@ import {
   ProgramRecordDialog,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
-import { RecordPage, useNavigation } from "@handijitcom/app-kit/react";
+import {
+  RecordPage,
+  useNavigation,
+  useShellNavigate,
+} from "@handijitcom/app-kit/react";
 import { ConfirmDialog, formatPhone, toast } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
@@ -94,6 +98,8 @@ const ClientPage = ({
 }): ReactElement => {
   const { call, excel, print, profile, term } = useEngine();
   const navigation = useNavigation<Route>();
+  /** From a message: the page it is about may be closed by then, or behind another. */
+  const openTab = useShellNavigate<Route>();
   const slots = useSlots();
   const openEncounter = useOpenEncounter();
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -457,8 +463,7 @@ const ClientPage = ({
                   {
                     action: {
                       label: "Dosyayı aç",
-                      onClick: () =>
-                        navigation.navigate({ view: "client", id: merged.id }),
+                      onClick: () => openTab({ view: "client", id: merged.id }),
                     },
                   }
                 );
@@ -498,7 +503,7 @@ const ClientPage = ({
                         id,
                         version: gone.version,
                       });
-                      navigation.navigate({ view: "client", id });
+                      openTab({ view: "client", id });
                     }),
                 },
               });

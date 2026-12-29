@@ -244,10 +244,11 @@ const createPrivacy = (
       `SELECT DISTINCT l.related_id AS id FROM party_contact_link l
         WHERE l.contact_id ${IN} AND l.related_id NOT ${IN}
           AND NOT EXISTS (SELECT 1 FROM practice_client f WHERE f.contact_id = l.related_id)
-          AND NOT EXISTS (SELECT 1 FROM employee_staff s WHERE s.contact_id = l.related_id)
+          AND l.related_id NOT IN
+            (SELECT s.contact_id FROM employee_staff s WHERE s.contact_id IS NOT NULL)
           AND NOT EXISTS (SELECT 1 FROM party_contact_link o
-            WHERE (o.related_id = l.related_id AND o.contact_id NOT ${IN})
-               OR o.contact_id = l.related_id)
+            WHERE o.related_id = l.related_id AND o.contact_id NOT ${IN})
+          AND l.related_id NOT IN (SELECT o.contact_id FROM party_contact_link o)
           AND EXISTS (SELECT 1 FROM party_contact c
             WHERE c.id = l.related_id AND c.roles = '[]')`,
       contacts

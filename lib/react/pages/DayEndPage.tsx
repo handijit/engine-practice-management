@@ -7,6 +7,7 @@ import { formatMoney, toast } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { rowActions } from "../cells";
 import { act, RowButton, useEngine } from "../kit";
 import { ListScreen, listTab } from "../list";
 import type { Route } from "../routes";
@@ -75,8 +76,7 @@ const DayEndsPage = (): ReactElement => {
             },
             { key: "note", label: "Not", render: (row) => row.note ?? "–" },
             {
-              key: "acts",
-              srLabel: "İşlemler",
+              ...rowActions,
               render: ({ canReopen, id }) =>
                 canReopen && (
                   <RowButton

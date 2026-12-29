@@ -12,6 +12,7 @@ const BAR: readonly BarFigureId[] = [
   "active",
   "calls:recall",
   "receivable",
+  "institutions",
   "cash",
   "bank",
   "critical",
@@ -41,6 +42,12 @@ describe("the figures under the pages", () => {
     expect(
       items.filter(({ isWarning }) => isWarning).map(({ id }) => id)
     ).toEqual(["calls:recall", "critical"]);
+    // The files are called as the menu calls them.
+    expect(items[2]?.label).toBe("Aktif danışan");
+    expect(items[5]).toMatchObject({
+      label: "Kurum alacağı",
+      open: { view: "institutions", tab: "institutions" },
+    });
     // Every word is there: none is shown by its key.
     for (const { label } of items) expect(label).not.toContain("bar.");
   });
@@ -69,6 +76,8 @@ describe("the figures under the pages", () => {
         staff: doctor.id,
         startsAt,
       });
+    clinic.institution("İl Müdürlüğü", { opening_balance: 220_000 });
+    clinic.institution("AXA", { opening_balance: 30_000 });
     const { accountId: account } = clinic.file(ayse.id);
     call("billing.collect", { account, amount: tl(300), method: "cash" });
     call("billing.collect", {
@@ -82,9 +91,24 @@ describe("the figures under the pages", () => {
       visits: 2,
       active: 2,
       receivable: 75_000,
+      institutions: 250_000,
       cash: 30_000,
       bank: 15_000,
     });
+    // One that paid too much takes nothing off what the others owe.
+    const { id: ege } = clinic.institution("Ege");
+    call("billing.collect", {
+      account: ege,
+      amount: 50_000,
+      method: "cash",
+      accept: ["over_debt"],
+    });
+    expect(clinic.get("party.institution", ege)["balance"]).toBe(-50_000);
+    expect(read()).toMatchObject({ institutions: 250_000, cash: 80_000 });
+    // The list gives them a page at a time.
+    for (let each = 0; each < 100; each += 1)
+      clinic.institution(`Kurum ${String(each)}`, { opening_balance: 100 });
+    expect(read()["institutions"]).toBe(260_000);
     const debtors = call<{ rows: { balance: number }[] }>(
       "party.account.debtors",
       { institutions: false }

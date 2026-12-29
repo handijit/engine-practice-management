@@ -38,6 +38,7 @@ import type {
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { useState } from "react";
 
+import { rowActions } from "../cells";
 import {
   day as dayColumn,
   phone,
@@ -554,9 +555,7 @@ const CalendarTabs = ({
                   ref("staff", term("staff"), "employee"),
                   text("note", "Not"),
                   {
-                    key: "actions",
-                    srLabel: "İşlemler",
-                    isAlwaysVisible: true,
+                    ...rowActions,
                     render: (row) =>
                       isOpen(row) ? (
                         <span className="hd-practice-actions">

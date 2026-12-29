@@ -111,6 +111,14 @@ td .hd-practice-actions {
   white-space: nowrap;
 }
 
+/* Why somebody is called: as many lines as it takes, so that the day and who calls stand beside it. */
+.hd-practice-why {
+  display: block;
+  width: max-content;
+  max-width: 12rem;
+  white-space: normal;
+}
+
 /* A goal under another stands in from it. */
 .hd-practice-goal[data-depth="1"] {
   padding-inline-start: var(--hd-space-4);

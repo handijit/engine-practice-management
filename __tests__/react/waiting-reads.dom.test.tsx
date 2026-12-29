@@ -24,7 +24,13 @@ import { ReceiveGoodsPage } from "../../lib/react/pages/GoodsPage";
 import { StatementPage } from "../../lib/react/pages/StatementPage";
 import { openPractice } from "../support/practice";
 import type { Row } from "../support/practice";
-import { goTo, openProgram, settle, slowly } from "../support/screen";
+import {
+  goTo,
+  openProgram,
+  settle,
+  shownText,
+  slowly,
+} from "../support/screen";
 
 const program = hostProgram("people");
 const none = (): void => undefined;
@@ -111,7 +117,7 @@ const choose = async (label: RegExp, option: RegExp): Promise<void> => {
   fireEvent.click(await screen.findByRole("option", { name: option }));
   await settle();
 };
-const text = (): string => document.body.textContent;
+const text = (): string => shownText();
 
 const encounterOf = (
   { call }: ReturnType<typeof clinic>,

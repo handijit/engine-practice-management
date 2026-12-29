@@ -39,6 +39,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 import { ThreeDots } from "react-bootstrap-icons";
 
+import { rowActions } from "../cells";
 import { inUse, name as nameColumn, text } from "../columns";
 import { BookingDialog } from "../dialogs/booking";
 import { Message } from "../dialogs/message";
@@ -440,11 +441,18 @@ const FollowupsPage = ({
           key: "why",
           label: "Neden",
           isAlwaysVisible: true,
-          render: (row) =>
+          render: ({ detail, kindLabel }) =>
             // A tab of one kind has said it.
-            kinds.length === 1
-              ? row.detail || row.kindLabel
-              : [row.kindLabel, row.detail].filter(Boolean).join(" · "),
+            kinds.length === 1 || detail === "" ? (
+              <span className="hd-practice-why">{detail || kindLabel}</span>
+            ) : (
+              <>
+                {kindLabel}
+                <small className="hd-practice-sub hd-practice-why">
+                  {detail}
+                </small>
+              </>
+            ),
         },
         {
           key: "day",
@@ -501,10 +509,7 @@ const FollowupsPage = ({
             ]
           : []),
         {
-          key: "actions",
-          srLabel: "İşlemler",
-          isAlwaysVisible: true,
-          isPrintHidden: true,
+          ...rowActions,
           render: actions,
         },
       ],

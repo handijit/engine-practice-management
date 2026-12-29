@@ -13,7 +13,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { closed } from "../cells";
+import { closed, rowActions } from "../cells";
 import { textOf } from "../columns";
 import {
   LIST_LIMIT,
@@ -214,9 +214,7 @@ const AdmitDialog = ({
                   render: (row) => row.name,
                 },
                 {
-                  key: "actions",
-                  srLabel: "İşlemler",
-                  isAlwaysVisible: true,
+                  ...rowActions,
                   render: (row) => (
                     <Button
                       type="button"

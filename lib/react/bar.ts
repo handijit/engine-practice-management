@@ -5,6 +5,7 @@ import type {
   PracticeProgramDefinition,
 } from "@handijitcom/engine-practice-management";
 
+import { subjectOf } from "./menu";
 import type { Route } from "./routes";
 
 /** The figures above none that wait for somebody. */
@@ -21,6 +22,8 @@ const routeOf = (id: BarFigureId): Route => {
       return { view: "clients", tab: "active" };
     case "receivable":
       return { view: "clients", tab: "debtors" };
+    case "institutions":
+      return { view: "institutions", tab: "institutions" };
     case "critical":
       return { view: "stock", tab: "critical" };
     case "cash":
@@ -40,7 +43,10 @@ const barOf = (program: PracticeProgramDefinition): ProgramBar<Route> => ({
       : [
           {
             id,
-            label: program.term(figure.label),
+            label:
+              figure.label === null
+                ? `Aktif ${program.term(subjectOf(program)).toLocaleLowerCase("tr")}`
+                : program.term(figure.label),
             kind: figure.kind,
             open: routeOf(id),
             isWarning: isWaiting(id),

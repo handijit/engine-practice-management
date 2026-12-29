@@ -7,6 +7,8 @@ const lib = fileURLToPath(new URL("./lib/", import.meta.url));
 
 // Testing Library's cleanup and act environment; the jsdom project only.
 const DOM_SETUP = "./vitest.setup.dom.ts";
+// Explains every statement the tests ask.
+const PLANS_SETUP = "./vitest.setup.plans.ts";
 
 // Node (node:sqlite) and jsdom projects, 100 % coverage. The logic-free entry barrels and the
 // type-only files are measured by the surface tests; the screens where they run, in the host
@@ -30,10 +32,12 @@ const projects = preset.test?.projects?.map((project) =>
   project.test?.name === "jsdom"
     ? // Rendering whole screens takes a few seconds on a shared CI runner: a looser default.
       mergeConfig(project, {
-        test: { setupFiles: [DOM_SETUP], testTimeout: 30_000 },
+        test: { setupFiles: [DOM_SETUP, PLANS_SETUP], testTimeout: 30_000 },
       })
     : // Every scenario opens an encrypted file of its own and migrates it.
-      mergeConfig(project as object, { test: { testTimeout: 30_000 } })
+      mergeConfig(project as object, {
+        test: { setupFiles: [PLANS_SETUP], testTimeout: 30_000 },
+      })
 );
 
 export default mergeConfig(

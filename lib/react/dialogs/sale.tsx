@@ -19,6 +19,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { rowActions } from "../cells";
 import { RecordChoice, unfilled, useAdding, useEngine, useSave } from "../kit";
 import type { Named, Row } from "../kit";
 import { QTY } from "../stock";
@@ -260,9 +261,7 @@ const SaleDialog = ({
                 ),
               },
               {
-                key: "actions",
-                srLabel: "İşlemler",
-                isAlwaysVisible: true,
+                ...rowActions,
                 render: (line) => (
                   <Button
                     type="button"

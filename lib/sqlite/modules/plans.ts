@@ -362,19 +362,20 @@ const MAX_DEPTH = 3;
 
 /**
  * How far a goal is. One that is made of others is the mean of the last ones under it, those given
- * up left out: nobody writes it, and it never stays behind them.
+ * up left out: nobody writes it, and it never stays behind them. All of them stand in one plan,
+ * which is what is read.
  */
 const GOAL_PROGRESS = `CASE WHEN t.status = 'achieved' THEN 100 ELSE COALESCE((
   WITH RECURSIVE under(id, status, own) AS (
     SELECT g.id, g.status, g.progress_pct FROM ${PRACTICE_TABLE.goal.name} g
-    WHERE g.parent_id = t.id AND g.deleted_at IS NULL
+    WHERE g.plan_id = t.plan_id AND g.parent_id = t.id AND g.deleted_at IS NULL
     UNION ALL
     SELECT g.id, g.status, g.progress_pct FROM ${PRACTICE_TABLE.goal.name} g
-    JOIN under u ON g.parent_id = u.id WHERE g.deleted_at IS NULL
+    JOIN under u ON g.parent_id = u.id WHERE g.plan_id = t.plan_id AND g.deleted_at IS NULL
   )
   SELECT CAST(ROUND(AVG(own)) AS INTEGER) FROM under WHERE status <> 'dropped'
     AND NOT EXISTS (SELECT 1 FROM ${PRACTICE_TABLE.goal.name} c
-      WHERE c.parent_id = under.id AND c.deleted_at IS NULL)
+      WHERE c.plan_id = t.plan_id AND c.parent_id = under.id AND c.deleted_at IS NULL)
 ), t.progress_pct) END`;
 
 const goalRecord = (
@@ -821,7 +822,9 @@ const plansModule = (
               .prepare(
                 `WITH RECURSIVE
                   up (id) AS (SELECT ?1 UNION SELECT p.id FROM practice_plan p JOIN up
-                    ON p.previous_id = up.id WHERE p.deleted_at IS NULL),
+                    ON p.previous_id = up.id
+                    WHERE p.client_id = (SELECT client_id FROM practice_plan WHERE id = ?1)
+                      AND p.deleted_at IS NULL),
                   down (id) AS (SELECT ?1 UNION SELECT p.previous_id FROM practice_plan p
                     JOIN down ON p.id = down.id WHERE p.previous_id IS NOT NULL)
                  SELECT id, revision, status, revision_reason AS reason, created_at AS at

@@ -64,6 +64,7 @@ const CHARGE = defineRecord({
     client_share: money("Ödeyecek"),
     paid: money("Ödenen"),
     open: money("Kalan"),
+    institution_open: money("Kurumda bekleyen"),
     due_on: { kind: "date", label: "Ödeme tarihi", readOnly: true },
     external_no: { kind: "text", label: "Belge no", readOnly: true },
     charge_status: {

@@ -1,4 +1,4 @@
-import { closed } from "../cells";
+import { closed, rowActions } from "../cells";
 import { withAlertNote } from "../alert-note";
 import { formatDateTime, formatDay, todayIso } from "@handijitcom/app-kit";
 import { ReasonDialog, useLoad } from "@handijitcom/app-kit/program-react";
@@ -494,9 +494,7 @@ const ClinicalCard = ({
               ? []
               : [
                   {
-                    key: "actions",
-                    srLabel: "İşlemler",
-                    isAlwaysVisible: true,
+                    ...rowActions,
                     render: ({ index }: { readonly index: number }) =>
                       removeButton(() =>
                         set({
@@ -559,9 +557,7 @@ const ClinicalCard = ({
                 ? []
                 : [
                     {
-                      key: "actions",
-                      srLabel: "İşlemler",
-                      isAlwaysVisible: true,
+                      ...rowActions,
                       render: ({ index }: { readonly index: number }) =>
                         removeButton(() =>
                           set({
