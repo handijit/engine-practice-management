@@ -47,6 +47,8 @@ type Route =
       readonly view: "calendar";
       readonly tab?: CalendarTab;
       readonly date?: string;
+      /** Opens on the day it is, whatever day was looked at last. */
+      readonly isToday?: true;
     }
   | { readonly view: "encounter"; readonly id: string; readonly tab?: string }
   | { readonly view: "clients"; readonly tab?: ClientsTab }
@@ -102,7 +104,12 @@ type Route =
   | { readonly view: "reports" }
   | { readonly view: "report"; readonly id: string }
   | { readonly view: "import" }
-  | { readonly view: `sector:${string}`; readonly id?: string }
+  | {
+      readonly view: `sector:${string}`;
+      /** One of its records, a page of its own; the section of a page is its `tab`. */
+      readonly id?: string;
+      readonly tab?: string;
+    }
   | { readonly view: "settings"; readonly section?: SettingsSectionId };
 
 /** The pages that are a form and nothing to read: a read-only program opens none of them. */

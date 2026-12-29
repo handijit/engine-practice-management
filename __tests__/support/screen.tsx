@@ -79,7 +79,9 @@ const openProgram = async (
   program: PracticeProgramDefinition,
   /** The license; one that is over leaves the program read-only. */
   license: "active" | "expired" = "active",
-  slots: PracticeSlots = {}
+  slots: PracticeSlots = {},
+  /** Whether the file can be read: "locked" waits for its recovery code. */
+  data: "locked" | "open" = "open"
 ): Promise<void> => {
   practice.call("shell.firstRun.done");
   asked.length = 0;
@@ -99,7 +101,9 @@ const openProgram = async (
           platform: "win32",
         });
       if (channel === "encryption:state")
-        return Promise.resolve({ status: "off" });
+        return Promise.resolve({
+          status: data === "open" ? "off" : "needs-code",
+        });
       if (channel === "backup:list") return Promise.resolve([]);
       if (channel === "program:seen")
         return Promise.resolve(["first-run", "tour-offer"]);
@@ -121,7 +125,8 @@ const openProgram = async (
   });
   window.history.replaceState(null, "", "/");
   render(<PracticeProgram program={program} bridge={bridge} slots={slots} />);
-  await screen.findAllByRole("link");
+  if (data === "open") await screen.findAllByRole("link");
+  else await settle();
 };
 
 /** A file whose answers may be kept waiting, or refused, one channel at a time. */

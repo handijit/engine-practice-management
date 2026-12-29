@@ -196,7 +196,13 @@ const PlansPage = ({
         ]}
       />
       {isAdding && (
-        <NewPlanDialog onClose={() => setAdding(false)} onSaved={open} />
+        <NewPlanDialog
+          onClose={() => setAdding(false)}
+          onSaved={(id) => {
+            setAdding(false);
+            open(id);
+          }}
+        />
       )}
     </>
   );

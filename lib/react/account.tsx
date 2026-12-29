@@ -7,6 +7,7 @@ import {
   StatementTable,
   TableCard,
   WriteButton,
+  useTabState,
 } from "@handijitcom/app-kit/react";
 import type { AccountBalance, StatementRow } from "@handijitcom/app-kit/react";
 import {
@@ -124,7 +125,7 @@ const AccountTab = ({
   const hasPackages = profile.isModuleOn("plans");
   const { holder, load: holding } = useHolder(account);
   const [shown, setShown] = useState<Shown | null>(null);
-  const [range, setRange] = useState<Period>(EVERY_DAY);
+  const [range, setRange] = useTabState<Period>("period", EVERY_DAY);
   const state = useLoad(
     () => call<AccountNow>("party.account.state", { account }),
     [account]

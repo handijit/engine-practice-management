@@ -1,19 +1,15 @@
 import { barFigure, barReason } from "@handijitcom/engine-practice-management";
+import type { ProgramBar } from "@handijitcom/app-kit/program-react";
 import type {
   BarFigureId,
-  BarKind,
   PracticeProgramDefinition,
 } from "@handijitcom/engine-practice-management";
 
 import type { Route } from "./routes";
 
-type BarItem = {
-  readonly id: BarFigureId;
-  readonly label: string;
-  readonly kind: BarKind;
-  /** The list the figure counts or adds up. */
-  readonly open: Route;
-};
+/** The figures above none that wait for somebody. */
+const isWaiting = (id: BarFigureId): boolean =>
+  id === "critical" || barReason(id) !== null;
 
 const routeOf = (id: BarFigureId): Route => {
   const reason = barReason(id);
@@ -31,13 +27,13 @@ const routeOf = (id: BarFigureId): Route => {
     case "bank":
       return { view: "billing", tab: "cash" };
     default:
-      return { view: "calendar" };
+      return { view: "calendar", tab: "calendar", isToday: true };
   }
 };
 
 /** The figures under every page of a program, in its own words, each with the list it opens. */
-const barOf = (program: PracticeProgramDefinition): readonly BarItem[] =>
-  program.bar.flatMap((id) => {
+const barOf = (program: PracticeProgramDefinition): ProgramBar<Route> => ({
+  items: program.bar.flatMap((id) => {
     const figure = barFigure(id);
     return figure === undefined
       ? []
@@ -47,9 +43,11 @@ const barOf = (program: PracticeProgramDefinition): readonly BarItem[] =>
             label: program.term(figure.label),
             kind: figure.kind,
             open: routeOf(id),
+            isWarning: isWaiting(id),
           },
         ];
-  });
+  }),
+  read: (run) => run("dashboard.bar"),
+});
 
-export type { BarItem };
 export { barOf };

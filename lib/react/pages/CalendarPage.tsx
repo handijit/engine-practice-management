@@ -15,8 +15,10 @@ import {
 import {
   CalendarBoard,
   RulesPanel,
+  useNavigation,
   useReadOnly,
   WriteButton,
+  useTabState,
 } from "@handijitcom/app-kit/react";
 import {
   RESOURCE_KINDS,
@@ -52,7 +54,7 @@ import { act, RowButton, sayError, useEngine } from "../kit";
 import type { Row } from "../kit";
 import { ListScreen, listTab } from "../list";
 import type { PanelTab } from "../list";
-import type { CalendarTab } from "../routes";
+import type { CalendarTab, Route } from "../routes";
 import { useSlots } from "../slots";
 import { eventTone, isWaiting, timeOf, whenText } from "../visit";
 import type { VisitLine } from "../visit";
@@ -129,12 +131,14 @@ const WAIT_FIELDS = [
 /** The day by staff or by place, the week and the month of one or all. */
 const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
   const { call, print, term } = useEngine();
+  const navigation = useNavigation<Route>();
   const isReadOnly = useReadOnly() !== null;
   const today = todayIso();
-  const [day, setDay] = useState(date ?? today);
-  const [view, setView] = useState<CalendarRangeView>("day");
-  const [axis, setAxis] = useState<Axis>("staff");
-  const [column, setColumn] = useState(EVERYONE);
+  // Without a day it is today's, also when the page was left open overnight.
+  const day = date ?? today;
+  const [view, setView] = useTabState<CalendarRangeView>("view", "day");
+  const [axis, setAxis] = useTabState<Axis>("axis", "staff");
+  const [column, setColumn] = useTabState("column", EVERYONE);
   const [opened, setOpened] = useState<string | null>(null);
   const [booking, setBooking] = useState<BookingAsk | null>(null);
   const [blocked, setBlocked] = useState<{
@@ -313,7 +317,9 @@ const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
           view={view}
           onViewChange={setView}
           date={day}
-          onDateChange={setDay}
+          onDateChange={(chosen) =>
+            navigation.replace({ view: "calendar", date: chosen })
+          }
           today={today}
           events={events}
           {...(isDay && columns.length > 0

@@ -29,6 +29,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FC, ReactNode } from "react";
 
 import { createDocuments, DocumentsContext } from "./documents";
+import { barOf } from "./bar";
 import { helpOf } from "./help";
 import { menuOf, searchTextOf, SETTINGS_ITEM, subjectOf } from "./menu";
 import { BillingPage } from "./pages/BillingPage";
@@ -191,6 +192,7 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
     [program, slots.records]
   );
   const refFilters = useMemo(() => refFiltersOf(records), [records]);
+  const bar = useMemo(() => barOf(program), [program]);
   const documents = useMemo(() => createDocuments(bridge), [bridge]);
   const helpScreenOf = useMemo(
     () => createHelpScreenOf([...items, SETTINGS_ITEM]),
@@ -422,6 +424,8 @@ const PracticeProgram: FC<PracticeProgramProps> = ({
       initial={{ view: "today" }}
       items={items}
       settings={SETTINGS_ITEM}
+      tabs
+      bar={bar}
       search={
         <ProgramSearch<Route>
           routeOf={routeOf}

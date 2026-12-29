@@ -57,6 +57,7 @@ const StartFormDialog = ({
                 : { type: PRACTICE_RECORD_TYPES.encounter, id: encounter },
             target: entityOf(client.id),
           });
+          onClose();
           navigation.navigate({ view: "form", id: response });
         });
       }}

@@ -31,6 +31,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { closed } from "../cells";
+import { useForgetTabs } from "../forgotten";
 import { act, labelOf, useEngine } from "../kit";
 import type { Row } from "../kit";
 import type { PrivacyTab, Route } from "../routes";
@@ -81,6 +82,7 @@ const DueList = ({
 }): ReactElement => {
   const { call } = useEngine();
   const navigation = useNavigation<Route>();
+  const forget = useForgetTabs();
   const subjectOf = useSubjects();
   const [chosen, setChosen] = useState<readonly string[]>([]);
   const [isAsking, setAsking] = useState(false);
@@ -159,6 +161,9 @@ const DueList = ({
                 items: picked.map(({ subject, id }) => ({ subject, id })),
                 reason: "retention",
               });
+              setAsking(false);
+              setChosen([]);
+              forget(picked.map(({ name }) => name));
               navigation.navigate({ view: "disposal", id: run });
             })
           }

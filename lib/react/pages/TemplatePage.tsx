@@ -367,7 +367,7 @@ const TemplatePage = ({
                 version: data.template.version,
               });
               toast.success(`${data.template.name} silindi.`);
-              navigation.navigate({ view: "forms" });
+              navigation.replace({ view: "forms" });
             })
           }
         />
@@ -487,6 +487,7 @@ const NewTemplateDialog = ({
                 fields: [],
               }
             );
+            onClose();
             navigation.navigate({ view: "form-template", id });
           },
           unfilled("name", name)

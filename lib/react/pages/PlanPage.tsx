@@ -18,6 +18,7 @@ import {
   TableCard,
   useNavigation,
   WriteButton,
+  useTabTitle,
 } from "@handijitcom/app-kit/react";
 import type { RecordAction } from "@handijitcom/app-kit/react";
 import {
@@ -464,6 +465,7 @@ const PlanPage = ({
       {label}
     </WriteButton>
   );
+  useTabTitle(plan === null ? null : `${plan.client_name} · ${plan.title}`);
   return (
     <>
       <RecordPage
@@ -1058,7 +1060,7 @@ const PlanPage = ({
           onConfirm={() =>
             act(async () => {
               await call("plans.plan:remove", { id, version: plan.version });
-              navigation.navigate({ view: "plans" });
+              navigation.replace({ view: "plans" });
               toast.success(`${plan.title} silindi.`);
             })
           }

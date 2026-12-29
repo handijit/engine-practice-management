@@ -1,4 +1,4 @@
-import { useNavigation, useOnScreen } from "@handijitcom/app-kit/react";
+import { useNavigation } from "@handijitcom/app-kit/react";
 import { SALES_INVOICE_TYPES } from "@handijitcom/domain-commercial-document";
 import type {
   EArchivePortalSheet,
@@ -42,7 +42,6 @@ type Opened = {
 const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
   const { call, print, saveFile } = useEngine();
   const navigation = useNavigation<Route>();
-  const isOnScreen = useOnScreen();
   // An act of the program's own (issued) draws the page anew.
   const [round, setRound] = useState(0);
   const [cancelling, setCancelling] = useState<Invoice | null>(null);
@@ -153,7 +152,7 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
                       toast.success(
                         "Fatura taslağı silindi; ücretten yeniden hazırlanabilir."
                       );
-                      if (isOnScreen()) navigation.navigate(list);
+                      navigation.replace(list);
                     }),
                 },
               ]

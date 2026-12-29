@@ -9,6 +9,7 @@ import {
   useNavigation,
   useReadOnly,
   WriteFormDialog,
+  useTabState,
 } from "@handijitcom/app-kit/react";
 import { FOLLOWUP_STATUS_TONES } from "@handijitcom/domain-reminder";
 import type { FollowupResult } from "@handijitcom/domain-reminder";
@@ -295,7 +296,7 @@ const FollowupsPage = ({
   const navigation = useNavigation<Route>();
   const open = useOpen();
   const isReadOnly = useReadOnly() !== null;
-  const [view, setView] = useState<View>("due");
+  const [view, setView] = useTabState<View>("view", "due");
   const [round, setRound] = useState(0);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const close = (): void => setDialog(null);

@@ -270,7 +270,7 @@ const ServicePage = ({
                 version: row.version,
               });
               toast.success(`${row.name} silindi.`);
-              navigation.navigate({ view: "services" });
+              navigation.replace({ view: "services" });
             })
           }
         />

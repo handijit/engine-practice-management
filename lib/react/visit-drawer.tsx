@@ -42,10 +42,13 @@ const MARKS: Readonly<
   excused: { label: "Mazeretli", tone: "neutral" },
 };
 
-/** Opens the encounter of an appointment, or the one already open. */
-const useOpenEncounter = (): ((
-  what: Readonly<Record<string, unknown>>
-) => Promise<void>) => {
+/**
+ * Opens the encounter of an appointment, or the one already open. `onLeave` closes the window it was
+ * asked in: the page stays in its tab, and whoever comes back finds no window that has done its work.
+ */
+const useOpenEncounter = (
+  onLeave?: () => void
+): ((what: Readonly<Record<string, unknown>>) => Promise<void>) => {
   const { call, profile } = useEngine();
   const navigation = useNavigation<Route>();
   return async (what) => {
@@ -54,7 +57,9 @@ const useOpenEncounter = (): ((
       ...what,
     });
     const [id] = ids;
-    if (id !== undefined) navigation.navigate({ view: "encounter", id });
+    if (id === undefined) return;
+    onLeave?.();
+    navigation.navigate({ view: "encounter", id });
   };
 };
 
@@ -83,7 +88,7 @@ const VisitDrawer = ({
 }): ReactElement => {
   const { call, lower, print, profile, term } = useEngine();
   const open = useOpen();
-  const openEncounter = useOpenEncounter();
+  const openEncounter = useOpenEncounter(onClose);
   const [shown, setShown] = useState<Shown | null>(null);
   const load = useLoad(
     () => call<Visit>("calendar.open", { appointment: id }),

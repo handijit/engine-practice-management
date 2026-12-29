@@ -148,7 +148,7 @@ const ReceptionDrawer = ({
 }): ReactElement => {
   const { call, print, term } = useEngine();
   const open = useOpen();
-  const openEncounter = useOpenEncounter();
+  const openEncounter = useOpenEncounter(onClose);
   const [shown, setShown] = useState<
     "assign" | "collect" | "end" | "left" | "see" | null
   >(null);

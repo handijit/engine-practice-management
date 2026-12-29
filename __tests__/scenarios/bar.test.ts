@@ -27,15 +27,20 @@ const PROGRAM = definePracticeProgram({
 
 describe("the figures under the pages", () => {
   it("open their lists, in the program's own words", () => {
-    const items = barOf(PROGRAM);
+    const { items } = barOf(PROGRAM);
     expect(items.map(({ id }) => id)).toEqual(BAR);
     expect(items[0]).toEqual({
       id: "visits",
       label: "Bugünkü seans",
       kind: "count",
-      open: { view: "calendar" },
+      open: { view: "calendar", tab: "calendar", isToday: true },
+      isWarning: false,
     });
     expect(items[3]?.open).toEqual({ view: "followups", tab: "sector:recall" });
+    // What waits for somebody is drawn as a warning; money owed is not.
+    expect(
+      items.filter(({ isWarning }) => isWarning).map(({ id }) => id)
+    ).toEqual(["calls:recall", "critical"]);
     // Every word is there: none is shown by its key.
     for (const { label } of items) expect(label).not.toContain("bar.");
   });

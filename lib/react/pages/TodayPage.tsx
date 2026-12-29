@@ -1,4 +1,4 @@
-import { formatDay, formatDebt, todayIso } from "@handijitcom/app-kit";
+import { debtParts, formatDay, todayIso } from "@handijitcom/app-kit";
 import {
   readAll,
   loadTiles,
@@ -14,7 +14,7 @@ import {
 import type { HomeListItem } from "@handijitcom/app-kit/react";
 import { COMPANY_CHANNELS } from "@handijitcom/engine-kit";
 import { APPOINTMENT_STATUSES } from "@handijitcom/engine-practice-management";
-import { DataTable } from "@handijitcom/ui";
+import { DataTable, formatMoney } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
@@ -198,7 +198,8 @@ const TodayPage = (): ReactElement => {
     ...(data?.late?.rows ?? []).map((row): HomeListItem => ({
       id: row.accountId,
       title: row.name,
-      meta: formatDebt(row),
+      meta: debtParts(row).late ?? `${String(row.overdueDays)} gün gecikti`,
+      amount: formatMoney(row.balance),
       status: { label: "Vadesi geçti", tone: "danger" },
       onOpen: () => navigation.navigate(debtorRoute(row)),
     })),
@@ -331,7 +332,8 @@ const TodayPage = (): ReactElement => {
             ).length,
             tone: "info",
             hint: "Takvimi aç",
-            onOpen: () => navigation.navigate({ view: "calendar" }),
+            onOpen: () =>
+              navigation.navigate({ view: "calendar", isToday: true }),
           },
           {
             id: "here",
@@ -339,9 +341,11 @@ const TodayPage = (): ReactElement => {
             count: data?.here?.total ?? 0,
             tone: "warning",
             onOpen: () =>
-              navigation.navigate({
-                view: hasReception ? "reception" : "calendar",
-              }),
+              navigation.navigate(
+                hasReception
+                  ? { view: "reception" }
+                  : { view: "calendar", isToday: true }
+              ),
           },
           {
             id: "calls",

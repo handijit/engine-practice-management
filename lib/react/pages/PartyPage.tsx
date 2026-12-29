@@ -294,7 +294,7 @@ const PartyPage = ({
                 `party.${record}:remove`,
                 { id, version: row.version }
               );
-              navigation.navigate(back);
+              navigation.replace(back);
               toast.success(`${row.name} silindi.`, {
                 action: {
                   label: "Geri al",

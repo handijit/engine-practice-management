@@ -8,6 +8,10 @@ All notable changes to this package are documented here. The format follows
 
 ### Added
 
+- Every page stands in a tab that stays as it was left: its search, its days and what is half typed. A record's tab is
+  called after whose it is; the page of a deleted record goes back to its list, and nobody destroyed is named by a tab.
+  The figures stand under every page and open their lists; "Gizle" covers the amounts. Needs app-kit 8.35.0 and
+  React 19.2.
 - The step that ends an encounter says who will owe how much before it is pressed: each service's unit price (it can be
   written there), what comes off a package and how many stay, what the institution pays, what the desk charged already.
   A product given by hand is written to the debt where it has a price; one press takes it off. It asks before it ends

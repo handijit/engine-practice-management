@@ -150,7 +150,7 @@ const ProductPage = ({ id }: { readonly id: string }): ReactElement => {
                 version: product.version,
               });
               toast.success(`${product.name} silindi.`);
-              navigation.navigate({ view: "stock" });
+              navigation.replace({ view: "stock" });
             })
           }
         />

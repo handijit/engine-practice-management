@@ -20,6 +20,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { useForgetTabs } from "../forgotten";
 import { useEngine, useLoadOf, useSave } from "../kit";
 import type { Named } from "../kit";
 import type { Route } from "../routes";
@@ -63,6 +64,7 @@ const DisposalDialog = ({
 }): ReactElement => {
   const { call } = useEngine();
   const navigation = useNavigation<Route>();
+  const forget = useForgetTabs();
   const [method, setMethod] = useState<Method>("anonymize");
   const [isSure, setSure] = useState(false);
   const save = useSave();
@@ -107,6 +109,7 @@ const DisposalDialog = ({
         if (!isDone) return;
         toast.success("İmha başladı; tutanağı burada izleyin.");
         navigation.replace({ view: "disposal", id: run });
+        forget([client.name]);
       }}
       size="standard"
       testId="disposal-dialog"

@@ -488,7 +488,7 @@ const ClientPage = ({
                 `party.${subject}:remove`,
                 { id, version: client.version }
               );
-              navigation.navigate({ view: "clients" });
+              navigation.replace({ view: "clients" });
               toast.success(`${client.name} silindi.`, {
                 action: {
                   label: "Geri al",

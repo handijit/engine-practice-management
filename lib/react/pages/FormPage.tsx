@@ -6,6 +6,7 @@ import {
   useNavigation,
   WriteButton,
   LeaveQuestion,
+  useTabTitle,
 } from "@handijitcom/app-kit/react";
 import type { ResponseDetail } from "@handijitcom/domain-dynamic-form";
 import {
@@ -137,11 +138,14 @@ const FormPage = ({
   const data = load.data;
   const response = data?.response ?? null;
   const isCompleted = response !== null && response.completedAt !== null;
-  const back = (): void => {
-    if (data === null) navigation.navigate({ view: "clients" });
-    else
-      navigation.navigate({ view: "client", id: data.client.id, tab: "forms" });
-  };
+  const above: Route =
+    data === null
+      ? { view: "clients" }
+      : { view: "client", id: data.client.id, tab: "forms" };
+  const back = (): void => navigation.navigate(above);
+  useTabTitle(
+    data === null ? null : `${data.client.name} · ${data.response.templateName}`
+  );
   return (
     <>
       <RecordPage
@@ -278,7 +282,7 @@ const FormPage = ({
                 version: response.version,
               });
               toast.success("Form silindi.");
-              back();
+              navigation.replace(above);
             })
           }
         />

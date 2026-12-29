@@ -232,7 +232,14 @@ const PlansTab = ({
         />
       </TableCard>
       {dialog === null ? null : dialog === "plan" ? (
-        <NewPlanDialog client={client.id} onClose={close} onSaved={open} />
+        <NewPlanDialog
+          client={client.id}
+          onClose={close}
+          onSaved={(id) => {
+            close();
+            open(id);
+          }}
+        />
       ) : dialog === "sell" ? (
         <PackageSaleDialog
           client={client}

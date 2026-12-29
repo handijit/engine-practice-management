@@ -3,11 +3,15 @@ import {
   useLoad,
   useMoreList,
 } from "@handijitcom/app-kit/program-react";
-import { ListPage, useNavigation } from "@handijitcom/app-kit/react";
+import {
+  ListPage,
+  useNavigation,
+  useTabState,
+} from "@handijitcom/app-kit/react";
 import { DataTable } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
-import { Fragment, useState } from "react";
+import { Fragment } from "react";
 
 import { closed, RecordTable } from "./cells";
 import { useEngine } from "./kit";
@@ -132,7 +136,7 @@ const ListScreen = ({
 >): ReactElement => {
   const { call } = useEngine();
   const navigation = useNavigation<Route>();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState("search", "");
   const current = tabs.find(({ id }) => id === activeId) ?? tabs[0];
   const counts = useLoad(
     async () =>

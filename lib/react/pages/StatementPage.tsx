@@ -10,6 +10,8 @@ import {
   TableCard,
   useNavigation,
   WriteButton,
+  useTabTitle,
+  useTabState,
 } from "@handijitcom/app-kit/react";
 import {
   Checkbox,
@@ -70,8 +72,8 @@ const StatementPage = ({
   const { call, excel, lower, print, term } = useEngine();
   const navigation = useNavigation<Route>();
   const open = useOpen();
-  const [chosen, setChosen] = useState<Named | null>(null);
-  const [period, setPeriod] = useState(() => daysOf(month));
+  const [chosen, setChosen] = useTabState<Named | null>("institution", null);
+  const [period, setPeriod] = useTabState("period", () => daysOf(month));
   const [isAnonymous, setAnonymous] = useState(false);
   const [isWriting, setWriting] = useState(false);
   const given = useLoad(
@@ -82,6 +84,7 @@ const StatementPage = ({
     [id]
   );
   const institution = chosen ?? given.data;
+  useTabTitle(institution === null ? null : `${institution.name} dökümü`);
   const account = institution?.id ?? null;
   const days = chosenDays(period);
   const statement = useLoadOf(

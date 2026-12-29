@@ -15,6 +15,7 @@ import {
   NewRecordPage,
   PatternState,
   useNavigation,
+  useTabTitle,
 } from "@handijitcom/app-kit/react";
 import type { ReactElement } from "react";
 import { useState } from "react";
@@ -99,6 +100,11 @@ const ProcedurePage = ({ id }: { readonly id: string }): ReactElement => {
       ? "Olası istenmeyen sonuçları hekim yazmadan form basılmaz."
       : null;
   };
+  useTabTitle(
+    client.data == null
+      ? null
+      : `${client.data.name} · Bilgilendirme ve rıza formu`
+  );
   return (
     <NewRecordPage
       title={`Bilgilendirme ve rıza formu · ${client.data?.name ?? ""}`}

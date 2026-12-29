@@ -11,6 +11,7 @@ import {
   ListPage,
   Reference,
   useNavigation,
+  useTabState,
 } from "@handijitcom/app-kit/react";
 import type { DebtorRow } from "@handijitcom/app-kit/react";
 import type { Kurus } from "@handijitcom/decimal";
@@ -68,7 +69,7 @@ const ClientsPage = ({
   const { call, lower, profile, term } = useEngine();
   const navigation = useNavigation<Route>();
   const open = useOpen();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState("search", "");
   const [group, setGroup] = useState<GroupRow | "new" | null>(null);
   const [round, setRound] = useState(0);
   const isAnimals = profile.clients === "animals";

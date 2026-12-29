@@ -90,6 +90,7 @@ const InvoiceDraftDialog = ({
             charges: picked.map(({ charge }) => charge),
             recipient: recipient?.id ?? null,
           });
+          onClose();
           navigation.navigate({ view: "invoice", id });
         }, [
           ...(picked.length === 0
