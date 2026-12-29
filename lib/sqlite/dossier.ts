@@ -178,7 +178,8 @@ const dossierTables = (
         new Date(`${day}T00:00:00Z`),
         name,
         qualifier,
-        value / 10_000,
+        // As the screen says it, in hundredths.
+        Math.round(value / 100) / 100,
         unit,
       ]),
     },
