@@ -6,6 +6,8 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-31
+
 ### Added
 
 - Every page stands in a tab that stays as it was left: its search, its days and what is half typed. A record's tab is
