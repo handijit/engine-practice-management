@@ -10,7 +10,7 @@ All notable changes to this package are documented here. The format follows
 
 - Every page stands in a tab that stays as it was left: its search, its days and what is half typed. A record's tab is
   called after whose it is; the page of a deleted record goes back to its list, and nobody destroyed is named by a tab.
-  The figures stand under every page and open their lists; "Gizle" covers the amounts. Needs app-kit 8.35.0 and
+  The figures stand under every page and open their lists; "Gizle" covers the amounts. Needs
   React 19.2.
 - What waits at an institution is said apart from what the person owes: `open` of a charge and of an encounter is the
   person's, `institution_open` the institution's, on a line of its own under "Kalan" ("Kurumda 600,00 TL"). The
@@ -74,7 +74,11 @@ All notable changes to this package are documented here. The format follows
 
 ### Changed
 
-- The size budgets are measured again (index 50.1 kB, sqlite 191.4 kB, react 160.1 kB): the step that ends an encounter,
+- Peers app-kit ^8.36.6, data ^2.20.0, domain-commission ^1.8.0 and domain-employee ^1.11.0.
+- A commission is paid though the till does not have the money, once that is said and agreed to
+  (`commission.period.pay`: `accept`).
+- The balance in the animals' list is headed "Hesap", as in the owners' list.
+- The size budgets are measured again (index 50.2 kB, sqlite 192.9 kB, react 160.3 kB): the step that ends an encounter,
   debts written by hand, instalments that follow their work, the statement and the money of a cancellation made the
   package grow.
 - A record is chosen in the box itself (ui 4.32.0). Somebody who is not in the list is added only by pressing the row

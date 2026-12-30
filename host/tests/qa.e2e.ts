@@ -89,16 +89,16 @@ const workRoutes = [
   {
     name: "Bekleyen",
     open: at("Takvim", /^Bekleme/),
-    dialogs: [
-      {
-        name: "Düzenle",
-        open: (page: QaPage) =>
-          asPage(page)
-            .getByRole("row", { name: /Deniz/ })
-            .getByRole("button", { name: "Düzenle" })
-            .click(),
-      },
-    ],
+  },
+  {
+    // On its own: the list's buttons take the one who waits off it.
+    name: "Bekleyeni düzenle",
+    open: then(at("Takvim", /^Bekleme/), (page) =>
+      page
+        .getByRole("row", { name: /Deniz/ })
+        .getByRole("button", { name: "Düzenle" })
+        .click()
+    ),
   },
   {
     name: "Takvim: Ay",
@@ -279,7 +279,16 @@ const peopleRoutes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
         await tab(asPage(page), /^Formlar/);
         await openRow(asPage(page), /Yarım/);
       },
-      tabs: ["Yanıtlar", "Öncekilerle karşılaştır"],
+    },
+    {
+      // On its own: the answers' buttons complete the form.
+      name: "Yarım formu karşılaştır",
+      open: async (page: QaPage) => {
+        await listed("Danışanlar", /^Tümü/, /Ayşe Yılmaz/)(page);
+        await tab(asPage(page), /^Formlar/);
+        await openRow(asPage(page), /Yarım/);
+        await tab(asPage(page), /^Öncekilerle karşılaştır/);
+      },
     },
     {
       name: "Uzman",
@@ -521,6 +530,18 @@ const openAnimals = async (): Promise<Host> => {
 const PEOPLE = [...peopleRoutes({ hasDialogs: true }), ...workRoutes];
 /** Pressing buttons changes the data: a few screens at a time, each on a sample of its own. */
 const GROUP = 2;
+/** What another screen's buttons use up is pressed on a sample nobody has touched. */
+const ALONE = ["Bekleyeni düzenle", "Yarım formu karşılaştır"];
+const GROUPS = PEOPLE.reduce<Route[][]>((groups, route) => {
+  const last = groups.at(-1);
+  const isAlone = [route, ...(last ?? [])].some(({ name }) =>
+    ALONE.includes(String(name))
+  );
+  if (last === undefined || isAlone || last.length === GROUP)
+    groups.push([route]);
+  else last.push(route);
+  return groups;
+}, []);
 
 for (const [name, routes] of [
   ["files", peopleRoutes({ hasDialogs: true })],
@@ -536,13 +557,12 @@ for (const [name, routes] of [
       });
     });
 
-for (let from = 0; from < PEOPLE.length; from += GROUP) {
-  const routes = PEOPLE.slice(from, from + GROUP);
+for (const [index, routes] of GROUPS.entries()) {
   test(`QA buttons: ${routes.map(({ name }) => name).join(", ")}`, async () => {
     test.setTimeout(30 * 60_000);
     await gate(await openPeople(), {
       routes,
-      folder: `people-buttons-${from / GROUP}`,
+      folder: `people-buttons-${index}`,
       check: "buttons",
     });
   });

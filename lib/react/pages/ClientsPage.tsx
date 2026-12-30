@@ -171,7 +171,7 @@ const ClientsPage = ({
     },
     {
       key: "balance",
-      label: isAnimals ? `${term("owner")} hesabı` : "Hesap",
+      label: "Hesap",
       isNumeric: true,
       ...(isAnimals ? { readOnly: "page" as const } : {}),
       render: (row) => formatBalance(row.balance ?? 0),

@@ -95,6 +95,35 @@ const openPayroll = (rule: Values) => {
 };
 
 describe("a share of the work", () => {
+  it("asks before it is paid from a till that has not the money, and is paid on a yes", () => {
+    const clinic = openPayroll({});
+    const { add, answer, call } = clinic;
+    clinic.owe(1500);
+    clinic.collect(1500);
+    clinic.compute(DECEMBER);
+    const { id, version } = clinic.approve(DECEMBER);
+    call("treasury.expense", {
+      amount: tl(1400),
+      method: "cash",
+      kind: add("billing.expense-kind", { name: "Kira ödemesi" }).id,
+    });
+    const payment = { id, version, paidOn: "2026-12-22", method: "cash" };
+    const asked = answer<{ ok: boolean; details?: { accept?: string } }>(
+      "commission.period.pay",
+      payment
+    );
+    expect(asked).toMatchObject({
+      ok: false,
+      details: { accept: expect.any(String) },
+    });
+    expect(
+      call<Period>("commission.period.pay", {
+        ...payment,
+        accept: [asked.details?.accept],
+      }).status
+    ).toBe("paid");
+  });
+
   it("is computed, agreed and paid from the till, once", () => {
     const clinic = openPayroll({});
     clinic.owe(1000);
