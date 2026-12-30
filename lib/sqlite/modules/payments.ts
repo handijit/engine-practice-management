@@ -1,5 +1,5 @@
 import { countedMovementSql } from "@handijitcom/domain-treasury";
-import type { Movement } from "@handijitcom/domain-treasury";
+import type { Movement, MovementListRow } from "@handijitcom/domain-treasury";
 import type { RecordService } from "@handijitcom/engine-kit";
 import {
   inClause,
@@ -97,7 +97,11 @@ const MONEY_NAMES: Readonly<Record<string, string>> = {
   collection: "Tahsilat",
   down_payment: "Kapora",
   refund: "Para iadesi",
+  payment: "Ödeme",
 };
+const METHOD_NAMES: Readonly<Record<string, string>> = Object.fromEntries(
+  PAY_METHOD_OPTIONS.map(({ label, value }) => [value, label])
+);
 
 const instalmentRecord = ({ clock, data }: PracticeWorld): RecordService => {
   const open = `COALESCE((SELECT o.open_amount FROM party_open_item o
@@ -153,19 +157,18 @@ const paymentsModule = (
   };
 
   hooks.statementSources.set("treasury.movement", (payment, { isReversal }) => {
-    const row = money.movement(payment);
-    const isPaid = row.kind === "payment";
-    const name = isPaid ? "Ödeme" : (MONEY_NAMES[row.kind] ?? "Tahsilat");
-    const number = row.number ?? "";
+    // What we paid a supplier or a laboratory stands in its statement too.
+    const [row] = services.treasury.movements({ ids: [payment as never] })
+      .rows as [MovementListRow];
+    const name = MONEY_NAMES[row.kind] as string;
+    const number = row.number as string;
     return {
-      document: isPaid ? "payment" : "collection",
+      document: row.kind === "payment" ? "payment" : "collection",
       documentId: row.id,
       number,
       label: takenBack([name, number].filter(Boolean).join(" "), isReversal),
       type: takenBack(name, isReversal),
-      description:
-        PAY_METHOD_OPTIONS.find(({ value }) => value === row.method)?.label ??
-        "",
+      description: METHOD_NAMES[row.method as string] as string,
     };
   });
   hooks.statementSources.set(ACCRUAL_TYPE, (accrual, { isReversal }) => {

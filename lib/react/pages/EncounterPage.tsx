@@ -983,7 +983,7 @@ const EncounterPage = ({
                               isDisabled={!isOpen}
                               weight={encounter?.weight ?? null}
                             />
-                            {foot}
+                            {foot !== null && <ContentCard>{foot}</ContentCard>}
                           </>
                         ),
                 },

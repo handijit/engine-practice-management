@@ -275,7 +275,10 @@ it("is offered beside a done message for nothing else", () => {
     .filter((file) => /\.tsx?$/u.test(file))
     .flatMap((file) =>
       readFileSync(resolve(folder, file), "utf8")
-        .split(/action: \{\s+label: "Geri al"/u)
+        // A debt's messages are said by one function (`say`), given the way back.
+        .split(
+          /action: \{\s+label: "Geri al"(?!,\s+onClick: \(\) => void act\(back\))|\bsay\(\w+, [^,;]+, async/u
+        )
         .slice(1)
         .map((part) => /(?:call|run)\(\s*["`]([^"`]+)/u.exec(part)?.[1])
     );

@@ -25,5 +25,9 @@ const phasesOf = <Item extends Readonly<Record<string, unknown>>>(
     .filter((phase) => phase.items.length > 0);
 };
 
+/** What a plan comes to leaves out what was given up; the item's own row still says its amount. */
+const isInTotal = (item: Readonly<Record<string, unknown>>): boolean =>
+  !["declined", "cancelled"].includes(String(item["item_status"]));
+
 export type { PlanPhase };
-export { phasesOf };
+export { isInTotal, phasesOf };

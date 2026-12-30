@@ -9,6 +9,7 @@ import {
 } from "@handijitcom/engine-practice-management";
 
 import { lira } from "./lira";
+import { createPlanDecisions } from "./plan-decisions";
 import { PRACTICE_TABLE } from "./schema";
 import type { PracticeWorld } from "./world";
 
@@ -144,6 +145,8 @@ type PracticePlans = {
     readonly discount: number;
     readonly whole: WholeDiscount | null;
   };
+  /** Says on today that an item was taken out of its plan, or put back in it. */
+  readonly tell: (itemId: string, isRemoved: boolean) => void;
   /** The item's next stage; past the last one it is done. */
   readonly advance: (itemId: string, staffId?: string | null) => PlanItemRow;
   /** One stage back: the encounter that did it was opened again. */
@@ -159,6 +162,8 @@ const createPlans = ({
   const items = createStore(data, PRACTICE_TABLE.plan_item);
   const goals = createStore(data, PRACTICE_TABLE.goal);
   const days = createStore(data, PRACTICE_TABLE.plan_item_day);
+
+  const decisions = createPlanDecisions({ clock, data });
 
   const plan = (id: string): PlanRow => {
     const row = plans.get(id);
@@ -219,6 +224,37 @@ const createPlans = ({
     itemsOf(id).filter(
       (each) => !isOneOf("declined", "postponed", "cancelled")(each)
     );
+  /** Writes on today what changed of a plan's items; one being prepared says nothing yet. */
+  const tellAll = (
+    id: string,
+    {
+      isOffered = false,
+      undecided = [],
+    }: {
+      readonly isOffered?: boolean;
+      readonly undecided?: readonly string[];
+    } = {}
+  ): void => {
+    const row = plan(id);
+    if (row.status === "draft") return;
+    for (const each of itemsOf(id))
+      decisions.write(each, {
+        amount: itemTotal(each),
+        staffId: row.staff_id,
+        isOffered,
+        isUndecided: undecided.includes(each.id),
+      });
+  };
+  const tell: PracticePlans["tell"] = (itemId, isRemoved) => {
+    const row = items.require(itemId, {
+      deleted: true,
+    }) as unknown as PlanItemRow;
+    decisions.write(row, {
+      amount: itemTotal(row),
+      staffId: plan(row.plan_id).staff_id,
+      isRemoved,
+    });
+  };
   const spread: PracticePlans["spread"] = (id) => {
     const whole = wholeOf(plan(id));
     const live = counted(id);
@@ -287,6 +323,7 @@ const createPlans = ({
         whole === null || whole.rate !== null ? null : whole.amount,
     });
     spread(id);
+    tellAll(id);
   };
   const discountsOf: PracticePlans["discountsOf"] = (row) => ({
     discount: row.discount - (row.whole_discount ?? 0),
@@ -306,6 +343,7 @@ const createPlans = ({
     if (itemsOf(id).length === 0)
       throw practiceError("INVALID", "Önce plana kalem ekleyin.");
     settle(id, { presented_on: clock.today() });
+    tellAll(id, { isOffered: true });
   };
 
   const give: PracticePlans["give"] = (id) => {
@@ -335,9 +373,7 @@ const createPlans = ({
     });
   };
   const resume: PracticePlans["resume"] = (id) => {
-    const row = plan(id);
-    if (row.status === "superseded")
-      plans.update(id, row.version, { status: "in_progress" });
+    plans.update(id, plan(id).version, { status: "in_progress" });
   };
   const replace: PracticePlans["replace"] = (id) => {
     const row = needCurrent(id);
@@ -350,10 +386,10 @@ const createPlans = ({
     plans.update(id, row.version, { status: "completed" });
   };
 
-  const decide: PracticePlans["decide"] = (id, decisions) => {
+  const decide: PracticePlans["decide"] = (id, decided) => {
     const row = needCurrent(id);
     const today = clock.today();
-    for (const { item: itemId, decision, reason = "", remindOn } of decisions) {
+    for (const { item: itemId, decision, reason = "", remindOn } of decided) {
       const chosen = item(itemId);
       if (chosen.plan_id !== id)
         throw practiceError("INVALID", "Kalem bu planın değil.");
@@ -394,11 +430,17 @@ const createPlans = ({
       decided_on: today,
     });
     spread(id);
+    tellAll(id, {
+      isOffered: row.presented_on === null,
+      undecided: decided
+        .filter(({ decision }) => decision === "undecided")
+        .map(({ item: itemId }) => itemId),
+    });
     hooks.events.emit({
       type: "practice.plan.decided",
       planId: id,
       clientId: row.client_id,
-      items: decisions.map(({ item: itemId, decision }) => ({
+      items: decided.map(({ item: itemId, decision }) => ({
         itemId,
         decision,
       })),
@@ -592,6 +634,7 @@ const createPlans = ({
     revise,
     takeOff,
     spread,
+    tell,
     discountsOf,
     advance,
     retreat,

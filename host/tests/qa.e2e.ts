@@ -102,7 +102,7 @@ const workRoutes = [
   },
   {
     name: "Takvim: Ay",
-    open: then(at("Takvim"), (page) =>
+    open: then(at("Takvim", /^Randevular/), (page) =>
       page.getByRole("radio", { name: "Ay" }).click()
     ),
   },
@@ -169,7 +169,10 @@ const workRoutes = [
       click(page, "Mal kabul yaz")
     ),
   },
-  { name: "Sayım", open: then(at("Stok"), (page) => more(page, "Sayım yap")) },
+  {
+    name: "Sayım",
+    open: then(at("Stok", /^Ürünler/), (page) => more(page, "Sayım yap")),
+  },
   menuPage("Takip", ["Tümü", "Kurallar"]),
   menuPage("Takip", ["Tümü"], "Takip ekle"),
   menuPage(
@@ -185,7 +188,9 @@ const workRoutes = [
   },
   {
     name: "Kurum dökümü",
-    open: then(at("Tahsilat ve kasa"), (page) => more(page, "Kurum dökümü")),
+    open: then(at("Tahsilat ve kasa", /^Ödenmemiş/), (page) =>
+      more(page, "Kurum dökümü")
+    ),
   },
   {
     name: "Gün sonu",
@@ -222,18 +227,23 @@ const peopleRoutes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
       tabs: WORK_TABS,
       dialogs: [
         act("Bilgileri düzenle"),
-        act("İletişimi düzenle"),
         act("Fatura bilgileri ve önceki borç"),
         act("Form doldur"),
         act("Ölçüm gir"),
         act("Aynı kaydı birleştir"),
         act("Kişisel veriyi imha et"),
-        act("Boş dosyayı sil"),
       ],
     },
     {
+      name: "Boş dosya",
+      open: listed("Danışanlar", /^Tümü/, /Kemal Aydın/),
+      dialogs: [act("Boş dosyayı sil")],
+    },
+    {
       name: "Çocuk danışan",
-      open: listed("Danışanlar", /^Tümü/, /Deniz Arslan/),
+      open: then(listed("Danışanlar", /^Tümü/, /Deniz Arslan/), (page) =>
+        tab(page, /^Özet/)
+      ),
     },
     ...(hasDialogs
       ? [
@@ -293,7 +303,7 @@ const peopleRoutes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     },
     {
       name: "Kurum",
-      open: listed("Kurumlar", /^Kurumlar/, /Güven Sigorta .*Sigorta 1$/),
+      open: listed("Kurumlar", /^Kurumlar/, /Güven Sigorta/),
       tabs: ["Bilgiler", "Hesap"],
       dialogs: [act("Bilgileri düzenle")],
     },
@@ -375,7 +385,7 @@ const animalRoutes = [
     name: "Sahip",
     open: listed("Hayvanlar", /^Sahipler/, /Ayşe Yılmaz/),
     tabs: ["Bilgiler", "Hesap"],
-    dialogs: [act("Bilgileri düzenle"), act("İletişimi düzenle")],
+    dialogs: [act("Bilgileri düzenle")],
   },
 ];
 
@@ -385,8 +395,8 @@ const givenPlanRoutes = [
   {
     name: "Verilmiş plan",
     open: listed("Planlar", /^Sürüyor/, /Dönem planı/),
-    tabs: ["Hedefler", "Sürümler"],
-    dialogs: [act("Yeni sürüm aç")],
+    tabs: ["Hedefler", "Önceki hâlleri"],
+    dialogs: [act("Planı değiştir")],
   },
   {
     name: "Hazırlanan plan",
@@ -413,26 +423,49 @@ const givenPlanRoutes = [
  * Where Bugün's tiles and waiting items land, whatever number they say: it follows the hour and
  * what was pressed before.
  */
-const targetsOf = (files: string): Record<string, string> =>
-  Object.fromEntries([
-    ...Array.from({ length: 100 }, (_, at) => String(at)).flatMap((count) => [
-      [`Bugünkü randevu ${count} Takvimi aç →`, "Takvim"],
-      [`Bekleyen ${count} Listeyi gör →`, "Kabul"],
-      [`Aranacak ${count} Listeyi gör →`, "Takip"],
-      [`Ön kayıt ${count} Listeyi gör →`, files],
-      [`Geciken ödeme ${count} Listeyi gör →`, files],
-      [`Saklama süresi dolan ${count} Listeyi gör →`, "KVKK"],
-      [`Sıra ${count}`, "Kabul"],
-      [`${count} ürün azaldı`, "Stok"],
-      [`${count} lotu kontrol edin`, "Stok"],
-      [`${count} dosyanın saklama süresi doldu`, "KVKK"],
-    ]),
-    ["Laboratuvar: Ölçü kalıbı", "Laboratuvar"],
-  ]);
+const targetsOf = (files: string): Record<string, string> => {
+  const lands: readonly (readonly [RegExp, string])[] = [
+    [/^Bugünkü randevu \d+/u, "Takvim"],
+    [/^(?:Bekleyen|Sıra) \d+/u, "Kabul"],
+    [/^Aranacak \d+/u, "Takip"],
+    [/^(?:Ön kayıt|Geciken ödeme) \d+/u, files],
+    [/^Saklama süresi dolan \d+/u, "KVKK"],
+    [/^\d+ (?:ürün azaldı|lotu kontrol edin)$/u, "Stok"],
+    [/^\d+ dosyanın saklama süresi doldu$/u, "KVKK"],
+    [/^Laboratuvar: Ölçü kalıbı$/u, "Laboratuvar"],
+    // The strip at the foot of the window.
+    [/^Alacak [\d•−-]/u, files],
+    [/^(?:Banka|Kasa) [\d•−-]/u, "Tahsilat ve kasa"],
+  ];
+  return new Proxy<Record<string, string>>(
+    {},
+    {
+      get: (_, label) => lands.find(([said]) => said.test(String(label)))?.[1],
+    }
+  );
+};
+
+type Route = {
+  readonly name: string;
+  readonly open: (page: QaPage) => Promise<void>;
+  readonly tabs?: readonly string[] | undefined;
+};
+/** A page stays in its tab as it was left: a route begins on the first of its own tabs. */
+const fromFirstTab = (route: Route): Route => {
+  const [first] = route.tabs ?? [];
+  return first === undefined
+    ? route
+    : {
+        ...route,
+        open: then(route.open, (page) =>
+          tab(page, new RegExp(`^${first}`, "u"))
+        ),
+      };
+};
 
 type Host = Awaited<ReturnType<typeof launchReadOnlyHost>>;
 type Gate = {
-  readonly routes: readonly { readonly name: string }[];
+  readonly routes: readonly Route[];
   readonly folder: string;
   readonly check: "buttons" | "tour" | "typing";
 };
@@ -445,7 +478,7 @@ const gate = async (
     page,
     defineQa({
       app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
-      routes: routes as never,
+      routes: routes.map(fromFirstTab) as never,
       // A till's money that went out is signed; it is no account's debt.
       rules: {
         balanceExempt: routes.flatMap(({ name }) =>
@@ -487,7 +520,7 @@ const openAnimals = async (): Promise<Host> => {
 
 const PEOPLE = [...peopleRoutes({ hasDialogs: true }), ...workRoutes];
 /** Pressing buttons changes the data: a few screens at a time, each on a sample of its own. */
-const GROUP = 4;
+const GROUP = 2;
 
 for (const [name, routes] of [
   ["files", peopleRoutes({ hasDialogs: true })],
@@ -552,9 +585,13 @@ const IMPORTS = {
     "party.animal": { owner: "Ayşe Yılmaz" },
   },
   lists: {
-    "staff.employee": { menu: "Personel" },
-    "services.service": { menu: "Hizmetler ve paketler" },
-    "catalog.product": { menu: "Stok" },
+    // Each on its own tab: a page stays on the one a tour or the kind before it left open.
+    "party.client": listTab("Danışanlar", /^Tümü/),
+    "party.animal": listTab("Hayvanlar", /^Tümü/),
+    "party.institution": listTab("Kurumlar", /^Kurumlar/),
+    "staff.employee": listTab("Personel", /^Tümü/),
+    "services.service": listTab("Hizmetler ve paketler", /^Hizmetler/),
+    "catalog.product": listTab("Stok", /^Ürünler/),
     "forms.measure-type": listTab("Formlar ve ölçümler", /^Ölçüm/),
     "forms.code": listTab("Formlar ve ölçümler", /^Tanı/),
     "party.owner": listTab("Hayvanlar", /^Sahipler/),

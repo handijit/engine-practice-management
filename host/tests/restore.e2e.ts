@@ -175,7 +175,9 @@ const damagedScreen = (page: Page) =>
 const today = (page: Page) =>
   page.getByRole("heading", { name: "Bugün" }).first();
 const told = (page: Page, text: string | RegExp) =>
-  expect(page.getByText(text).first()).toBeVisible({ timeout: 20_000 });
+  expect(page.getByText(text).filter({ visible: true }).first()).toBeVisible({
+    timeout: 20_000,
+  });
 const codeDialog = (page: Page) =>
   page.getByRole("dialog", { name: "Bu yedeğin kurtarma kodu" });
 const typeCode = async (page: Page, code: string): Promise<void> => {
@@ -478,7 +480,7 @@ test("a data file without its beginning, on a computer without the key, comes ba
     await again();
     await damagedScreen(page).waitFor();
     await startOver(page);
-    await page.getByTestId("recovery-code").waitFor();
+    await page.getByTestId("recovery-code").filter({ visible: true }).waitFor();
     await close(app);
     await again();
     await damagedScreen(page).waitFor();

@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { attach, note } from "../support/documents";
 import { DAY, openPractice, tl, versionOf } from "../support/practice";
 import type { Practice, Row, Values } from "../support/practice";
+import { priceShares } from "../support/prices";
+import type { Shared } from "../support/prices";
 
 /** A service's price as the card keeps it: at 1/10 000 of a lira. */
 const price = (lira: number): number => lira * 10_000;
@@ -14,22 +16,15 @@ const service = (clinic: Practice, name: string, more: Values = {}): Row =>
     vat_rate: 1000,
     ...more,
   });
-type Resolved = {
-  price: number;
-  source: string;
-  institutionShare: number;
-  clientShare: number;
-  isExcluded: boolean;
-};
 const resolve = (
   clinic: Practice,
   of: Row,
   institution: Row | null = null,
   date = DAY
-): Resolved =>
-  clinic.call<Resolved>("services.price.resolve", {
+): Shared =>
+  priceShares(clinic.engine(), {
     service: of.id,
-    institution: institution?.["account_id"] ?? null,
+    institution: (institution?.["account_id"] ?? null) as string | null,
     date,
   });
 
@@ -311,12 +306,10 @@ describe("S03: what an institution pays", () => {
       price: tl(1000),
       institutionShare: tl(700),
       clientShare: tl(300),
-      isExcluded: false,
     });
     expect(resolve(clinic, extra, institution)).toMatchObject({
       institutionShare: 0,
       clientShare: tl(300),
-      isExcluded: true,
     });
     // It never pays more than the price.
     expect(resolve(clinic, fixed, institution)).toMatchObject({
@@ -340,8 +333,10 @@ describe("S03: what an institution pays", () => {
     ).toBe(3333);
     // The kuruş left over is the client's.
     const odd = service(clinic, "Kuruşlu", { sale_price: price(0.1) });
-    const { institutionShare, clientShare } = resolve(clinic, odd, institution);
-    expect(institutionShare + clientShare).toBe(10);
+    expect(resolve(clinic, odd, institution)).toMatchObject({
+      institutionShare: 3,
+      clientShare: 7,
+    });
     expect(
       clinic.list("services.coverage-rule", {
         filters: { institution: [institution["account_id"]] },
@@ -367,16 +362,14 @@ describe("S03: what an institution pays", () => {
     list("Aralık", "2026-12-01", 800);
     expect(resolve(clinic, visit, institution)).toMatchObject({
       price: tl(800),
-      source: "price_list",
     });
     expect(resolve(clinic, visit, institution, "2026-11-01").price).toBe(
       tl(900)
     );
     expect(resolve(clinic, other, institution)).toMatchObject({
       price: tl(1000),
-      source: "card",
     });
-    expect(resolve(clinic, visit)).toMatchObject({ source: "card" });
+    expect(resolve(clinic, visit).price).toBe(tl(1000));
 
     const changed = clinic.change("services.price-list", standing, {
       lines: [
@@ -408,11 +401,6 @@ describe("S03: what an institution pays", () => {
     expect(
       clinic.list("services.price-list", { search: "güven" }).rows
     ).toHaveLength(1);
-    expect(
-      clinic.refusal("services.price.resolve", {
-        service: institution.id,
-        date: DAY,
-      })
-    ).toBe("NOT_FOUND");
+    expect(() => resolve(clinic, institution)).toThrow("Hizmet bulunamadı.");
   });
 });

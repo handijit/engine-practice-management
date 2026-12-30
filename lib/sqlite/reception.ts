@@ -46,7 +46,6 @@ type PracticeReception = {
   /** Gives whoever waits to another of the staff. */
   readonly assign: (id: string, staff: string) => void;
   readonly call: (id: string) => void;
-  readonly finish: (id: string) => void;
   /** Went without being seen: what was charged for it is taken back. */
   readonly leave: (id: string, reason: string) => void;
 };
@@ -225,9 +224,6 @@ const createReception = (
     },
     call: (id) => {
       setStatus(needHere(id), "in_room");
-    },
-    finish: (id) => {
-      setStatus(needHere(id), "done");
     },
     leave: (id, reason) => {
       const row = needHere(id);

@@ -15,6 +15,7 @@ import {
   GOAL_STATUSES,
   PLAN,
   PLAN_ITEM,
+  PLAN_ITEM_STATUSES,
   PLAN_STATUSES,
   PRACTICE_RECORD_TYPES,
   practiceError,
@@ -40,10 +41,12 @@ import { ENTITLEMENT_SOURCES, isByHand, kindOf, serviceOf } from "../rights";
 import type { PracticeRights } from "../rights";
 import { PRACTICE_TABLE } from "../schema";
 import { undoable } from "../undoable";
-import { namesOf } from "../names";
+import { namesOf, productNameOf } from "../names";
 import type { PracticeWorld } from "../world";
 import { createPrices } from "./services";
 
+/** Given up or cancelled: its row stays with its amount, and no total has it (`isInTotal`). */
+const IN_TOTAL = "NOT IN ('declined','cancelled')";
 /** What a plan still costs or costs in all: its items in some of their states, in kuruş. */
 const sumOf = (statuses: string): string =>
   `(SELECT COALESCE(SUM(i.quantity * i.unit_price - i.discount), 0) FROM practice_plan_item i
@@ -66,10 +69,10 @@ const planRecord = (
       t.status AS plan_status, t.revision_reason AS revision_reason,
       t.decline_reason AS decline_reason, t.previous_id AS previous_id,
       t.presented_on AS presented_on, t.decided_on AS decided_on,
-      ${sumOf("<> 'cancelled'")} AS total,
+      ${sumOf(IN_TOTAL)} AS total,
       t.discount_rate AS discount_rate,
       (SELECT COALESCE(SUM(i.whole_discount), 0) FROM practice_plan_item i
-        WHERE i.plan_id = t.id AND i.deleted_at IS NULL AND i.status <> 'cancelled') AS discount,
+        WHERE i.plan_id = t.id AND i.deleted_at IS NULL AND i.status ${IN_TOTAL}) AS discount,
       ${sumOf("IN ('accepted','in_progress','done')")} AS accepted_total,
       ${sumOf("IN ('accepted','in_progress')")} AS open_total, c.alert_note AS client_alert${namesOf({ client: "t.client_id", staff: "t.staff_id" })}`,
     search: `(t.search || ' ' || ${clientSearchSql("c")})`,
@@ -266,7 +269,7 @@ const itemRecord = (
       const area = (value("area") as string | null) ?? "";
       if (
         previous === null ||
-        area !== (previous["area"] ?? "") ||
+        area !== previous["area"] ||
         service !== previous["service"]
       )
         for (const check of hooks.planItemRules)
@@ -275,11 +278,11 @@ const itemRecord = (
       const quantity = value("quantity") as number;
       const unitPrice =
         given ??
-        prices.resolve({
+        prices.priceOf({
           service,
           institution: institutionOf(plan.client_id),
           date: clock.today(),
-        }).price;
+        });
       const discount = value("discount") as number;
       const stages = (value("stages") ?? []) as readonly { title: string }[];
       if (itemTotal({ quantity, unit_price: unitPrice, discount }) < 0)
@@ -347,12 +350,17 @@ const itemRecord = (
       return spreading(saved, () => saved);
     },
     remove: (row, previous) =>
-      spreading(row.id, () => record.remove(row, previous)),
+      spreading(row.id, () => {
+        const removed = record.remove(row, previous);
+        plans.tell(row.id, true);
+        return removed;
+      }),
     restore: (row) => {
       const { restore } = record as Required<RecordService>;
-      const restored = restore(row);
+      restore(row);
       spreading(row.id, () => undefined);
-      return record.get(row.id) ?? restored;
+      plans.tell(row.id, false);
+      return record.get(row.id) as ReturnType<typeof restore>;
     },
   };
 };
@@ -494,11 +502,7 @@ const plansModule = (
     id: clientId,
   });
   const nameOf = (productId: string): string =>
-    (
-      data.db
-        .prepare("SELECT name FROM product_product WHERE id = ?")
-        .get(productId) as { name: string }
-    ).name;
+    productNameOf(world, productId) as string;
   /** Every right of a file, newest first, in the words of the services. */
   const needRight = (rightId: string): EntitlementPackage =>
     entitlement.packages.get(rightId as PackageId) as EntitlementPackage;
@@ -618,6 +622,7 @@ const plansModule = (
         { header: program.term("plan"), width: 30 },
         { header: "Durum" },
         { header: program.term("service"), width: 30 },
+        { header: "Karar" },
         { header: "Adet", kind: "number" },
         { header: "Tutar", kind: "money" },
       ],
@@ -626,10 +631,11 @@ const plansModule = (
         const items = plans.itemsOf(plan.id);
         // One of the sector's own content is still a plan the person has.
         return items.length === 0
-          ? [[...named, "", null, null]]
+          ? [[...named, "", "", null, null]]
           : items.map((item) => [
               ...named,
               nameOf(item.service_id),
+              labelOf(PLAN_ITEM_STATUSES, item.status),
               item.quantity,
               itemTotal(item) / 100,
             ]);
@@ -865,7 +871,8 @@ const plansModule = (
         write: true,
         run: ({ client, service, source, amount, from, to, monthly, note }) => {
           needFile(world, client);
-          prices.resolve({ service, date: from });
+          // Refuses what is no service.
+          prices.priceOf({ service, date: from });
           const sourceId = newId();
           const parts = monthly
             ? monthsBetween(from, to as string).map((part) => ({
@@ -1031,8 +1038,7 @@ const plansModule = (
             saleId,
             clientId: client,
             packageId,
-            price:
-              price ?? prices.resolve({ service: packageId, date: on }).price,
+            price: price ?? prices.priceOf({ service: packageId, date: on }),
             on,
             dueOn,
           });

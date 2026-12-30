@@ -311,7 +311,7 @@ describe("a program's sector", () => {
         .engine()
         .hooks.dossier.flatMap((sheets) => sheets(ayse.id))
         .find(({ name }) => name === "Planlar")?.rows
-    ).toEqual([["Beslenme planı", expect.any(String), "", null, null]]);
+    ).toEqual([["Beslenme planı", expect.any(String), "", "", null, null]]);
     expect(get("plans.plan", plan.id)).toMatchObject({
       plan_status: "in_progress",
       presented_on: "2026-12-22",

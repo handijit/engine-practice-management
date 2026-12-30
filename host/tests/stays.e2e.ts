@@ -20,7 +20,7 @@ test("a stay is given from the cages' days, and its nights are paid when it leav
   await passFirstStart(page, { company: "Demir Veteriner", isSample: true });
   await menu(page, "Takvim");
   await tab(page, /^Pet otel/);
-  const board = page.getByTestId("stay-board");
+  const board = page.getByTestId("stay-board").filter({ visible: true });
   const cage = (name: string): Locator =>
     board.getByRole("group", { name, exact: true });
   await expect(cage("Kafes 1").getByText("Minnoş")).toBeVisible();
@@ -40,7 +40,7 @@ test("a stay is given from the cages' days, and its nights are paid when it leav
       dialog(page)
         .getByLabel(/^Hizmet/)
         .first()
-    ).toContainText("Pansiyon");
+    ).toHaveValue("Pansiyon");
     await dialog(page)
       .getByLabel(/^Kaç gece/)
       .fill("3");
@@ -54,7 +54,9 @@ test("a stay is given from the cages' days, and its nights are paid when it leav
 
   await test.step("it leaves, and its two nights are collected", async () => {
     await cage("Kafes 1").getByText("Minnoş").click();
-    await expect(page.getByTestId("visit-drawer")).toBeVisible();
+    await expect(
+      page.getByTestId("visit-drawer").filter({ visible: true })
+    ).toBeVisible();
     await look(page, "stay-open");
     await click(page, "Çıkış yap");
     await expect(dialog(page).getByLabel(/^Kaldığı gece/)).toHaveValue("2");
@@ -62,7 +64,9 @@ test("a stay is given from the cages' days, and its nights are paid when it leav
     await dialog(page).getByRole("button", { name: "Çıkış yap" }).click();
     await expect(dialog(page).getByText(/^Tahsil et · Minnoş/)).toBeVisible();
     await dialog(page).getByRole("button", { name: "Tahsil et" }).click();
-    await expect(page.getByText("1.200,00 TL tahsil edildi.")).toBeVisible();
+    await expect(
+      page.getByText("1.200,00 TL tahsil edildi.").filter({ visible: true })
+    ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Çıkış yap", exact: true })
     ).toHaveCount(0);

@@ -4,6 +4,7 @@ import {
   sessionPrintData,
   treasuryTemplates,
 } from "@handijitcom/domain-treasury";
+import type { Account, Contact } from "@handijitcom/domain-party";
 import { workText } from "@handijitcom/engine-kit/sqlite";
 import {
   OUTPUT_NAMES,
@@ -48,13 +49,10 @@ const registerMoneyOutputs = ({
      WHERE m.id = ?`
   );
   /** "Ne için": the work the money closed, by its name, as the invoice says it. */
-  const purposeOf = (movement: string | null): string => {
-    const rows =
-      movement === null
-        ? []
-        : party.ledger
-            .allocations(movement as never)
-            .map(({ debitId }) => paidFor.get(debitId) as PaidFor);
+  const purposeOf = (movement: string): string => {
+    const rows = party.ledger
+      .allocations(movement as never)
+      .map(({ debitId }) => paidFor.get(debitId) as PaidFor);
     const distinct = (names: readonly (string | null)[]): string[] =>
       [...new Set(names)].filter((name) => name !== null);
     return [
@@ -77,10 +75,11 @@ const registerMoneyOutputs = ({
       const row = treasury.receiptData(id as never);
       const movement = treasury.getMovement(id as never);
       const sentence = SENTENCES[movement.kind];
-      const payer =
-        movement.partyAccountId === null
-          ? null
-          : party.accounts.get(movement.partyAccountId as never);
+      // Every receipt of a practice is somebody's: it stands on their account.
+      const account = party.accounts.get(
+        movement.partyAccountId as never
+      ) as Account;
+      const payer = party.contacts.get(account.contactId) as Contact;
       return receiptPrintData(
         {
           ...row,
@@ -90,11 +89,8 @@ const registerMoneyOutputs = ({
         },
         {
           company,
-          purpose: purposeOf(movement.partyMovementId),
-          partyPhone:
-            payer === null
-              ? null
-              : (party.contacts.get(payer.contactId)?.phoneE164 ?? null),
+          purpose: purposeOf(movement.partyMovementId as string),
+          partyPhone: payer.phoneE164,
         }
       );
     },

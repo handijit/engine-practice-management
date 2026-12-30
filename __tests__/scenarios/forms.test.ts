@@ -55,7 +55,8 @@ const answer = (clinic: Practice, id: string, values: Values) =>
     values,
   });
 const scoresOf = (clinic: Practice, response: string) =>
-  clinic.call<{ scores: Values[] }>("forms.score", { response }).scores;
+  clinic.call<{ scores: Values[] }>("forms.response.get", { id: response })
+    .scores;
 
 describe("a scale", () => {
   it("is made for a branch, published and scored by its own formula", () => {
@@ -208,7 +209,9 @@ describe("a scale", () => {
     forms.responses.reopen(response as never, done.version);
     clinic.call("forms.response.remove", versionOf(list()[0] as Row));
     expect(list()).toEqual([]);
-    expect(clinic.refusal("forms.score", { response })).toBe("NOT_FOUND");
+    expect(clinic.refusal("forms.response.get", { id: response })).toBe(
+      "NOT_FOUND"
+    );
   });
 });
 

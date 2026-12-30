@@ -74,7 +74,9 @@ test("what is typed in a record's dialog is there when it is opened again", asyn
     await product.click();
     await cells(page, "textbox").last().fill("2,5");
     await save(page);
-    await expect(page.getByText(`${name} × 2,5`)).toBeVisible();
+    await expect(
+      page.getByText(`${name} × 2,5`).filter({ visible: true })
+    ).toBeVisible();
     await more(page, "Kullanılan malzeme");
     await expectChosen(cells(page, "combobox").last(), name);
     await expect(cells(page, "textbox").last()).toHaveValue("2,5");
@@ -93,7 +95,9 @@ test("what is typed in a record's dialog is there when it is opened again", asyn
       .fill("Sevk kâğıdı ve son altı ayın tahlilleri");
     await expectWhole(page, "the papers");
     await save(page);
-    await expect(page.getByText("Sevk kâğıdı").first()).toBeVisible();
+    await expect(
+      page.getByText("Sevk kâğıdı").filter({ visible: true }).first()
+    ).toBeVisible();
   });
 
   await test.step("a working week", async () => {
@@ -121,7 +125,10 @@ test("what is typed in a record's dialog is there when it is opened again", asyn
     await choose(page, field(page, /^Hizmet/), "Kontrol");
     await save(page);
     await expect(
-      page.getByText("Ölçü ve prova randevusu").first()
+      page
+        .getByText("Ölçü ve prova randevusu")
+        .filter({ visible: true })
+        .first()
     ).toBeVisible();
   });
 
@@ -154,7 +161,9 @@ test("what is typed in a record's dialog is there when it is opened again", asyn
     await field(page, /Önceki borcu/).fill("400");
     await save(page);
     // With the 750,00 of today's visit.
-    await expect(page.getByText("1.150,00 TL borçlu").first()).toBeVisible();
+    await expect(
+      page.getByText("1.150,00 TL borçlu").filter({ visible: true }).first()
+    ).toBeVisible();
     await more(page, "Fatura bilgileri ve önceki borç");
     await expect(field(page, "Vergi dairesi")).toHaveValue("Körfez");
     await expect(field(page, /Önceki borcu/)).toHaveValue("400,00");
@@ -165,13 +174,15 @@ test("what is typed in a record's dialog is there when it is opened again", asyn
     await menu(page, "Danışanlar");
     await click(page, /Yeni danışan/);
     await page
-      .getByRole("textbox", { name: /^Ad\b/ })
+      .getByRole("combobox", { name: /^Ad\b/ })
       .first()
       .fill("Mert Demir");
-    await page.getByText("Diğer bilgiler").click();
+    await page.getByText("Diğer bilgiler").filter({ visible: true }).click();
     await page.getByLabel(/Önceki borcu/).fill("300");
     await click(page, "Dosyayı aç");
-    await expect(page.getByText("300,00 TL borçlu").first()).toBeVisible();
+    await expect(
+      page.getByText("300,00 TL borçlu").filter({ visible: true }).first()
+    ).toBeVisible();
   });
 
   await test.step("an institution's earlier debt", async () => {
@@ -207,8 +218,12 @@ test("what is typed in a record's dialog is there when it is opened again", asyn
 
   await test.step("the month is drawn", async () => {
     await menu(page, "Takvim");
+    // Its tab stands at the waiting list, where an earlier step left it.
+    await tab(page, /^Randevular/);
     await page.getByRole("radio", { name: "Ay", exact: true }).click();
-    await expect(page.getByText("10:00 Ayşe Yılmaz").first()).toBeVisible();
+    await expect(
+      page.getByText("10:00 Ayşe Yılmaz").filter({ visible: true }).first()
+    ).toBeVisible();
   });
 
   await test.step("an answer put off asks for its reason and is called about", async () => {
@@ -251,7 +266,9 @@ test("what is typed in a record's dialog is there when it is opened again", asyn
     await dialog(page).getByRole("button", { name: "Satışı yaz" }).click();
     await expect(dialog(page).getByText(/^Tahsil et · Ayşe/)).toBeVisible();
     await dialog(page).getByRole("button", { name: "Tahsil et" }).click();
-    await expect(page.getByText("37,50 TL tahsil edildi.")).toBeVisible();
+    await expect(
+      page.getByText("37,50 TL tahsil edildi.").filter({ visible: true })
+    ).toBeVisible();
   });
   await app.close();
 });

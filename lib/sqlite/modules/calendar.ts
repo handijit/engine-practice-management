@@ -55,7 +55,7 @@ import { ALL_DAY_CALENDAR, companyCalendar } from "../company-calendar";
 import { day, id, nothing } from "../input";
 import { PRACTICE_TABLE } from "../schema";
 import { undoable } from "../undoable";
-import { fileNameOf, namesOf, staffNameOf } from "../names";
+import { fileNameOf, namesOf, productNameOf, staffNameOf } from "../names";
 import type { PracticePlans } from "../plans";
 import type { PracticeRights } from "../rights";
 import type { PracticeWorld } from "../world";
@@ -501,11 +501,7 @@ const calendarModule = (
                 .get(found.group) as { name: string }
             ).name,
       fileNo: file?.file_no ?? null,
-      serviceName: (
-        data.db
-          .prepare("SELECT name FROM product_product WHERE id = ?")
-          .get(found.service) as { name: string }
-      ).name,
+      serviceName: productNameOf(world, found.service) as string,
       holds: held.map(({ id: resourceId, kind, name, subjectId }) => ({
         id: resourceId,
         kind,
@@ -1310,29 +1306,6 @@ const calendarModule = (
         run: ({ appointment }) => {
           calendar.restore(appointment);
           return { id: appointment };
-        },
-      }),
-      "calendar.waitlist.candidates": operation({
-        input: z.object({
-          startsAt: wallTime,
-          staff: optionalId,
-          service: optionalId,
-        }),
-        run: ({ startsAt, staff = null, service = null }) => ({
-          rows: suitable(startsAt, staff, service),
-        }),
-      }),
-      "calendar.waitlist.offer": operation({
-        input: z.object({ waitlist: id }),
-        undo: "Saat önerildi",
-        run: ({ waitlist }) => {
-          const row = waiting.require(waitlist);
-          if (row["status"] === "booked" || row["status"] === "closed")
-            throw practiceError("WRONG_STATUS", "Bu istek kapanmış.");
-          waiting.update(waitlist, row["version"] as number, {
-            status: "offered",
-          });
-          return { id: waitlist };
         },
       }),
       "calendar.waitlist.close": operation({

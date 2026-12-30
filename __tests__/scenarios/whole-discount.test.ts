@@ -234,7 +234,7 @@ describe("a discount on a whole plan", () => {
   });
 
   it("is no part of an item the client said no to, and is in the next revision", () => {
-    const { call, items, plan, planRow } = open();
+    const { call, items, paper, plan, planRow } = open();
     const id = plan();
     call("plans.discount.set", { plan: id, discount: { rate: 1000 } });
     const [first, second] = items(id) as [Row, Row];
@@ -251,6 +251,11 @@ describe("a discount on a whole plan", () => {
       ],
     });
     expect(planRow(id)["accepted_total"]).toBe(tl(2700));
+    // Nor is it in what the plan comes to, on the screen or on paper.
+    expect(planRow(id)).toMatchObject({ total: tl(2700), discount: tl(300) });
+    expect(paper("plan", id)).toMatch(
+      /Ara toplam.*3\.000,00.*Genel toplam.*2\.700,00/su
+    );
     const { id: next } = call<{ id: string }>("plans.revise", {
       plan: id,
       reason: "Fiyat",

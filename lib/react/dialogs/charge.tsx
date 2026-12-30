@@ -1,12 +1,7 @@
 import { discountName, formatDay, todayIso } from "@handijitcom/app-kit";
 import type { Discount } from "@handijitcom/app-kit";
 import { useLoad } from "@handijitcom/app-kit/program-react";
-import {
-  DiscountField,
-  useNavigation,
-  WholeNumberInput,
-  WriteFormDialog,
-} from "@handijitcom/app-kit/react";
+import { WholeNumberInput, WriteFormDialog } from "@handijitcom/app-kit/react";
 import { EXTERNAL_KINDS } from "@handijitcom/engine-practice-management";
 import {
   Checkbox,
@@ -34,10 +29,9 @@ import {
   useSave,
 } from "../kit";
 import type { Named, Row } from "../kit";
-import type { Route } from "../routes";
 import { CancelDialog } from "./cancel";
 import { CollectFor } from "./collect";
-import { DiscountDialog, HINT as DISCOUNT_HINT } from "./discount";
+import { DiscountDialog, DiscountInput } from "./discount";
 import { InstalmentDrawer } from "./instalments";
 import { InvoiceDraftDialog } from "./invoice";
 
@@ -284,19 +278,11 @@ const PriceDialog = ({
           />
         </FormGridItem>
         <FormGridItem span={12}>
-          <Field
-            label="İskonto"
-            hint={DISCOUNT_HINT}
+          <DiscountInput
             error={save.fieldError("discount")}
-          >
-            {(props) => (
-              <DiscountField
-                {...props}
-                value={discount}
-                onChange={setDiscount}
-              />
-            )}
-          </Field>
+            value={discount}
+            onChange={setDiscount}
+          />
         </FormGridItem>
       </FormGrid>
     </WriteFormDialog>
@@ -491,8 +477,7 @@ const ChargeDrawer = ({
   readonly onChanged: () => void;
 }): ReactElement => {
   const { call, term } = useEngine();
-  const navigation = useNavigation<Route>();
-  const open = useOpen();
+  const open = useOpen(onClose);
   const [shown, setShown] = useState<Shown | null>(null);
   const load = useLoad(
     () => call<Charge>("billing.charge.open", { charge: id }),
@@ -641,8 +626,7 @@ const ChargeDrawer = ({
               ...row.invoices.map((paper) => ({
                 label: "Fatura",
                 value: paper.number ?? "Taslak",
-                onOpen: () =>
-                  navigation.navigate({ view: "invoice", id: paper.id }),
+                onOpen: open("invoice", paper.id),
               })),
               row.externalNo === ""
                 ? null
@@ -693,6 +677,10 @@ const ChargeDrawer = ({
           }))}
           charges={[id]}
           onClose={close}
+          onLeave={() => {
+            onChanged();
+            onClose();
+          }}
         />
       ) : shown.kind === "paper" ? (
         <ExternalDocDialog charges={[id]} onClose={close} onDone={done} />

@@ -247,7 +247,7 @@ const ServicePage = ({
             content:
               row === null ? null : (
                 <ConsentTexts
-                  key={row.version}
+                  key={JSON.stringify(TOPICS.map((topic) => row[topic]))}
                   row={row}
                   onSaved={load.reload}
                 />

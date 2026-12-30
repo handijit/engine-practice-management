@@ -22,7 +22,7 @@ export const leaveTo = async (page: Page, name: string): Promise<void> => {
   await page.evaluate(
     "new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))"
   );
-  const leave = page.getByRole("button", { name: "Kaydetmeden devam et" });
+  const leave = page.getByRole("button", { name: "Sil ve çık" });
   if ((await leave.count()) > 0) await leave.click();
 };
 
@@ -34,14 +34,15 @@ export const settings = async (page: Page, section: string): Promise<void> => {
     .click();
 };
 
-/** Opens a table's row by its text: its first cell, which holds no button. */
-export const openRow = (page: Page, text: RegExp): Promise<void> =>
-  page
-    .getByRole("row", { name: text })
-    .first()
-    .getByRole("cell")
+/** Opens a table's row by its text, on the cell that says it: a name beside it opens its own page. */
+export const openRow = async (page: Page, text: RegExp): Promise<void> => {
+  const row = page.getByRole("row", { name: text }).first();
+  await row.waitFor();
+  const cell = row.getByRole("cell", { name: text });
+  await ((await cell.count()) > 0 ? cell : row.getByRole("cell"))
     .first()
     .click();
+};
 
 export const click = (page: Page, name: string | RegExp): Promise<void> =>
   page

@@ -228,6 +228,81 @@ describe("a plan from its first item to its end", () => {
     ]);
   });
 
+  it("comes to what was not given up: the list, the paper and the Excel file say the same", () => {
+    const at = clinic();
+    const { call, crown, item, itemsOf, list, plan, planOf, undo } = at;
+    const made = plan();
+    const [first, second] = [item(made), item(made, { service: crown.id })];
+    const decide = (decision: string, ...items: readonly Row[]) =>
+      call("plans.decide", {
+        plan: made.id,
+        items: items.map(({ id }) => ({
+          item: id,
+          decision,
+          ...(decision === "declined" ? { remindOn: "2027-03-01" } : {}),
+        })),
+      });
+    /** What each place says the plan comes to, in kuruş. */
+    const totals = (): unknown[] => {
+      const html = call<{ html: string }>("outputs.render", {
+        output: "plan",
+        record: made.id,
+      }).html.replace(/<[^>]+>/gu, " ");
+      const printed = /Toplam\s+\(KDV dahil\)\s+([\d.]+),(\d\d)/u.exec(html);
+      const sheet = at
+        .engine()
+        .hooks.dossier.flatMap((sheets) => sheets(at.ayse.id))
+        .find(({ name }) => name === "Planlar");
+      return [
+        planOf(made.id)["total"],
+        list("plans.plan").rows[0]?.["total"],
+        Number(
+          `${printed?.[1]?.replaceAll(".", "") ?? ""}${printed?.[2] ?? ""}`
+        ),
+        sheet?.rows
+          .filter((row) => !row.includes("Vazgeçildi"))
+          .reduce((sum, row) => sum + (row.at(-1) as number) * 100, 0),
+      ];
+    };
+    const all = (lira: number) => [1, 2, 3, 4].map(() => tl(lira));
+    call("plans.present", { plan: made.id });
+    expect(totals()).toEqual(all(7500));
+    decide("accepted", second);
+    decide("declined", first);
+    expect(totals()).toEqual(all(6000));
+    // Its own row stays, with what it would have cost.
+    expect(itemsOf(made.id)[0]).toMatchObject({
+      item_status: "declined",
+      total: tl(1500),
+    });
+    undo();
+    expect(totals()).toEqual(all(7500));
+    decide("declined", first);
+    decide("undecided", first);
+    expect(totals()).toEqual(all(7500));
+  });
+
+  it("comes to nothing when all of it is given up", () => {
+    const { call, item, plan, planOf } = clinic();
+    const made = plan();
+    const items = [item(made), item(made)];
+    call("plans.decide", {
+      plan: made.id,
+      items: items.map(({ id }) => ({
+        item: id,
+        decision: "declined",
+        remindOn: "2027-03-01",
+      })),
+    });
+    expect(planOf(made.id)).toMatchObject({ total: 0, discount: 0 });
+    expect(
+      call<{ html: string }>("outputs.render", {
+        output: "plan",
+        record: made.id,
+      }).html.replace(/<[^>]+>/gu, " ")
+    ).toMatch(/Toplam\s+\(KDV dahil\)\s+0,00/u);
+  });
+
   it("says why when all of it is declined, and refuses another plan's item", () => {
     const { call, item, plan, planOf, refusal } = clinic();
     const made = plan();

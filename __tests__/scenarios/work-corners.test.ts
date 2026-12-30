@@ -199,12 +199,14 @@ describe("the calendar", () => {
     const free = wait("Ali Ak", {});
     const hers = wait("Banu Ak", { staff: clinic.doctor.id });
     wait("Cem Ak", { staff: employee("Dr. Can Er").id });
+    const hour = clinic.book();
     expect(
-      call("calendar.waitlist.candidates", {
-        startsAt: at("10:00"),
-        staff: clinic.doctor.id,
+      call("calendar.cancel", {
+        appointment: hour,
+        by: "client",
+        reason: "Gelemiyor",
       })
-    ).toMatchObject({ rows: [{ id: free }, { id: hers }] });
+    ).toMatchObject({ waiting: [{ id: free }, { id: hers }] });
   });
 });
 

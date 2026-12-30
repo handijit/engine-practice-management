@@ -142,20 +142,17 @@ const createAccounts = ({
       }[]
     ).map(({ amount, charge, status }) => {
       const isCancelled = status !== "live";
-      const name = hooks.statementSources.get(CHARGE_TYPE)?.(charge, {
-        ...(isCancelled && amount < 0 ? { isReversal: true } : {}),
-      } as never);
+      // The charges name their own rows (`hooks.statementSources` of the module of money).
+      const nameOf = hooks.statementSources.get(CHARGE_TYPE) as unknown as (
+        id: string,
+        row: { readonly isReversal: boolean }
+      ) => ChargeChange["name"];
+      const name = nameOf(charge, { isReversal: isCancelled && amount < 0 });
       return {
         charge,
         amount,
         isCancelled,
-        name: {
-          label: name?.label ?? "",
-          ...(name?.type === undefined ? {} : { type: name.type }),
-          ...(name?.description === undefined
-            ? {}
-            : { description: name.description }),
-        },
+        name,
       };
     });
   const plansOf = data.db.prepare(

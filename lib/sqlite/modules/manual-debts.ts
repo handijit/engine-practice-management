@@ -18,6 +18,11 @@ const SAID = {
   date: day.optional(),
   description: z.string().trim().max(300).default(""),
 };
+/** The debt as whoever takes a change back left it; null when that deleted it. */
+const LEFT = z
+  .object({ ...SAID, date: day })
+  .nullable()
+  .optional();
 
 /**
  * `party.charge`: a debt written by hand (Borç yaz). Nobody did anything for it: the till, the
@@ -91,6 +96,24 @@ const manualDebtsModule = (world: PracticeWorld): OperationTable => {
     description: row.description,
   });
 
+  /** An old “Geri al” does not write over what was written since. */
+  const needAsLeft = (charge: string, left: z.infer<typeof LEFT>): void => {
+    if (left === undefined) return;
+    const { isLive, row } = need(charge);
+    const isAsLeft =
+      left === null
+        ? !isLive
+        : isLive &&
+          row.amount === left.amount &&
+          dayOf(row) === left.date &&
+          row.description === left.description;
+    if (!isAsLeft)
+      throw practiceError(
+        "CONFLICT",
+        "Bu borç sonradan değişti; geri alınmadı."
+      );
+  };
+
   hooks.statementSources.set(DEBT_TYPE, (charge, { isReversal }) => {
     const { description } = need(charge).row;
     return {
@@ -130,9 +153,10 @@ const manualDebtsModule = (world: PracticeWorld): OperationTable => {
     }),
     /** Corrects it; one that was deleted stands again, which is how a deletion is taken back. */
     "party.charge.change": operation({
-      input: z.object({ charge: id, ...SAID, accept: answers }),
+      input: z.object({ charge: id, ...SAID, left: LEFT, accept: answers }),
       write: true,
-      run: ({ accept, amount, charge, date, description }) => {
+      run: ({ accept, amount, charge, date, description, left }) => {
+        needAsLeft(charge, left);
         const { row } = need(charge);
         askCollected(charge, amount, accept);
         write(charge, row.accountId, {
@@ -144,9 +168,10 @@ const manualDebtsModule = (world: PracticeWorld): OperationTable => {
       },
     }),
     "party.charge.reverse": operation({
-      input: z.object({ charge: id, accept: answers }),
+      input: z.object({ charge: id, left: LEFT, accept: answers }),
       write: true,
-      run: ({ accept, charge }) => {
+      run: ({ accept, charge, left }) => {
+        needAsLeft(charge, left);
         const { isLive, row } = need(charge);
         if (!isLive) throw practiceError("WRONG_STATUS", "Bu borç silinmiş.");
         askCollected(charge, 0, accept);

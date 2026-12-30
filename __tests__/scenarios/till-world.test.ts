@@ -219,14 +219,11 @@ const exec = (world: World, { draws, op }: WorldStep): unknown => {
       const found = row(
         "SELECT id, version FROM practice_reception WHERE status IN ('waiting','in_room') AND deleted_at IS NULL ORDER BY id"
       );
-      const step = draw(3);
       return (
         found &&
-        (step === 0
-          ? ask("reception.call", { visit: found.id })
-          : step === 1
-            ? ask("reception.finish", { visit: found.id })
-            : ask("reception.left", { visit: found.id, reason }))
+        (draw(3) === 0
+          ? ask("reception.left", { visit: found.id, reason })
+          : ask("reception.call", { visit: found.id }))
       );
     }
     case "plan": {
@@ -598,7 +595,6 @@ it(
         "plans.present",
         "reception.admit",
         "reception.call",
-        "reception.finish",
         "reception.left",
         "stock.consume",
         "stock.consume.reverse",

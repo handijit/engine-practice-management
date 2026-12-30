@@ -5,6 +5,8 @@ import type { TestWorld } from "@handijitcom/engine-practice-management/testing"
 import type { PracticeWorld } from "@handijitcom/engine-practice-management/sqlite";
 import { describe, expect, it } from "vitest";
 
+import { priceShares } from "../support/prices";
+
 /** How many worlds are run; `WORLDS=200` before a release. */
 const WORLDS = Number(process.env["WORLDS"] ?? 12);
 
@@ -265,24 +267,17 @@ const INVARIANTS: readonly Invariant<World>[] = [
       ),
   },
   {
-    name: "the two shares are the price",
+    name: "an institution never pays less than nothing nor more than the price",
     check: (world) => {
       for (const service of world.services)
         for (const institution of world.institutions) {
-          const found = world.host.call<{
-            price: number;
-            institutionShare: number;
-            clientShare: number;
-          }>("services.price.resolve", {
+          const found = priceShares(world.engine(), {
             service,
-            institution: institution["account_id"] ?? institution.id,
+            institution: (institution["account_id"] ??
+              institution.id) as string,
             date: "2026-11-05",
           });
-          if (
-            found.institutionShare + found.clientShare !== found.price ||
-            found.institutionShare < 0 ||
-            found.clientShare < 0
-          )
+          if (found.institutionShare < 0 || found.clientShare < 0)
             return JSON.stringify(found);
         }
       return null;

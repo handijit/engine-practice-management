@@ -20,6 +20,7 @@ test("a receipt opens with the same look after everything was deleted and brough
     account: accountId,
     amount: 40_000,
     method: "cash",
+    accept: ["over_debt"],
   });
   const paper = (): Promise<unknown> =>
     page.evaluate(
@@ -42,10 +43,16 @@ test("a receipt opens with the same look after everything was deleted and brough
   await click(page, "Tüm verileri sil");
   await page.getByRole("button", { name: "Devam et" }).click();
   await page.getByRole("dialog").getByRole("textbox").fill("SİL");
+  // The page is opened anew once all of it is gone: what is typed before that is not kept.
+  const opened = page.waitForEvent("load");
   await page.getByRole("button", { name: "Hepsini sil" }).click();
+  await opened;
   await page.getByRole("textbox", { name: /Kurum adı/ }).fill("Boş");
   await page.getByRole("button", { name: "İleri" }).click();
-  await page.getByText("Boş başla", { exact: true }).click();
+  await page
+    .getByText("Boş başla", { exact: true })
+    .filter({ visible: true })
+    .click();
   await page.getByRole("button", { name: /Bitir|Başla/ }).click();
   // The page's own marks went too: the tour is offered as on a first start.
   await page.getByRole("button", { name: "Sonra", exact: true }).click();
@@ -63,7 +70,12 @@ test("a receipt opens with the same look after everything was deleted and brough
     .getByRole("dialog")
     .getByRole("button", { name: "Yedeği seç" })
     .click();
-  await expect(page.getByText(/Yedek geri yüklendi/).first()).toBeVisible({
+  await expect(
+    page
+      .getByText(/Yedek geri yüklendi/)
+      .filter({ visible: true })
+      .first()
+  ).toBeVisible({
     timeout: 60_000,
   });
   expect(await paper()).toEqual(given);

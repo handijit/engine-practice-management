@@ -374,6 +374,13 @@ const fill = (clinic: Practice) => {
     reason: "CASE k % 4 WHEN 0 THEN 'Pahalı' ELSE t.reason END",
     remind_on: `CASE k % 4 WHEN 0 THEN '${DAY}' ELSE t.remind_on END`,
   });
+  copy("practice_plan_item_decision_day", `t.plan_item_id = '${item}'`, {
+    ...WRITTEN,
+    id: keyed("id"),
+    plan_item_id: keyed("plan_item_id"),
+    staff_id: worker,
+    changed_on: dayOf("changed_on"),
+  });
   raw.exec(`INSERT INTO practice_lab_order (id, version, created_at, updated_at, client_id, plan_item_id,
       lab_account_id, work_type, sent_on, expected_on, returned_on, cost, status)
     SELECT i.id, 1, i.created_at, i.updated_at, p.client_id, i.id, '${rival}', 'Kron', p.presented_on,

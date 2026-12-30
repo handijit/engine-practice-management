@@ -54,6 +54,17 @@ const staffNameOf = (
       .get(staffId) as { name: string } | undefined
   )?.name ?? null;
 
+/** A service or a product by its name, the one whose card was removed too. */
+const productNameOf = (
+  { data }: Pick<PracticeWorld, "data">,
+  productId: string
+): string | null =>
+  (
+    data.db
+      .prepare("SELECT name FROM product_product WHERE id = ?")
+      .get(productId) as { name: string } | undefined
+  )?.name ?? null;
+
 /** The card a charge, a quote or an invoice line is written from; a removed one is named. */
 const cardOf = (
   { data, services }: Pick<PracticeWorld, "data" | "services">,
@@ -61,14 +72,12 @@ const cardOf = (
 ): ProductDetail => {
   const card = services.products.products.get(productId as ProductId);
   if (card !== null) return card;
-  const gone = data.db
-    .prepare("SELECT name FROM product_product WHERE id = ?")
-    .get(productId) as { name: string } | undefined;
+  const gone = productNameOf({ data }, productId);
   throw practiceError(
     "NOT_FOUND",
-    gone === undefined
+    gone === null
       ? "Hizmet ya da ürün bulunamadı."
-      : `“${gone.name}” silinmiş; önce Silinenler'den geri getirin.`
+      : `“${gone}” silinmiş; önce Silinenler'den geri getirin.`
   );
 };
 
@@ -76,4 +85,4 @@ const cardOf = (
 const phoneText = (phone: string | null | undefined): string =>
   formatPhone(phone ?? "") ?? phone ?? "";
 
-export { cardOf, fileNameOf, namesOf, phoneText, staffNameOf };
+export { cardOf, fileNameOf, namesOf, phoneText, productNameOf, staffNameOf };

@@ -49,7 +49,7 @@ const PaymentDrawer = ({
     [id]
   );
   const payment = load.data;
-  const holder = useHolder(payment?.account ?? null);
+  const holder = useHolder(payment?.account ?? null, onClose);
   const kind = labelOf(PAYMENT_KINDS, payment?.kind ?? "collection");
   const close = (): void => setShown(null);
   const done = (): void => {

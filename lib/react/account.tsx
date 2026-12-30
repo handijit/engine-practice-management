@@ -194,7 +194,7 @@ const AccountTab = ({
           isSupplier && theirs > 0
             ? "Bizim borcumuz"
             : client !== null && name !== "" && name !== client.name
-              ? `${name} adına hesap`
+              ? `Güncel borç · ${name}`
               : "Güncel borç"
         }
       >

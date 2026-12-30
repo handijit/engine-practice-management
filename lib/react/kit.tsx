@@ -54,9 +54,24 @@ const useEngine = (): Engine<PracticeProgramDefinition> => {
   return { ...engine, lower: (key) => lowerText(engine.term(key)) };
 };
 
-/** What opens a record's page, for a `Reference`; nothing without an id. */
-const useOpen = (): ReturnType<typeof useOpenRoute<Route>> =>
-  useOpenRoute<Route>();
+/**
+ * What opens a record's page, for a `Reference`; nothing without an id. A drawer or a window hands
+ * over its `onClose` as `onLeave`: its page stays in its tab, and must not be found covered by it.
+ */
+const useOpen = (
+  onLeave?: () => void
+): ReturnType<typeof useOpenRoute<Route>> => {
+  const open = useOpenRoute<Route>();
+  return (view, id) => {
+    const go = open(view, id);
+    return go === undefined || onLeave === undefined
+      ? go
+      : () => {
+          onLeave();
+          go();
+        };
+  };
+};
 
 /** A person's or an animal's file as its list and its page read it. */
 type ClientRow = Row & {

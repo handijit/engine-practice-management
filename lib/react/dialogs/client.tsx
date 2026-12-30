@@ -1,9 +1,5 @@
 import { useLoad } from "@handijitcom/app-kit/program-react";
-import {
-  DuplicateNotice,
-  useNavigation,
-  WriteFormDialog,
-} from "@handijitcom/app-kit/react";
+import { DuplicateNotice, WriteFormDialog } from "@handijitcom/app-kit/react";
 import { CustomFieldInputs } from "@handijitcom/domain-custom-field/react";
 import type {
   CustomFieldDefinition,
@@ -19,10 +15,9 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { RecordChoice, useEngine, useSave } from "../kit";
+import { RecordChoice, useEngine, useOpen, useSave } from "../kit";
 import type { Named } from "../kit";
 import { searchTextOf, subjectOf } from "../menu";
-import type { Route } from "../routes";
 
 type Duplicate = {
   readonly id: string;
@@ -46,7 +41,7 @@ const MergeDialog = ({
   readonly onMerged: () => void;
 }): ReactElement => {
   const { call, lower, profile } = useEngine();
-  const navigation = useNavigation<Route>();
+  const open = useOpen(onClose);
   const [other, setOther] = useState<Named | null>(null);
   const save = useSave(["merge"]);
   const subject = subjectOf(profile);
@@ -106,7 +101,7 @@ const MergeDialog = ({
                   ? row.file_no
                   : `${row.file_no} · ${formatPhone(row.phone)}`,
             }))}
-            onOpen={(id) => navigation.navigate({ view: "client", id })}
+            onOpen={(id) => open("client", id)?.()}
             onUse={(id) => {
               const row = found.data?.find((each) => each.id === id);
               if (row !== undefined) setOther({ id, name: row.name });

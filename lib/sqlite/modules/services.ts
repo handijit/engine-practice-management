@@ -26,7 +26,7 @@ import { z } from "zod";
 
 import { VISIT_JOINS } from "../calendar";
 import { needFile } from "../client";
-import { day, id } from "../input";
+import { id } from "../input";
 import { PRACTICE_TABLE } from "../schema";
 import type { PracticeWorld } from "../world";
 
@@ -436,23 +436,14 @@ const ruleRecord = ({ data }: PracticeWorld): RecordService =>
     },
   });
 
-/** What a service costs, and who pays which part of it. */
-type ResolvedPrice = {
-  readonly price: number;
-  readonly vatRate: number;
-  readonly source: "card" | "price_list";
-  readonly institutionShare: number;
-  readonly clientShare: number;
-  /** The institution pays nothing of it by its rule. */
-  readonly isExcluded: boolean;
-};
-
+/** What a service costs, and what an institution pays of it. */
 type PracticePrices = {
-  readonly resolve: (question: {
+  /** In kuruş on a day: the institution's own list's, else the card's. */
+  readonly priceOf: (question: {
     readonly service: string;
     readonly institution?: string | null | undefined;
     readonly date: string;
-  }) => ResolvedPrice;
+  }) => number;
   /** What an institution pays of an amount, for so many of a service. */
   readonly shareOf: (question: {
     readonly service: string;
@@ -462,7 +453,7 @@ type PracticePrices = {
   }) => number;
 };
 
-/** `services.price.resolve`, for the operation and the modules that charge. */
+/** For the modules that charge. */
 const createPrices = ({
   data,
   services: { products },
@@ -493,9 +484,8 @@ const createPrices = ({
   };
   return {
     shareOf,
-    resolve: ({ service, institution = null, date }) => {
-      const card = products.products.get(service as ProductId);
-      if (card === null)
+    priceOf: ({ service, institution = null, date }) => {
+      if (products.products.get(service as ProductId) === null)
         throw practiceError("NOT_FOUND", "Hizmet bulunamadı.", "service");
       // Of the lists in force on the day, the one that began last.
       const list = data.db
@@ -516,22 +506,7 @@ const createPrices = ({
         quantity: ONE as never,
       });
       // A service always has its price (the record's own rule).
-      const price = rescale(found.price as number, 4, 2);
-      const share = shareOf({
-        service,
-        institution,
-        total: price,
-        quantity: 1,
-      });
-      return {
-        price,
-        vatRate: card.vat.sale.rate,
-        source: found.source === "price_list" ? "price_list" : "card",
-        institutionShare: share,
-        // The kuruş left over is the client's (engine document section 3.4/4).
-        clientShare: price - share,
-        isExcluded: ruleOf(institution, service)?.kind === "excluded",
-      };
+      return rescale(found.price as number, 4, 2);
     },
   };
 };
@@ -540,7 +515,6 @@ const createPrices = ({
 const servicesModule = (world: PracticeWorld): OperationTable => {
   const { bridge, data, operations, services } = world;
   const { attachments } = services;
-  const prices = createPrices(world);
   const checklists = createStore(data, PRACTICE_TABLE.service);
   return {
     ...bridge(SERVICE, serviceRecord(world)),
@@ -548,14 +522,6 @@ const servicesModule = (world: PracticeWorld): OperationTable => {
     ...bridge(PRICE_LIST, priceListRecord(world)),
     ...bridge(COVERAGE_RULE, ruleRecord(world)),
     ...operationTable(operations, "services", {
-      "services.price.resolve": operation({
-        input: z.object({
-          service: id,
-          institution: id.nullable().optional(),
-          date: day,
-        }),
-        run: prices.resolve,
-      }),
       /** A service's papers, and which of them the file has and still counts. */
       "services.checklist": operation({
         input: z.object({ service: id, client: id }),
@@ -601,5 +567,5 @@ const servicesModule = (world: PracticeWorld): OperationTable => {
   };
 };
 
-export type { PracticePrices, ResolvedPrice };
+export type { PracticePrices };
 export { createPrices, servicesModule };

@@ -17,6 +17,27 @@ type ManualDebt = Said & {
   readonly isCancelled: boolean;
 };
 
+/** The message of each debt's last change: only the last one is taken back. */
+const notices = new Map<string, number>();
+/** Says what was done with a debt and offers to take it back; the message before it closes. */
+const say = (
+  charge: string,
+  text: string,
+  back?: () => Promise<void>
+): void => {
+  const earlier = notices.get(charge);
+  if (earlier !== undefined) toast.dismiss(earlier);
+  notices.delete(charge);
+  if (back === undefined) toast.success(text);
+  else
+    notices.set(
+      charge,
+      toast.success(text, {
+        action: { label: "Geri al", onClick: () => void act(back) },
+      })
+    );
+};
+
 /** Borç yaz: a debt that comes from no work and no invoice, on an account. */
 const DebtDialog = ({
   account,
@@ -40,16 +61,10 @@ const DebtDialog = ({
           account,
           ...said,
         });
-        toast.success("Borç yazıldı.", {
-          action: {
-            label: "Geri al",
-            onClick: () =>
-              void act(async () => {
-                await call("party.charge.reverse", { charge: id });
-                toast.success("Borç silindi.");
-                onDone();
-              }),
-          },
+        say(id, "Borç yazıldı.", async () => {
+          await call("party.charge.reverse", { charge: id, left: said });
+          say(id, "Borç silindi.");
+          onDone();
         });
         onDone();
       }}
@@ -86,23 +101,19 @@ const DebtDrawer = ({
   /** Writes it, asking what is to be asked; what it was before is one press away. */
   const write = async (
     text: string,
+    /** What this leaves of it: changed since, it is not taken back. */
+    left: Charge | null,
     run: (yes: AcceptedAnswers) => Promise<Said>
   ): Promise<boolean> => {
     const before = await accept(run);
     if (before === null) return false;
-    toast.success(text, {
-      action: {
-        label: "Geri al",
-        onClick: () =>
-          void act(async () => {
-            const back = await accept((yes) =>
-              call("party.charge.change", { ...before, ...yes })
-            );
-            if (back === null) return;
-            toast.success("Geri alındı.");
-            onChanged();
-          }),
-      },
+    say(id, text, async () => {
+      const back = await accept((yes) =>
+        call("party.charge.change", { ...before, left, ...yes })
+      );
+      if (back === null) return;
+      say(id, "Geri alındı.");
+      onChanged();
     });
     return true;
   };
@@ -113,7 +124,7 @@ const DebtDrawer = ({
         value={debt}
         onClose={() => setCorrected(false)}
         onSave={async (said) => {
-          const isDone = await write("Borç düzeltildi.", (yes) =>
+          const isDone = await write("Borç düzeltildi.", said, (yes) =>
             call("party.charge.change", { charge: id, ...said, ...yes })
           );
           if (isDone) done();
@@ -136,7 +147,7 @@ const DebtDrawer = ({
                 isDanger: true,
                 onClick: () =>
                   act(async () => {
-                    const isDone = await write("Borç silindi.", (yes) =>
+                    const isDone = await write("Borç silindi.", null, (yes) =>
                       call("party.charge.reverse", { charge: id, ...yes })
                     );
                     if (!isDone) return;

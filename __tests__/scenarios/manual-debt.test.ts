@@ -102,6 +102,42 @@ describe("a debt written by hand", () => {
     expect(owes()).toBe(tl(650));
   });
 
+  it("is not taken back over what was written since", () => {
+    const { call, later, lines, owes, refused, write } = open();
+    const charge = write();
+    const first = { amount: tl(500), date: DAY, description: "Eski defterden" };
+    const second = { ...first, amount: tl(650) };
+    call("party.charge.change", { charge, ...second, left: first });
+    // The message of the first writing is still on another screen.
+    for (const [channel, more] of [
+      ["party.charge.reverse", {}],
+      ["party.charge.change", second],
+    ] as const)
+      for (const left of [first, null])
+        expect(refused(channel, { charge, ...more, left }).message).toBe(
+          "Bu borç sonradan değişti; geri alınmadı."
+        );
+    expect(owes()).toBe(tl(650));
+    // Corrected on a later day: every row of it opens the debt that stands.
+    later(2);
+    call("party.charge.change", { charge, ...first, left: second });
+    const rows = lines() as unknown as { documentId: string }[];
+    expect(rows.length).toBeGreaterThan(1);
+    expect(new Set(rows.map(({ documentId }) => documentId))).toEqual(
+      new Set([charge])
+    );
+    expect(call("party.charge.open", { charge })).toMatchObject({
+      amount: tl(500),
+      isCancelled: false,
+    });
+    call("party.charge.reverse", { charge, left: first });
+    expect(
+      refused("party.charge.reverse", { charge, left: first }).message
+    ).toBe("Bu borç sonradan değişti; geri alınmadı.");
+    call("party.charge.change", { charge, ...first, left: null });
+    expect(owes()).toBe(tl(500));
+  });
+
   it("asks what becomes of the money when less is owed than was paid", () => {
     const { call, collect, owes, refused, write } = open();
     const charge = write();

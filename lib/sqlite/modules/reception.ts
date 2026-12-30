@@ -146,14 +146,6 @@ const receptionModule = (
           return { id: visit };
         },
       }),
-      "reception.finish": operation({
-        input: z.object({ visit: id }),
-        undo: "Kabul bitti",
-        run: ({ visit }) => {
-          reception.finish(visit);
-          return { id: visit };
-        },
-      }),
       "reception.left": operation({
         input: z.object({ visit: id, reason }),
         write: true,

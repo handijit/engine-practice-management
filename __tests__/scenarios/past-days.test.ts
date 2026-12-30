@@ -29,6 +29,7 @@ const FIXED = [
   "measurements",
   "missed",
   "occupancy",
+  "plan-decisions",
   "revenue",
 ];
 /**
@@ -41,14 +42,6 @@ const STANDING: Readonly<Record<string, readonly string[]>> = {
   institutions: ["open"],
   labwork: ["state", "status", "late_days", "returned_on", "cost"],
   "new-clients": ["status", "became"],
-  "plan-decisions": [
-    "decision",
-    "reason",
-    "accepted",
-    "postponed",
-    "declined",
-    "accepted_amount",
-  ],
 };
 
 /** A day's work of a clinic: something for every report to say. */
@@ -424,6 +417,25 @@ const HAPPENINGS: Readonly<Record<string, (day: Day) => unknown>> = {
       plan: plan.id,
       items: [{ item: item.id, decision: "accepted" }],
     }),
+  "a treatment is given up, and agreed to after all": (day) => {
+    const { call, item, plan } = day;
+    const decide = (decision: string) =>
+      call("plans.decide", {
+        plan: plan.id,
+        items: [{ item: item.id, decision, remindOn: "2029-01-01" }],
+      });
+    decide("declined");
+    day.later(1);
+    decide("accepted");
+  },
+  "a treatment is planned anew": ({ call, change, get, item, plan }) => {
+    const { id } = call<{ id: string }>("plans.revise", {
+      plan: plan.id,
+      reason: "Fiyat",
+    });
+    change("plans.item", get("plans.item", item.id), { unit_price: tl(1500) });
+    call("plans.present", { plan: id });
+  },
   "a laboratory's work comes back": ({ call, order }) =>
     call("labwork.return", { order, cost: tl(700) }),
   "somebody joins the group": ({ change, ayse, bora, cem, get, group }) =>

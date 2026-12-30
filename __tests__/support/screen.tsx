@@ -133,6 +133,11 @@ const openProgram = async (
 const slowly = (practice: Practice) => {
   const held = new Map<string, (() => void)[]>();
   const refused = new Set<string>();
+  const release = (channel: string): void => {
+    const queue = held.get(channel) ?? [];
+    held.delete(channel);
+    queue.forEach((answer) => answer());
+  };
   return {
     call: practice.call,
     answer: ((channel: string, input?: unknown) => {
@@ -148,11 +153,11 @@ const slowly = (practice: Practice) => {
     /** Its answers wait until `free`. */
     hold: (channel: string): void => void held.set(channel, []),
     free: async (channel: string): Promise<void> => {
-      const queue = held.get(channel) ?? [];
-      held.delete(channel);
-      queue.forEach((answer) => answer());
+      release(channel);
       await settle();
     },
+    /** The same outside `act`: React draws and runs its effects one after the other, as in a window. */
+    release,
     refuse: (channel: string): void => void refused.add(channel),
     allow: (channel: string): void => void refused.delete(channel),
   };

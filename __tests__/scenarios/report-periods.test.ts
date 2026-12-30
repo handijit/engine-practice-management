@@ -38,7 +38,7 @@ const BY_INDEX: Readonly<Record<string, readonly string[]>> = {
   institutions: ["practice_charge_day_i1_idx"],
   occupancy: ["scheduling_allocation_start_idx"],
   missed: ["scheduling_appointment_start_idx", "scheduling_session_start_idx"],
-  "plan-decisions": ["practice_plan_i3_idx"],
+  "plan-decisions": ["practice_plan_item_decision_day_i1_idx"],
   diagnoses: ["practice_encounter_i4_idx"],
   measurements: ["practice_measurement_i3_idx"],
   labwork: ["practice_lab_order_i3_idx"],

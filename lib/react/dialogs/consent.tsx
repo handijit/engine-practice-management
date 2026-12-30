@@ -4,6 +4,7 @@ import { WriteButton, WriteFormDialog } from "@handijitcom/app-kit/react";
 import {
   blanksOf,
   CONSENT_CHANNELS,
+  omit,
 } from "@handijitcom/engine-practice-management";
 import {
   Alert,
@@ -242,7 +243,7 @@ const ConsentDialog = ({
               {(props) => (
                 <span>
                   <WriteButton
-                    {...props}
+                    {...omit(props, "required")}
                     type="button"
                     variant={UIVariant.SECONDARY}
                     onClick={() => add()}

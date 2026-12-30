@@ -1,11 +1,7 @@
 import { discountName, todayIso } from "@handijitcom/app-kit";
 import type { Discount } from "@handijitcom/app-kit";
 import { useLoad } from "@handijitcom/app-kit/program-react";
-import {
-  DiscountField,
-  WholeNumberInput,
-  WriteFormDialog,
-} from "@handijitcom/app-kit/react";
+import { WholeNumberInput, WriteFormDialog } from "@handijitcom/app-kit/react";
 import {
   Alert,
   Button,
@@ -36,7 +32,7 @@ import {
 } from "../kit";
 import type { Named, Page, Row } from "../kit";
 import { QTY, quantityText } from "../stock";
-import { HINT as DISCOUNT_HINT } from "./discount";
+import { DiscountInput } from "./discount";
 
 /** What ends: an encounter that is open, or an appointment or an admission together with its own. */
 type Ending = {
@@ -506,6 +502,8 @@ const ClosingForm = ({
                   isAlwaysVisible: true,
                   render: (row) => {
                     const line = lineOf(row.id);
+                    // Nothing is written before it is known who pays: the field would go away with it.
+                    if (line === undefined && preview.isLoading) return "…";
                     // What is paid from elsewhere has no price to be written here.
                     return line !== undefined &&
                       line.unitPrice === null &&
@@ -636,19 +634,11 @@ const ClosingForm = ({
         )}
         {(discount !== null || done.length > 0 || shown.length > 0) && (
           <FormGridItem span={6}>
-            <Field
-              label="İskonto"
-              hint={DISCOUNT_HINT}
+            <DiscountInput
               error={save.fieldError("discount")}
-            >
-              {(props) => (
-                <DiscountField
-                  {...props}
-                  value={discount}
-                  onChange={setDiscount}
-                />
-              )}
-            </Field>
+              value={discount}
+              onChange={setDiscount}
+            />
           </FormGridItem>
         )}
         <FormGridItem span={6}>

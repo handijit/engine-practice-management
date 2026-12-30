@@ -453,8 +453,11 @@ const createCharges = (
           price ??
           (listed?.institution === institution
             ? listed.price
-            : prices.resolve({ service: product, institution, date: pricedOn })
-                .price),
+            : prices.priceOf({
+                service: product,
+                institution,
+                date: pricedOn,
+              })),
       }),
     });
     writeDay(rowOf(row), 1, on);
@@ -487,8 +490,7 @@ const createCharges = (
       covering !== undefined && covering.writtenAt <= row.created_at;
     return {
       ...(price ===
-      prices.resolve({ service: row.product_id, institution, date: pricedOn })
-        .price
+      prices.priceOf({ service: row.product_id, institution, date: pricedOn })
         ? {
             listed: {
               price,

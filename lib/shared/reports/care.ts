@@ -13,26 +13,25 @@ const planDecisions = (term: Term): ReportDefinition => ({
   group: "plans",
   title: `${term("plan")} kabulü`,
   description:
-    "Sunulan kalemlerden kabul edilenler, bekletilenler ve vazgeçilenler, nedeniyle.",
+    "Sunulan, kabul edilen, bekletilen ve vazgeçilen kalemler; her biri kendi gününde. Kabul edildikten sonra vazgeçilen iş, vazgeçildiği gün ayrı sütunda yazar; önceki günler değişmez.",
   keywords: "plan teklif kabul red vazgeçme neden oran huni",
-  source: `SELECT i.id AS id, p.presented_on AS date, ${clientNameSql("c")} AS client_name,
+  source: `SELECT d.id AS id, d.changed_on AS date, ${clientNameSql("c")} AS client_name,
       c.display_name_sort AS client_sort, p.title AS plan, q.name AS service,
-      COALESCE(e.name, '') AS staff, p.staff_id AS staff_id,
-      ${wordOf("i.status", PLAN_ITEM_STATUSES)} AS decision, i.reason AS reason, 1 AS offered,
-      i.status IN ('accepted', 'in_progress', 'done') AS accepted, i.status = 'postponed' AS postponed,
-      i.status IN ('declined', 'cancelled') AS declined,
-      i.unit_price * i.quantity - i.discount AS amount,
-      CASE WHEN i.status IN ('accepted', 'in_progress', 'done')
-        THEN i.unit_price * i.quantity - i.discount ELSE 0 END AS accepted_amount
-    FROM practice_plan_item i JOIN practice_plan p ON p.id = i.plan_id AND p.deleted_at IS NULL
-      AND p.presented_on IS NOT NULL AND p.status <> 'superseded'
-    JOIN practice_client c ON c.id = p.client_id JOIN product_product q ON q.id = i.service_id
-    LEFT JOIN employee_staff e ON e.id = p.staff_id
-    WHERE i.deleted_at IS NULL`,
+      COALESCE(e.name, '') AS staff, d.staff_id AS staff_id,
+      ${wordOf("d.status", PLAN_ITEM_STATUSES)} AS decision, d.reason AS reason,
+      d.offered AS offered, d.accepted AS accepted, d.postponed AS postponed,
+      d.declined AS declined, d.offered_amount AS amount, d.accepted_amount AS accepted_amount,
+      d.given_up_amount AS given_up_amount
+    FROM practice_plan_item_decision_day d JOIN practice_plan_item i ON i.id = d.plan_item_id
+    JOIN practice_plan p ON p.id = i.plan_id
+    JOIN practice_client c ON c.id = p.client_id JOIN product_product q ON q.id = d.service_id
+    LEFT JOIN employee_staff e ON e.id = d.staff_id
+    WHERE d.deleted_at IS NULL AND (d.offered <> 0 OR d.offered_amount <> 0 OR d.accepted <> 0
+      OR d.accepted_amount <> 0 OR d.postponed <> 0 OR d.declined <> 0 OR d.given_up_amount <> 0)`,
   rowKey: "id",
   fields: ["client_sort", "staff_id"],
   columns: [
-    { key: "date", label: "Sunuluş", kind: "date", sort: true },
+    { key: "date", label: "Gün", kind: "date", sort: true },
     {
       key: "client_name",
       label: term("client"),
@@ -54,10 +53,23 @@ const planDecisions = (term: Term): ReportDefinition => ({
     },
     { key: "postponed", label: "Bekletilen", kind: "integer", total: "sum" },
     { key: "declined", label: "Vazgeçilen", kind: "integer", total: "sum" },
-    { key: "amount", label: "Tutar", kind: "money", total: "sum", sort: true },
+    {
+      key: "amount",
+      label: "Sunulan tutar",
+      kind: "money",
+      total: "sum",
+      sort: true,
+    },
     {
       key: "accepted_amount",
       label: "Kabul edilen tutar",
+      kind: "money",
+      total: "sum",
+      sort: true,
+    },
+    {
+      key: "given_up_amount",
+      label: "Sonradan vazgeçilen",
       kind: "money",
       total: "sum",
       sort: true,

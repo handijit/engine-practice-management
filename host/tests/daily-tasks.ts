@@ -3,12 +3,16 @@ import { addDays, addMonths, getIsoWeekday, today } from "@handijitcom/date";
 import type { QaPage } from "@handijitcom/qa";
 import type { Page } from "@playwright/test";
 
-import { click, leaveTo, openRow, tab } from "./drive";
+import { click, leaveTo, tab } from "./drive";
 
 const asPage = (page: QaPage): Page => page as unknown as Page;
 const dialog = (page: Page) => page.getByRole("dialog").last();
+/** A name or a phone that suggests who is registered is a combobox. */
 const field = (page: Page, name: string | RegExp) =>
-  page.getByRole("textbox", { name }).first();
+  page
+    .getByRole("textbox", { name })
+    .or(page.getByRole("combobox", { name }))
+    .first();
 /** Searches a record in the open dialog and takes the first one found. */
 const pick = async (page: Page, name: string, text: string) => {
   const box = dialog(page).getByRole("combobox", { name }).first();
@@ -16,6 +20,9 @@ const pick = async (page: Page, name: string, text: string) => {
   await page.keyboard.type(text);
   await page.getByRole("option", { name: text }).first().click();
 };
+/** Opens the first charge by its amount: the names beside it open their own records. */
+const openCharge = (page: Page): Promise<void> =>
+  page.getByRole("cell", { name: /TL/u }).first().click();
 /** The first hour offered. */
 const hour = (page: Page) =>
   dialog(page)
@@ -102,7 +109,7 @@ const DAILY_TASKS = [
     "Ödenmemiş",
     4,
     async (page) => {
-      await openRow(page, /TL/);
+      await openCharge(page);
       await click(page, "Tahsil et");
       await dialog(page)
         .getByRole("button", { name: "Tahsil et" })
@@ -144,6 +151,7 @@ const DAILY_TASKS = [
       // The board hands a move on once the appointment rests in its place.
       await page
         .getByText(/Randevu taşındı/u)
+        .filter({ visible: true })
         .first()
         .waitFor();
     },
@@ -178,6 +186,7 @@ const DAILY_TASKS = [
     async (page) => {
       await page
         .getByPlaceholder(/dosya no ara/u)
+        .filter({ visible: true })
         .first()
         .click();
       await page.keyboard.type("Ayşe Yıl");
@@ -186,7 +195,11 @@ const DAILY_TASKS = [
         .first()
         .click();
       // What is owed now stands on the file's first page.
-      await page.getByText("Güncel borç").first().waitFor();
+      await page
+        .getByText("Güncel borç")
+        .filter({ visible: true })
+        .first()
+        .waitFor();
       await tab(page, /^Görüşmeler/);
     },
     "Kapandı"
@@ -206,7 +219,7 @@ const DAILY_TASKS = [
     "Ödenmemiş",
     5,
     async (page) => {
-      await openRow(page, /TL/);
+      await openCharge(page);
       await click(page, "Fatura hazırla");
       await dialog(page)
         .getByRole("button", { name: "Taslağı hazırla" })

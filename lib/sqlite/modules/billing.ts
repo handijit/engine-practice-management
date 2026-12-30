@@ -38,7 +38,7 @@ import { day, discountInput, id } from "../input";
 import { lira } from "../lira";
 import type { PracticePlans } from "../plans";
 import { PRACTICE_TABLE } from "../schema";
-import { namesOf, staffNameOf } from "../names";
+import { namesOf, productNameOf, staffNameOf } from "../names";
 import type { PracticeStock } from "../stock";
 import { refuseWalkIn, WALK_IN } from "../walk-in";
 import type { PracticeWorld } from "../world";
@@ -131,11 +131,7 @@ const billingModule = (
   const { ledger } = services.party;
   const table = createStore(data, PRACTICE_TABLE.charge);
   const nameOf = (productId: string): string =>
-    (
-      data.db
-        .prepare("SELECT name FROM product_product WHERE id = ?")
-        .get(productId) as { name: string }
-    ).name;
+    productNameOf(world, productId) as string;
   const cancelAll = (
     source: { readonly type: string; readonly id: string },
     why: string

@@ -198,7 +198,7 @@ export {
 export { EMPLOYEE, SKILL, WEEKDAYS } from "./shared/records/staff";
 export { goalTree } from "./shared/goal-tree";
 export type { PlacedGoal } from "./shared/goal-tree";
-export { phasesOf } from "./shared/plan-phases";
+export { isInTotal, phasesOf } from "./shared/plan-phases";
 export type { PlanPhase } from "./shared/plan-phases";
 export { practiceReports, REPORT_GROUPS } from "./shared/reports";
 export { ENGINE_TERMS } from "./shared/terms";

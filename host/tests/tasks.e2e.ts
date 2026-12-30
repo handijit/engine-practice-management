@@ -38,8 +38,12 @@ const PLAIN = [
   "topcuoglu",
 ];
 
+/** A name or a phone that suggests who is registered is a combobox. */
 const field = (page: Page, name: string | RegExp) =>
-  page.getByRole("textbox", { name }).first();
+  page
+    .getByRole("textbox", { name })
+    .or(page.getByRole("combobox", { name }))
+    .first();
 /** The same in the open dialog: the page behind it has fields of like names. */
 const asked = (page: Page, name: string | RegExp) =>
   dialogOf(page).getByRole("textbox", { name }).first();
@@ -49,13 +53,11 @@ const choose = async (page: Page, name: string, option: string | RegExp) => {
   await dialogOf(page).getByRole("combobox", { name }).first().click();
   await page.getByRole("option", { name: option }).first().click();
 };
+/** A choice of the page: an open page's tab may be called the same, and is a button. */
 const chip = (page: Page, name: string) =>
-  page
-    .getByRole("radio", { name, exact: true })
-    .or(page.getByRole("button", { name, exact: true }))
-    .first();
+  page.getByRole("radio", { name, exact: true }).first();
 const told = (page: Page, text: string | RegExp) =>
-  expect(page.getByText(text).first()).toBeVisible();
+  expect(page.getByText(text).filter({ visible: true }).first()).toBeVisible();
 
 const openFile = async (page: Page, name: RegExp) => {
   await menu(page, "Danışanlar");
@@ -104,7 +106,7 @@ test("a clinic's first day, a destruction, a backup and another computer", async
     await click(page, "Yeni danışan");
     await field(page, /^Ad/).fill("Zeynep Karadağ");
     await field(page, "Telefon").fill("0532 100 00 01");
-    await page.getByText("Diğer bilgiler").click();
+    await page.getByText("Diğer bilgiler").filter({ visible: true }).click();
     await field(page, "Uyarı notu").fill("Penisilin alerjisi");
     await click(page, "Dosyayı aç");
     await told(page, "Penisilin alerjisi");
@@ -190,9 +192,11 @@ test("a clinic's first day, a destruction, a backup and another computer", async
       path: join(test.info().outputDir, "form-conflict.png"),
     });
     await expect(field(page, "Yakınma")).toHaveValue("Migren");
-    // What stands is read again by leaving the page and coming back.
-    await menu(page, "Bugün");
-    await click(page, "Kaydetmeden devam et");
+    // What stands is read again once the page's tab is closed, which asks about what was typed.
+    await page
+      .locator(".hd-tab-strip__tab[data-shown] .hd-tab-strip__close")
+      .click();
+    await page.getByRole("button", { name: /^Sil ve/ }).click();
     await openFile(page, /Karadağ/);
     await tab(page, /^Formlar/);
     await openRow(page, /Başvuru formu/);
@@ -252,9 +256,13 @@ test("a clinic's first day, a destruction, a backup and another computer", async
     // Taken back while the list that shows them is open: they leave it by themselves.
     await menu(page, "Danışanlar");
     await tab(page, /^Tümü/);
-    await expect(page.getByText("Hasan Topçuoğlu")).toBeVisible();
+    await expect(
+      page.getByText("Hasan Topçuoğlu").filter({ visible: true })
+    ).toBeVisible();
     await click(page, "Geri al");
-    await expect(page.getByText("Topçuoğlu")).toHaveCount(0);
+    await expect(
+      page.getByText("Topçuoğlu").filter({ visible: true })
+    ).toHaveCount(0);
     await expect.poll(() => total(page, "party.client")).toBe(before);
   });
 
@@ -378,7 +386,7 @@ test("a vet's file: a new animal with its owner, and its card", async () => {
   await click(page, "Yeni hayvan");
   await field(page, /^Ad/).fill("Oya Topçuoğlu");
   await field(page, "Telefon").fill("0532 100 00 21");
-  await page.getByRole("textbox", { name: /^Ad/ }).nth(1).fill("Zeytin");
+  await page.getByRole("textbox", { name: /^Ad\b/ }).first().fill("Zeytin");
   await click(page, "Dosyayı aç");
   await told(page, /Oya Topçuoğlu/);
   await menu(page, "Hayvanlar");

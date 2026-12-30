@@ -1,6 +1,5 @@
 import type { DataContext } from "@handijitcom/data/sqlite";
 import { addDays } from "@handijitcom/date";
-import { FOLLOWUP_LIVE_STATUSES } from "@handijitcom/domain-reminder";
 import type {
   FollowupCandidate,
   FollowupRule,
@@ -386,18 +385,10 @@ const createFollowups = (
         service.open(rule.id, candidate);
     }
   };
-  const deceased = data.db.prepare(
-    `SELECT DISTINCT c.id FROM practice_client c JOIN reminder_followup f
-       ON f.subject_type = '${client}' AND f.subject_id = c.id AND f.deleted_at IS NULL
-     WHERE c.status = 'deceased' AND f.status IN (${FOLLOWUP_LIVE_STATUSES.map((status) => `'${status}'`).join(", ")})`
-  );
   const lookAll: PracticeFollowups["lookAll"] = () => {
     const { added, reopened, closed, failed } = service.scan();
     const [first] = failed;
     if (first !== undefined) throw first.error;
-    // A file written deceased by an earlier version still had its calls.
-    for (const { id } of deceased.all() as { id: string }[])
-      service.closeSubject({ type: client, id });
     return { added, reopened, closed };
   };
   return { ...service, look, lookAll };

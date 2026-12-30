@@ -18,7 +18,9 @@ type Holder = {
 
 /** The holder of an account and the way to their page. */
 const useHolder = (
-  account: string | null
+  account: string | null,
+  /** Closes the window its name is a link in (`useOpen`). */
+  onLeave?: () => void
 ): {
   readonly holder: Holder | null;
   readonly onOpen: (() => void) | undefined;
@@ -26,7 +28,7 @@ const useHolder = (
   readonly load: Load<Holder | null>;
 } => {
   const { call } = useEngine();
-  const open = useOpen();
+  const open = useOpen(onLeave);
   const load = useLoadOf(
     (): Promise<Holder | null> =>
       account === null

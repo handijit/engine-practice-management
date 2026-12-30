@@ -50,7 +50,7 @@ const LabWorkDrawer = ({
   readonly onChanged: () => void;
 }): ReactElement => {
   const { call, print, term } = useEngine();
-  const open = useOpen();
+  const open = useOpen(onClose);
   const [shown, setShown] = useState<Shown | null>(null);
   const load = useLoad(async (): Promise<Opened> => {
     const [work, row] = await Promise.all([

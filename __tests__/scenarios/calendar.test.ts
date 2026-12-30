@@ -785,34 +785,20 @@ describe("places", () => {
 });
 
 describe("the waiting list", () => {
-  test("is offered an hour, answered by an appointment, or closed", () => {
+  test("is answered by an appointment, or closed", () => {
     const clinic = openClinic();
     const wish = { client: clinic.ayse.id, service: clinic.service.id };
     const row = clinic.add("calendar.waitlist", wish);
     expect(row).toMatchObject({ waitlist_status: "open", weekdays: [] });
     const status = (id: string): unknown =>
       clinic.get("calendar.waitlist", id)["waitlist_status"];
-    clinic.call("calendar.waitlist.offer", { waitlist: row.id });
-    expect(status(row.id)).toBe("offered");
-    expect(
-      clinic.call<{ rows: Row[] }>("calendar.waitlist.candidates", {
-        startsAt: at("10:00"),
-        staff: clinic.doctor.id,
-      }).rows
-    ).toHaveLength(1);
     clinic.book({ waitlist: row.id });
     expect(status(row.id)).toBe("booked");
-    expect(
-      refused(clinic, "calendar.waitlist.offer", { waitlist: row.id })
-    ).toBe("WRONG_STATUS");
     const second = clinic.add("calendar.waitlist", {
       ...wish,
       staff: clinic.doctor.id,
       wanted_from: "2026-12-24",
     });
-    expect(
-      clinic.call("calendar.waitlist.candidates", { startsAt: at("10:00") })
-    ).toEqual({ rows: [] });
     clinic.call("calendar.waitlist.close", { waitlist: second.id });
     expect(status(second.id)).toBe("closed");
     for (const wrong of [

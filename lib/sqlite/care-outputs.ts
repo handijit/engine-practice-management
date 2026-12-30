@@ -14,6 +14,7 @@ import {
   INFO_NOTE,
   INFO_NOTE_SMALL,
   OUTPUT_NAMES,
+  isInTotal,
   phasesOf,
   PLAN_ITEM,
   PLAN_ITEM_STATUSES,
@@ -33,7 +34,7 @@ import { day } from "./input";
 import { read } from "./outputs";
 import type { PracticePlans } from "./plans";
 import type { PracticeWorld } from "./world";
-import { fileNameOf, phoneText, staffNameOf } from "./names";
+import { fileNameOf, phoneText, productNameOf, staffNameOf } from "./names";
 
 /** "05.01.2027 10:00", as a paper says a wall time. */
 const wallText = (at: string): string =>
@@ -87,11 +88,7 @@ const registerCareOutputs = (
   const staffName = (staffId: string | null): string =>
     staffNameOf(world, staffId) ?? "";
   const nameOfService = (serviceId: string): string =>
-    (
-      data.db
-        .prepare("SELECT name FROM product_product WHERE id = ?")
-        .get(serviceId) as { name: string }
-    ).name;
+    productNameOf(world, serviceId) as string;
   const upper = (term: string): string =>
     program.term(term).toLocaleUpperCase("tr");
   const labels = {
@@ -302,11 +299,12 @@ const registerCareOutputs = (
           "INVALID",
           "Plan boş; önce kalem ya da hedef ekleyin."
         );
-      const subtotal = items.reduce(
+      const counted = items.filter(isInTotal);
+      const subtotal = counted.reduce(
         (sum, item) => sum + (item["total"] as number),
         0
       );
-      const discount = items.reduce(
+      const discount = counted.reduce(
         (sum, item) => sum + (item["whole_discount"] as number),
         0
       );

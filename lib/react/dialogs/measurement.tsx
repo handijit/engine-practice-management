@@ -14,7 +14,7 @@ import {
   UIVariant,
 } from "@handijitcom/ui";
 import type { ReactElement } from "react";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useLayoutEffect, useRef, useState } from "react";
 
 import { unitText } from "@handijitcom/engine-practice-management";
 
@@ -219,14 +219,19 @@ const MeasurementDialog = ({
   ]);
   const grid = useRef<HTMLDivElement>(null);
   const isReady = row === null && drawn.length > 0;
-  // The day is already today's: typing begins with the first value, once its fields have come. Who
-  // began to write the day meanwhile stays in it.
-  const hasTyped = useRef(false);
-  useEffect(() => {
-    if (isReady && !hasTyped.current)
-      grid.current
-        ?.querySelector<HTMLInputElement>('input:not([type="date"])')
-        ?.focus();
+  // The day is already today's: typing begins with the first value, once and as its fields are
+  // drawn: a moment later it would take the focus from the field somebody has already gone to. Who
+  // began with the day meanwhile stays in it.
+  const isTheirs = useRef(false);
+  const begun = (): void => {
+    isTheirs.current = true;
+  };
+  useLayoutEffect(() => {
+    if (!isReady || isTheirs.current) return;
+    isTheirs.current = true;
+    grid.current
+      ?.querySelector<HTMLInputElement>('input:not([type="date"])')
+      ?.focus();
   }, [isReady]);
   const setValue = (id: string, value: number | null): void =>
     setValues((now) => ({ ...now, [id]: value }));
@@ -268,12 +273,7 @@ const MeasurementDialog = ({
       size={isTable ? "document" : "standard"}
       testId="measurement-dialog"
     >
-      <div
-        ref={grid}
-        onKeyDown={() => {
-          hasTyped.current = true;
-        }}
-      >
+      <div ref={grid} onKeyDown={begun} onPointerDown={begun}>
         <FormGrid>
           <FormGridItem span={6}>
             <Field label="Tarih" isRequired error={save.fieldError("on")}>

@@ -39,6 +39,7 @@ test("sentinel: a receipt prints as long as its content, a sheet at its own size
       account: accountId,
       amount,
       method: "cash",
+      accept: ["over_debt"],
     });
     records.push(id);
   }

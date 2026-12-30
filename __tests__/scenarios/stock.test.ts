@@ -151,6 +151,11 @@ describe("a delivery", () => {
       note: "İlk ödeme",
     });
     expect(store.balance(debt)).toBe(-tl(124));
+    expect(
+      store
+        .call<{ rows: Values[] }>("party.account.statement", { account: debt })
+        .rows.at(-1)
+    ).toMatchObject({ type: "Ödeme", description: "Nakit", debit: tl(200) });
     // The till's own list offers to take it back.
     const { rows } = store.call<{ rows: { id: string; undo: unknown }[] }>(
       "treasury.movements",

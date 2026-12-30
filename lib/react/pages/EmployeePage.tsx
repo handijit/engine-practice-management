@@ -12,7 +12,7 @@ import {
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
 import { CommissionTab } from "@handijitcom/domain-commission/react";
-import { WEEKDAYS } from "@handijitcom/engine-practice-management";
+import { omit, WEEKDAYS } from "@handijitcom/engine-practice-management";
 import {
   Checkbox,
   ConfirmDialog,
@@ -450,7 +450,12 @@ const LeaveDialog = ({
               hint="Birden çok kişi seçerseniz dosyalar eşit bölünür."
             >
               {({ id, ...aria }) => (
-                <div id={id} role="group" aria-label="Devralanlar" {...aria}>
+                <div
+                  id={id}
+                  role="group"
+                  aria-label="Devralanlar"
+                  {...omit(aria, "required")}
+                >
                   {staff.length === 0 ? (
                     <Text>Çalışan başka kimse yok; önce onu ekleyin.</Text>
                   ) : (

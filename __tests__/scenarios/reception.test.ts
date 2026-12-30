@@ -220,12 +220,10 @@ describe("the desk", () => {
     expect(desk.owes()).toBeLessThan(tl(1000));
     desk.call("reception.left", { visit: id, reason: "Beklemedi" });
     expect(desk.owes()).toBe(0);
-    expect(desk.refusal("reception.finish", { visit: id })).toContain(
-      "ayrılmış"
-    );
+    expect(desk.refusal("reception.call", { visit: id })).toContain("ayrılmış");
     const without = desk.admit({ coverage: null });
     expect(desk.owes()).toBe(tl(1000));
-    desk.call("reception.finish", { visit: without.id });
+    desk.call("reception.left", { visit: without.id, reason: "Beklemedi" });
     expect(
       desk.refusal("reception.admit", {
         client: desk.bora.id,

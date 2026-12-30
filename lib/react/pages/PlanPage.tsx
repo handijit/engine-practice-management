@@ -25,6 +25,7 @@ import {
   GOAL_LEVELS,
   GOAL_STATUSES,
   goalTree,
+  isInTotal,
   phasesOf,
   PLAN_ITEM_STATUSES,
   PLAN_STATUSES,
@@ -669,10 +670,12 @@ const PlanPage = ({
                                     {
                                       term: `${title} toplamı`,
                                       description: formatMoney(
-                                        rows.reduce(
-                                          (sum, { total }) => sum + total,
-                                          0
-                                        )
+                                        rows
+                                          .filter(isInTotal)
+                                          .reduce(
+                                            (sum, { total }) => sum + total,
+                                            0
+                                          )
                                       ),
                                     },
                                   ]}

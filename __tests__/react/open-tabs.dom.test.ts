@@ -1,11 +1,11 @@
 // Every page stands in a tab that stays as it was left, named after its record; the figures stand
 // under all of them and open their lists.
 import { fireEvent, screen, within } from "@testing-library/react";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 
 import { hostProgram } from "../../host/program";
-import { openPractice } from "../support/practice";
-import { click, goTo, openProgram, settle } from "../support/screen";
+import { openPractice, versionOf } from "../support/practice";
+import { click, goTo, isShown, openProgram, settle } from "../support/screen";
 
 beforeEach(() => localStorage.clear());
 
@@ -168,4 +168,173 @@ test("a plan made from the list leaves no window behind it", async () => {
   expect(names().some((name) => name?.startsWith("Ayşe Demir · "))).toBe(true);
   await goTo(program.term("plan.menu"));
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("a charge written to an invoice leaves no window behind it", async () => {
+  const { ayse, practice } = await opened();
+  const { id: product } = practice.add("services.service", {
+    name: "Dolgu",
+    sale_price: 10_000_000,
+    vat_rate: 1000,
+    duration: 30,
+  });
+  practice.call("billing.charge.add", { client: ayse.id, product });
+  await goTo("Tahsilat ve kasa");
+  fireEvent.click(
+    (await screen.findAllByText("Dolgu")).find(isShown) as HTMLElement
+  );
+  await settle();
+  const drawer = screen.getByTestId("charge-drawer");
+  // Its next step is to collect; the invoice stands among the other acts.
+  const prepare = within(drawer).queryByRole("button", {
+    name: "Fatura hazırla",
+  });
+  if (prepare === null) await choose("Fatura hazırla");
+  else {
+    fireEvent.click(prepare);
+    await settle();
+  }
+  await click("Taslağı hazırla");
+  await settle();
+  expect(practice.list("billing.invoice").total).toBe(1);
+  await show("Tahsilat ve kasa");
+  expect(screen.queryByTestId("charge-drawer")).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+describe("what is typed on a page and not kept yet", () => {
+  const box = (name: RegExp): HTMLInputElement =>
+    screen
+      .getAllByRole<HTMLInputElement>("textbox", { name })
+      .find(isShown) as HTMLInputElement;
+  const pressTab = async (name: RegExp): Promise<void> => {
+    fireEvent.click(
+      screen.getAllByRole("tab", { name }).find(isShown) as HTMLElement
+    );
+    await settle();
+  };
+  /** Types, looks at another page while `meanwhile` happens there, and comes back. */
+  const typedStays = async (
+    name: RegExp,
+    text: string,
+    meanwhile: () => void = () => undefined
+  ): Promise<void> => {
+    fireEvent.change(box(name), { target: { value: text } });
+    const own = document.querySelector(
+      '.hd-tab-strip__name[aria-current="page"]'
+    )?.textContent as string;
+    await goTo("Takvim");
+    expect(own).not.toBe("Takvim");
+    meanwhile();
+    await settle();
+    await show(own);
+    expect(box(name).value).toBe(text);
+  };
+
+  test("stays on a new file and on a paper of goods", async () => {
+    const { program } = await opened();
+    await goTo(program.term("client.plural"));
+    await click("Yeni danışan");
+    await settle();
+    await typedStays(/^Ad soyad/u, "Zeynep Ak");
+    await goTo("Stok");
+    await pressTab(/^Mal kabuller/u);
+    await click("Mal kabul yaz");
+    await settle();
+    await typedStays(/no/iu, "A-1");
+  });
+
+  test("stays on an encounter whose file is changed meanwhile", async () => {
+    const { ayse, practice, program } = await opened();
+    const [staff] = practice.list("staff.employee").rows;
+    practice.call("encounters.open", {
+      client: ayse.id,
+      staff: staff?.id,
+      kind: "Görüşme",
+    });
+    await goTo(program.term("client.plural"));
+    await openFile("Ayşe Demir");
+    await pressTab(new RegExp(`^${program.term("encounter.plural")}`, "u"));
+    fireEvent.click(
+      screen
+        .getAllByRole("cell", { name: "Görüşme" })
+        .find(isShown) as HTMLElement
+    );
+    await settle();
+    await typedStays(
+      new RegExp(`^${program.term("complaint")}`, "u"),
+      "Diş ağrısı",
+      () =>
+        void practice.change(
+          "party.client",
+          practice.get("party.client", ayse.id),
+          {
+            name: "Ayşe Demir Kaya",
+          }
+        )
+    );
+  });
+
+  test("stays on a form begun", async () => {
+    const { ayse, practice, program } = await opened();
+    const { id } = practice.call<{ id: string }>("forms.template.fields.save", {
+      code: "basvuru",
+      name: "Başvuru",
+      kind: "scale",
+      fields: [{ kind: "text", code: "neden", label: "Geliş nedeni" }],
+    });
+    practice.call(
+      "forms.template.publish",
+      versionOf(practice.get("forms.template", id))
+    );
+    const file = { type: "practice.client", id: ayse.id };
+    practice.call("forms.response.start", {
+      template: id,
+      owner: file,
+      target: file,
+    });
+    await goTo(program.term("client.plural"));
+    await openFile("Ayşe Demir");
+    await pressTab(/^Formlar/u);
+    fireEvent.click(
+      screen
+        .getAllByRole("cell", { name: "Başvuru" })
+        .find(isShown) as HTMLElement
+    );
+    await settle();
+    await typedStays(/Geliş nedeni/u, "Kontrol");
+  });
+
+  test("stays on a service whose price is written in the list meanwhile", async () => {
+    const { practice } = await opened();
+    const { id } = practice.add("services.service", {
+      name: "Dolgu",
+      sale_price: 10_000_000,
+      duration: 30,
+    });
+    await goTo("Hizmetler ve paketler");
+    await openFile("Dolgu");
+    await pressTab(/^Onam metinleri/u);
+    const first = screen.getAllByRole("textbox").find(isShown) as HTMLElement;
+    const label = new RegExp(
+      document.querySelector(`label[for="${first.id}"]`)?.textContent ?? "?",
+      "u"
+    );
+    await typedStays(label, "Ağrı olabilir", () => {
+      practice.change(
+        "services.service",
+        practice.get("services.service", id),
+        {
+          sale_price: 12_000_000,
+        }
+      );
+    });
+    await click("Kaydet");
+    await settle();
+    // Kept over the row as it is now, with the price of the list.
+    expect(JSON.stringify(practice.get("services.service", id))).toContain(
+      "Ağrı olabilir"
+    );
+    expect(practice.get("services.service", id)["sale_price"]).toBe(12_000_000);
+  });
 });

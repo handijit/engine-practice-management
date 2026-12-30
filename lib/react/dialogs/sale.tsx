@@ -1,13 +1,12 @@
 import { discountName } from "@handijitcom/app-kit";
 import type { Discount } from "@handijitcom/app-kit";
-import { DiscountField, WriteFormDialog } from "@handijitcom/app-kit/react";
+import { WriteFormDialog } from "@handijitcom/app-kit/react";
 import type { PaymentMethod } from "@handijitcom/app-kit/react";
 import { discountOf } from "@handijitcom/engine-practice-management";
 import {
   Button,
   Checkbox,
   DataTable,
-  Field,
   FormGrid,
   FormGridItem,
   formatMoney,
@@ -24,7 +23,7 @@ import { RecordChoice, unfilled, useAdding, useEngine, useSave } from "../kit";
 import type { Named, Row } from "../kit";
 import { QTY } from "../stock";
 import { CollectFor, METHOD_OF, MethodField, useReceiptToast } from "./collect";
-import { HINT as DISCOUNT_HINT } from "./discount";
+import { DiscountInput } from "./discount";
 
 type Line = {
   readonly product: string;
@@ -281,19 +280,11 @@ const SaleDialog = ({
           />
         </FormGridItem>
         <FormGridItem span={6}>
-          <Field
-            label="İskonto"
-            hint={DISCOUNT_HINT}
+          <DiscountInput
             error={save.fieldError("discount")}
-          >
-            {(props) => (
-              <DiscountField
-                {...props}
-                value={discount}
-                onChange={setDiscount}
-              />
-            )}
-          </Field>
+            value={discount}
+            onChange={setDiscount}
+          />
         </FormGridItem>
       </FormGrid>
     </WriteFormDialog>

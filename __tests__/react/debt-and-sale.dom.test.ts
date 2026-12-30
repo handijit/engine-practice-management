@@ -4,7 +4,14 @@ import { expect, test } from "vitest";
 
 import { hostProgram } from "../../host/program";
 import { openPractice, tl } from "../support/practice";
-import { asked, click, goTo, openProgram, settle } from "../support/screen";
+import {
+  asked,
+  click,
+  goTo,
+  openProgram,
+  settle,
+  shownText,
+} from "../support/screen";
 
 const open = () => {
   const program = hostProgram("people");
@@ -57,11 +64,41 @@ test("writes a debt from the file's page, corrects it and deletes it from the st
   fireEvent.click(within(again).getAllByRole("button").at(-1) as HTMLElement);
   await settle();
   expect(owes()).toBe(tl(300));
+  // One message offers to take it back, the last; the one of the first writing is closed.
+  // Read by its words: over an open window it is a popover, which jsdom takes for hidden.
+  const undos = () =>
+    screen
+      .queryAllByText("Geri al")
+      .filter((each) => each.tagName === "BUTTON");
+  const undo = async (): Promise<void> => {
+    fireEvent.click(undos()[0] as HTMLElement);
+    await settle();
+  };
+  expect(undos()).toHaveLength(1);
+  // Changed on another screen since, it is not written over, and that is said.
+  const [row] = practice.call<{ rows: { documentId: string }[] }>(
+    "party.account.statement",
+    { account }
+  ).rows;
+  practice.call("party.charge.change", {
+    charge: row?.documentId,
+    amount: tl(400),
+  });
+  await undo();
+  expect(owes()).toBe(tl(400));
+  expect(document.body.textContent).toContain(
+    "Bu borç sonradan değişti; geri alınmadı."
+  );
   await click("Sil");
   await settle();
   expect(owes()).toBe(0);
-  await click("Geri al");
-  await settle();
+  expect(undos()).toHaveLength(1);
+  await undo();
+  expect(owes()).toBe(tl(400));
+  expect(document.body.textContent).toContain("Geri alındı.");
+  // The page behind says it too: the debt is owed again.
+  expect(shownText()).toContain("400,00");
+  expect(undos()).toEqual([]);
 });
 
 test("sells to whoever has no file once the money is said, and hides no choice of it", async () => {

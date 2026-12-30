@@ -38,7 +38,9 @@ test("a file that opens slowly says so until the day is on screen", async () => 
   const menu = page.getByRole("link", { name: "Takvim", exact: true }).first();
   await menu.waitFor();
   const framed = Date.now();
-  await expect(page.getByText("Gün hazırlanıyor…")).toBeVisible();
+  await expect(
+    page.getByText("Gün hazırlanıyor…").filter({ visible: true })
+  ).toBeVisible();
   // Said soon after the frame, not at the end of the wait.
   expect(Date.now() - framed).toBeLessThan(HELD_BACK + 1000);
   const heading = page.getByRole("heading", { name: "Bugün" }).first();

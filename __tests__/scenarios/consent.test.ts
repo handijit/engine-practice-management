@@ -140,9 +140,10 @@ describe("S08: a consent on paper, and taken back", () => {
     });
     // The text changes: the answer stands, on an older wording.
     clinic.change("consent.notice", photo, { text: "Yeni metin" });
-    expect(
-      clinic.call("consent.check", { client: client.id, topic: "photo" })
-    ).toMatchObject({ isValid: true, isCurrent: false });
+    expect(topicOf(clinic, client, "photo")).toMatchObject({
+      isValid: true,
+      isCurrent: false,
+    });
 
     clinic.later(1);
     const heard: string[] = [];
@@ -228,9 +229,6 @@ describe("S08: a consent on paper, and taken back", () => {
     expect(
       clinic.refusal("consent.record:save", { ...said, notice: client.id })
     ).toBe("INVALID");
-    expect(
-      clinic.call("consent.check", { client: client.id, topic: "yok" })
-    ).toEqual({ isValid: false, isCurrent: false, latest: null });
   });
 });
 

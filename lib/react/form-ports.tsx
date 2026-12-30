@@ -14,6 +14,8 @@ import { Field, Input, toast, UIVariant } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { omit } from "@handijitcom/engine-practice-management";
+
 import { entityOf, useDocuments } from "./documents";
 import { act } from "./kit";
 
@@ -90,7 +92,7 @@ const PhotoControl = ({
         <span className="hd-practice-actions">
           <Pictures ids={ids} label={field.label} />
           <WriteButton
-            {...props}
+            {...omit(props, "required")}
             type="button"
             variant={UIVariant.SECONDARY}
             disabled={isDisabled || ids.length >= field.maxCount}
@@ -162,7 +164,7 @@ const SignatureControl = ({
           <span className="hd-practice-actions">
             <Picture id={value.ref} alt={field.label} />
             <WriteButton
-              {...props}
+              {...omit(props, "required")}
               type="button"
               variant={UIVariant.SECONDARY}
               disabled={isDisabled}

@@ -365,20 +365,6 @@ const consentModule = (world: PracticeWorld): OperationTable => {
           };
         },
       }),
-      "consent.check": operation({
-        input: z.object({ client: id, topic: z.string().min(1) }),
-        run: ({ client, topic }) => {
-          const state = privacy.consents.state(
-            needFile(world, client).contact_id,
-            topic
-          );
-          return {
-            isValid: state?.valid === true,
-            isCurrent: state?.current === true,
-            latest: state?.latest ?? null,
-          };
-        },
-      }),
       "consent.withdraw": operation({
         input: z.object({
           client: id,

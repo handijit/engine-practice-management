@@ -37,6 +37,23 @@ const discountColumn = (
   edit: discountCell<Row>({ value: discountOfRow, onSave, canEdit }),
 });
 
+/** İskonto of a whole paper, in the one form it is written everywhere. */
+const DiscountInput = ({
+  error,
+  hint = HINT,
+  value,
+  onChange,
+}: {
+  readonly error: string | undefined;
+  readonly hint?: string;
+  readonly value: Discount | null;
+  readonly onChange: (discount: Discount | null) => void;
+}): ReactElement => (
+  <Field label="İskonto" hint={hint} error={error}>
+    {(props) => <DiscountField {...props} value={value} onChange={onChange} />}
+  </Field>
+);
+
 /** İskonto uygula: off the whole of a work or a plan. */
 const DiscountDialog = ({
   title,
@@ -71,23 +88,16 @@ const DiscountDialog = ({
     >
       <FormGrid>
         <FormGridItem span={12}>
-          <Field
-            label="İskonto"
+          <DiscountInput
             hint={`${HINT} İskontosuz tutar ${formatMoney(total)}.`}
             error={save.fieldError("discount") ?? save.fieldError("amount")}
-          >
-            {(props) => (
-              <DiscountField
-                {...props}
-                value={discount}
-                onChange={setDiscount}
-              />
-            )}
-          </Field>
+            value={discount}
+            onChange={setDiscount}
+          />
         </FormGridItem>
       </FormGrid>
     </WriteFormDialog>
   );
 };
 
-export { DiscountDialog, discountColumn, discountOfRow, HINT };
+export { DiscountDialog, DiscountInput, discountColumn, discountOfRow };

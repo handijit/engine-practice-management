@@ -14,6 +14,7 @@ const WITHOUT_DISCOUNTS =
       ([table, column]) =>
         `ALTER TABLE practice_${table} DROP COLUMN ${column};`
     )
-    .join("\n") + "DROP INDEX practice_item_due_idx;";
+    .join("\n") +
+  "DROP INDEX practice_item_due_idx; DROP TABLE practice_plan_item_decision_day;";
 
 export { WITHOUT_DISCOUNTS };

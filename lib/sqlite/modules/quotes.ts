@@ -183,7 +183,7 @@ const quotesModule = (
                 unitPrice: (item.unit_price * 100) as Price4,
                 discountAmount: (documentDiscount === null
                   ? item.discount
-                  : item.discount - (item.whole_discount ?? 0)) as Kurus,
+                  : item.discount - (item.whole_discount as number)) as Kurus,
                 vatRate: card.vat.sale.rate,
                 origin: { type: PRACTICE_RECORD_TYPES.planItem, id: item.id },
               };

@@ -23,7 +23,7 @@ import type { PracticeEncounters } from "../encounters";
 import { wallCell } from "../files";
 import { day, discountInput, id, reason } from "../input";
 import { PRACTICE_TABLE } from "../schema";
-import { namesOf, staffNameOf } from "../names";
+import { namesOf, productNameOf, staffNameOf } from "../names";
 import { undoable } from "../undoable";
 import type { PracticeWorld } from "../world";
 
@@ -163,11 +163,7 @@ const encountersModule = (
     staffNameOf(world, staffId) as string;
 
   const nameOfService = (serviceId: string): string =>
-    (
-      data.db
-        .prepare("SELECT name FROM product_product WHERE id = ?")
-        .get(serviceId) as { name: string }
-    ).name;
+    productNameOf(world, serviceId) as string;
   const visitOf = data.db.prepare(
     // The nights of a stay are charged when it ends, not by what was done during it.
     `SELECT t.service_id AS service, p.name AS serviceName, t.plan_item_id AS planItem

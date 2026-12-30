@@ -4,6 +4,7 @@ import type { Route } from "@handijitcom/engine-practice-management/react";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+import type { HostKind } from "../program";
 import { click, menu, more, op, openRow, settings, tab } from "./drive";
 import { launchHost, passFirstStart } from "./launch";
 
@@ -100,43 +101,207 @@ const WAYS: Readonly<Record<Route["view"], Way | null>> = {
     press("İçe aktarmayı başlat")
   ),
   settings: from("Ayarlar"),
-  // An animal's owner is another host's page; the qa gates open it.
+  // An animal's owner is another host's page.
   owner: null,
   // The records are gone after it: the tasks' test destroys a file and reads its paper.
   disposal: null,
 };
 
+const animal = from("Hayvanlar", /^Tümü/, /Pamuk/);
+/** Where another host goes another way. */
+const OTHER_WAYS: Readonly<
+  Record<HostKind, Partial<Record<Route["view"], Way | null>>>
+> = {
+  people: {},
+  animals: {
+    clients: from("Hayvanlar"),
+    client: animal,
+    "new-client": then(from("Hayvanlar"), press("Yeni hayvan")),
+    owner: from("Hayvanlar", /^Sahipler/, /Ayşe Yılmaz/),
+    // The people's test opens them; a table of money in them is the same.
+    encounter: null,
+    procedure: null,
+    form: null,
+  },
+  plans: {
+    plan: from("Planlar", /^Sürüyor/, /Dönem planı/),
+  },
+};
+
 const failed = (page: Page) =>
   page.locator('.hd-pattern-state[role="alert"]:visible');
-/** The page has what it asked for: nothing is loading any more, nothing failed. */
-const isLoaded = async (page: Page, name: string): Promise<void> => {
+/** A description as long as people write them: no column of money moves out for it. */
+const LONG =
+  "Geçen haftaki işlemin kalan farkı, telefonda konuşulup bu tarihte ödenmesi kararlaştırıldı";
+/**
+ * The tables whose last column of money is cut at the edge of what is seen of them, also beside a long
+ * description: a sum nobody reads without scrolling sideways. So is one its own cell cuts.
+ */
+const cutSums = (page: Page): Promise<{ cut: string[]; count: number }> =>
+  page.evaluate((long) => {
+    // "1.200,00 TL borçlu" is money too.
+    const money = /\d,\d{2}(?:\s(?:TL|USD|EUR|GBP|g))?(?:\s\p{L}+)?$/u;
+    const isSeen = (element: Element): boolean =>
+      element instanceof HTMLElement && element.offsetParent !== null;
+    /** The right edge of what is seen of a cell: the nearest boxes that cut it, and the window. */
+    const edgeOf = (cell: Element): number => {
+      let edge = innerWidth;
+      for (let box = cell.parentElement; box; box = box.parentElement)
+        if (/auto|scroll|hidden|clip/u.test(getComputedStyle(box).overflowX))
+          edge = Math.min(edge, box.getBoundingClientRect().right);
+      return edge;
+    };
+    let count = 0;
+    const cut = [...document.querySelectorAll("table")]
+      .filter(isSeen)
+      .flatMap((table) => {
+        const heads = [...table.querySelectorAll("thead th")];
+        const told = heads.findIndex((head) =>
+          /^Açıklama/u.test((head.textContent ?? "").trim())
+        );
+        if (told !== -1)
+          for (const row of table.querySelectorAll("tbody tr")) {
+            const cell = row.children[told];
+            const text =
+              cell === undefined || row.children.length !== heads.length
+                ? null
+                : document
+                    .createTreeWalker(cell, NodeFilter.SHOW_TEXT)
+                    .nextNode();
+            if (text !== null) text.nodeValue = long;
+          }
+        const sums = [
+          ...table.querySelectorAll<HTMLElement>("tbody td"),
+        ].filter((cell) => money.test(cell.innerText.trim()));
+        const last = sums.reduce<Element | null>(
+          (found, cell) =>
+            found === null ||
+            cell.getBoundingClientRect().right >
+              found.getBoundingClientRect().right
+              ? cell
+              : found,
+          null
+        );
+        if (last === null) return [];
+        count += 1;
+        const over = last.getBoundingClientRect().right - edgeOf(last);
+        const head = heads[(last as HTMLTableCellElement).cellIndex];
+        return [
+          ...(over > 0.5
+            ? [`${head?.textContent ?? "?"}: ${String(Math.round(over))} px`]
+            : []),
+          ...sums
+            .filter((cell) => cell.scrollWidth > cell.clientWidth + 1)
+            .map((cell) => `${cell.innerText.trim()}: cut in its cell`),
+        ];
+      });
+    return { cut, count };
+  }, LONG);
+/** How many tables of money each host had. */
+const sums = { people: 0, animals: 0, plans: 0 };
+/** The page has what it asked for: nothing is loading any more, nothing failed, no sum is cut. */
+const isLoaded = async (
+  page: Page,
+  kind: HostKind,
+  name: string
+): Promise<void> => {
   // What the click opened has had the time to ask.
   await page.waitForTimeout(250);
   await expect(page.locator('[aria-busy="true"]:visible'), name).toHaveCount(0);
   await expect.soft(failed(page), name).toHaveCount(0);
+  const { cut, count } = await cutSums(page);
+  sums[kind] += count;
+  expect.soft(cut, name).toEqual([]);
 };
 
-test("every page and every tab of it loads", async () => {
-  test.setTimeout(6 * 60_000);
-  const { app, page } = await launchHost();
+/** Whose accounts a host keeps: every one of them is opened, not the first alone. */
+const ACCOUNTS: Readonly<
+  Record<HostKind, readonly (readonly [string, RegExp])[]>
+> = {
+  people: [
+    ["Danışanlar", /^Tümü/],
+    ["Kurumlar", /^Kurumlar/],
+  ],
+  animals: [
+    ["Hayvanlar", /^Tümü/],
+    ["Hayvanlar", /^Sahipler/],
+    ["Kurumlar", /^Kurumlar/],
+  ],
+  plans: [
+    ["Danışanlar", /^Tümü/],
+    ["Kurumlar", /^Kurumlar/],
+  ],
+};
+const openAccounts = async (page: Page, kind: HostKind): Promise<void> => {
+  for (const [item, listTab] of ACCOUNTS[kind]) {
+    const rows = page.getByRole("main").locator("tbody tr:visible");
+    const toList = async (): Promise<void> => {
+      await menu(page, item);
+      await tab(page, listTab);
+      await rows.first().waitFor();
+    };
+    await toList();
+    const count = await rows.count();
+    for (let index = 0; index < count; index += 1) {
+      await toList();
+      const row = rows.nth(index);
+      const name = (await row.innerText()).replaceAll(/\s+/gu, " ");
+      await row.getByRole("cell").first().click();
+      await tab(page, /^Hesap/);
+      await isLoaded(page, kind, `${item}, ${name}: Hesap`);
+    }
+  }
+};
+
+/** Opens every page of a host and every tab of it, in the smallest window it is used in. */
+const openAll = async (page: Page, kind: HostKind): Promise<void> => {
+  await page.setViewportSize({ width: 1280, height: 720 });
   await passFirstStart(page, { company: "Demir Klinik", isSample: true });
-  for (const [view, open] of Object.entries(WAYS)) {
-    if (open === null) continue;
+  for (const [view, open] of Object.entries({
+    ...WAYS,
+    ...OTHER_WAYS[kind],
+  })) {
+    if (open == null) continue;
     await test.step(view, async () => {
       await open(page);
-      await isLoaded(page, view);
+      // A name in its row opens the file instead, which loads just as well.
+      if (view === "plan")
+        await expect(
+          page.getByRole("heading", { name: /Tedavi planı|Dönem planı/ })
+        ).toBeVisible();
+      await isLoaded(page, kind, view);
       const tabs = await page.getByRole("tab").allInnerTexts();
       for (const [index, name] of tabs.entries()) {
         await page.getByRole("tab").nth(index).click();
-        await isLoaded(page, `${view}: ${name}`);
+        await isLoaded(page, kind, `${view}: ${name}`);
       }
     });
   }
+  await test.step("every account", () => openAccounts(page, kind));
+  // The tables of money were there to be measured.
+  console.log(
+    `${kind}: ${String(sums[kind])} tables of money measured at 1280x720`
+  );
+  expect(sums[kind]).toBeGreaterThan(15);
+};
+
+for (const kind of ["animals", "plans"] as const)
+  test(`every page of the host of ${kind} loads, no sum of it cut`, async () => {
+    test.setTimeout(10 * 60_000);
+    const { app, page } = await launchHost({ kind });
+    await openAll(page, kind);
+    await app.close();
+  });
+
+test("every page and every tab of it loads", async () => {
+  test.setTimeout(10 * 60_000);
+  const { app, page } = await launchHost();
+  await openAll(page, "people");
   // ORTAK section 15: every program of the engine has the three, from the one settings screen.
   await test.step("the settings every program has", async () => {
     const main = page.getByRole("main");
     await settings(page, "Belge seçenekleri");
-    for (const choice of ["Logo", "Telefon", "İmza alanı", "KDV sütunu"])
+    for (const choice of ["Logo", "Telefon", "İmza alanı"])
       await expect(
         main.getByRole("switch", { name: choice }).first(),
         choice

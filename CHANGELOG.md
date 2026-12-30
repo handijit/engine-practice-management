@@ -74,6 +74,9 @@ All notable changes to this package are documented here. The format follows
 
 ### Changed
 
+- The size budgets are measured again (index 50.1 kB, sqlite 191.4 kB, react 160.1 kB): the step that ends an encounter,
+  debts written by hand, instalments that follow their work, the statement and the money of a cancellation made the
+  package grow.
 - A record is chosen in the box itself (ui 4.32.0). Somebody who is not in the list is added only by pressing the row
   that says so; going on to the next field adds nobody.
 - The open tab of a service's, a member of staff's, a form's, a form template's and an encounter's page is in its route
@@ -106,8 +109,33 @@ All notable changes to this package are documented here. The format follows
 - "VAT column" is no longer a choice of a quote's paper: VAT is said once, under the lines, on every paper.
 - A receipt written by mistake is taken back though the till no longer has the money.
 
+### Removed
+
+- Operations no program and no screen called: `calendar.waitlist.candidates` and `calendar.waitlist.offer`
+  (`calendar.cancel` says who waits for the hour), `consent.check` (`consent.state`), `forms.score`
+  (`forms.response.get`), `reception.finish` and `services.price.resolve`.
+
 ### Fixed
 
+- What was given up of a plan is in none of the plan's totals: its list, its page and phases, its paper and the file's
+  Excel sheet say the same sum, and 0,00 TL when all of it was given up. The item keeps its row and its amount there; the
+  Excel sheet says each item's decision ("Karar"). Taking the decision back brings the sum back.
+- "Plan kabulü" says each thing on its own day: what was shown, what was agreed to, and a new column "Sonradan
+  vazgeçilen" for what was given up after it was agreed to. A month gone by keeps its figures when a work is given up,
+  taken back, priced anew or carried to the plan's next version; a yes and a no of one day leave nothing. The days are
+  kept in `practice_plan_item_decision_day` (migration step 9); a file of before keeps every figure on the day it was
+  said of.
+- A drawer or a window closes before a link in it opens another page (the client, the institution, the invoice, the
+  file a merge was asked about): it was found over its page on coming back. `useOpen` takes the window's `onClose`.
+- What is typed the moment a window opens stays: "Ölçüm gir" gives the focus to the first measure as it is drawn, no
+  longer a moment later, when it took it from another field; "Bitir" asks for a service's price once it is known who
+  pays for it, as one paid from a package has none.
+- "Fatura hazırla" closes the charge it was asked in: whoever comes back to the list does not find it open.
+- The statement of a supplier or a laboratory opens after a payment to it.
+- A service's consent texts keep what is being typed when its row changes elsewhere meanwhile, such as its price in the
+  list.
+- "Geri al" of a debt written by hand is the last change's alone: the message of an earlier one closes, and pressed after
+  the debt was changed elsewhere it writes nothing and says so (`party.charge.change`, `party.charge.reverse`: `left`).
 - A goal's progress, a plan's revisions, the last payment day of a charge and the removal of somebody's data read only the
   rows they are about; each went through a whole table. The tests explain every question they ask and refuse one that
   reads a whole table for every row.

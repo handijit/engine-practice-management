@@ -575,15 +575,6 @@ const formsModule = (world: PracticeWorld): OperationTable => {
           return { id: responseId };
         },
       }),
-      "forms.score": operation({
-        input: z.object({ response: id }),
-        run: ({ response: responseId }) => {
-          const response = responseOf(responseId);
-          return {
-            scores: scoresOf(profileOf(response.templateId).scores, response),
-          };
-        },
-      }),
       "forms.scores": operation({
         input: z.object({ client: id }),
         run: ({ client }) => ({ rows: scalesOf(needFile(world, client).id) }),

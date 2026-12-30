@@ -44,11 +44,14 @@ const InvoiceDraftDialog = ({
   accounts,
   charges: given,
   onClose,
+  onLeave = onClose,
 }: {
   /** Who may be invoiced: the one who pays, and the institution that pays a part. */
   readonly accounts: readonly Named[];
   readonly charges: readonly string[];
   readonly onClose: () => void;
+  /** Closes the window it was asked in too: whoever comes back finds none that has done its work. */
+  readonly onLeave?: () => void;
 }): ReactElement => {
   const { call } = useEngine();
   const navigation = useNavigation<Route>();
@@ -90,7 +93,7 @@ const InvoiceDraftDialog = ({
             charges: picked.map(({ charge }) => charge),
             recipient: recipient?.id ?? null,
           });
-          onClose();
+          onLeave();
           navigation.navigate({ view: "invoice", id });
         }, [
           ...(picked.length === 0

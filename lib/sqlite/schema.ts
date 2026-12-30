@@ -513,6 +513,7 @@ const TABLES = {
 
 /** A table of the engine by its name without the prefix. */
 type PracticeTableName =
+  | "plan_item_decision_day"
   | "setting"
   | keyof typeof DAY_TABLES
   | keyof typeof LATER_TABLES
@@ -645,6 +646,43 @@ const GROWN_TABLES = {
   },
 } satisfies Readonly<Record<string, SchemaTable>>;
 const GROWN = defineTables(ENGINE.prefix, GROWN_TABLES);
+
+/** What each day said of a plan's items; a change is its difference, on its own day. */
+const DECISION_DAYS = defineTables(ENGINE.prefix, {
+  plan_item_decision_day: {
+    columns: {
+      plan_item_id: ref("practice_plan_item"),
+      changed_on: day,
+      service_id: ref("practice_service"),
+      staff_id: optionalRef("employee_staff"),
+      // How the item stood at the end of that day.
+      status: TABLES.plan_item.columns.status,
+      reason: text,
+      offered: signed(),
+      offered_amount: signed("kurus"),
+      accepted: signed(),
+      accepted_amount: signed("kurus"),
+      postponed: signed(),
+      declined: signed(),
+      // Agreed to on a day before, and given up on this one.
+      given_up_amount: signed("kurus"),
+    },
+    index: [["changed_on"], ["plan_item_id"], ["staff_id"], ["service_id"]],
+  },
+} satisfies Readonly<Record<string, SchemaTable>>);
+/** Until the days were kept, all of it was said of the day the plan was shown: it stays there. */
+const DECISION_DAYS_SQL = `INSERT INTO practice_plan_item_decision_day (id, version, created_at,
+    updated_at, plan_item_id, changed_on, service_id, staff_id, status, reason, offered,
+    offered_amount, accepted, accepted_amount, postponed, declined, given_up_amount)
+  SELECT i.id, 1, i.updated_at, i.updated_at, i.id, p.presented_on, i.service_id, p.staff_id,
+    i.status, i.reason, 1, i.unit_price * i.quantity - i.discount,
+    i.status IN ('accepted', 'in_progress', 'done'),
+    CASE WHEN i.status IN ('accepted', 'in_progress', 'done')
+      THEN i.unit_price * i.quantity - i.discount ELSE 0 END,
+    i.status = 'postponed', i.status IN ('declined', 'cancelled'), 0
+  FROM practice_plan_item i JOIN practice_plan p ON p.id = i.plan_id AND p.deleted_at IS NULL
+    AND p.presented_on IS NOT NULL AND p.status <> 'superseded'
+  WHERE i.deleted_at IS NULL`;
 /** What is put back as it was: an encounter's supplies, a package's price. */
 const PUT_BACK_SQL = `ALTER TABLE practice_encounter ADD COLUMN supplies_json TEXT;
   ALTER TABLE practice_encounter ADD COLUMN discount_json TEXT;
@@ -657,7 +695,9 @@ const PUT_BACK_SQL = `ALTER TABLE practice_encounter ADD COLUMN supplies_json TE
   ALTER TABLE practice_plan ADD COLUMN discount_amount INTEGER;
   ALTER TABLE practice_plan_item ADD COLUMN whole_discount INTEGER;
   -- The day a debt had is asked after it is closed too: the package's index has the open ones only.
-  CREATE INDEX practice_item_due_idx ON party_item_due (movement_id)`;
+  CREATE INDEX practice_item_due_idx ON party_item_due (movement_id);
+  ${DECISION_DAYS.sql}
+  ${DECISION_DAYS_SQL}`;
 const { plan_item_day } = DAY_TABLES;
 
 /** Who did what was charged before it was kept with the day: whoever the charge names now. */
@@ -724,6 +764,7 @@ const PRACTICE_TABLE: Readonly<Record<PracticeTableName, TableDefinition>> = {
   ...DAYS.table,
   ...SCHEMA.table,
   ...GROWN.table,
+  ...DECISION_DAYS.table,
 };
 
 /** The declarations of the tables, for the undo stack, the sample and the backup. */
@@ -736,6 +777,7 @@ const PRACTICE_TABLES: readonly TableDefinition[] = Object.freeze([
       name !== SCHEMA.table.setting.name && name !== DAYS.table.charge_day.name
   ),
   ...DAYS.tables,
+  ...DECISION_DAYS.tables,
 ]);
 
 /** What was charged before the days were kept: each charge whole on its own day. */
