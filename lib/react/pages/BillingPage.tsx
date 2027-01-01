@@ -433,7 +433,9 @@ const BillingPage = ({
                 },
               },
               {
+                // A long text takes a second line: the amounts after it stay in sight at 1280 pixels.
                 key: "what",
+                isWrapped: true,
                 label: "Açıklama",
                 render: (row) =>
                   [row.party, row.description].filter(Boolean).join(" · ") ||

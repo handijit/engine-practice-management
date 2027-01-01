@@ -6,6 +6,11 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A long name or description takes a second line in the till's movements: the amounts beside it no longer leave the
+  window at 1280 pixels.
+
 ## [1.3.0] - 2026-12-31
 
 ### Added
