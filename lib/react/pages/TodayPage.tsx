@@ -19,7 +19,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { closed } from "../cells";
-import { state, text } from "../columns";
+import { state, text, words } from "../columns";
 import { BookingDialog } from "../dialogs/booking";
 import { PricesDialog } from "../dialogs/prices";
 import { statusBadge, useEngine } from "../kit";
@@ -387,7 +387,7 @@ const TodayPage = (): ReactElement => {
                 onRowActivate={(row) => setVisit(row.id)}
                 columns={closed("page", [
                   { ...text("time", "Saat"), isAlwaysVisible: true },
-                  { ...text("who", term("client")), isAlwaysVisible: true },
+                  { ...words("who", term("client")), isAlwaysVisible: true },
                   {
                     ...state(
                       "appointment_status",

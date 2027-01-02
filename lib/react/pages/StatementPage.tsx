@@ -205,6 +205,7 @@ const StatementPage = ({
               },
               {
                 key: "name",
+                isWrapped: true,
                 label: term("client"),
                 isAlwaysVisible: true,
                 render: (row) => (

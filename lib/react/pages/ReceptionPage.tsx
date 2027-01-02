@@ -16,6 +16,7 @@ import {
   text,
   textOf,
   useRefColumn,
+  words,
 } from "../columns";
 import type { Column } from "../columns";
 import { AdmitDialog } from "../dialogs/admit";
@@ -340,13 +341,13 @@ const ReceptionPage = ({
   const today = { from: todayIso(), to: todayIso() };
   const columns: readonly Column[] = [
     { ...refColumn("client", term("client"), "client"), isAlwaysVisible: true },
-    text("services", term("service.plural")),
+    words("services", term("service.plural")),
     money("client_share", "Ödeyeceği"),
     state("reception_status", RECEPTION_STATUSES, RECEPTION_TONES),
     { ...count("queue_no", "Sıra no"), isAlwaysVisible: true },
     text("arrived_time", "Geliş"),
     refColumn("staff", term("staff"), "employee"),
-    text("institution_name", term("institution")),
+    words("institution_name", term("institution")),
   ];
   const step = (
     label: string,

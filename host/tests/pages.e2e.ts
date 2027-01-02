@@ -133,12 +133,66 @@ const failed = (page: Page) =>
 /** A description as long as people write them: no column of money moves out for it. */
 const LONG =
   "Geçen haftaki işlemin kalan farkı, telefonda konuşulup bu tarihte ödenmesi kararlaştırıldı";
+const NAME = "Küçükosmanoğulları Yedek Parça Sanayi ve Ticaret Limited Şirketi";
+/** The columns whose words have no end: whoever it is, whatever was sold or came in. */
+const NAMED =
+  "^(Ad|Alıcı|Ne için|Laboratuvar|İş|Hizmetler|Ürünler|Danışan|Hasta|Hayvan|Sahibi|Sahip|Öğrenci|Kurum|Hizmet|Ürün|Kime yazılacak|Taksit|Unvan|Uzman|Hekim|Diyetisyen|Irk|Neden|Nedeni|İşlem|Kaynak|Firma|Tedarikçi|Hesap|Not|Kimin|Sorumlu|Veteriner|Kim|Kime|Kimden)$";
+/** Seven digits before the comma. */
+const AMOUNT = 123_456_789;
+
 /**
- * The tables whose last column of money is cut at the edge of what is seen of them, also beside a long
- * description: a sum nobody reads without scrolling sideways. So is one its own cell cuts.
+ * Writes long words into those columns of the tables on view, and seven digits into their amounts.
+ * An account's statement decides by its words which of them wrap: it is measured with saved ones.
+ */
+const fill = (page: Page): Promise<void> =>
+  page.evaluate(
+    ({ long, name, named }) => {
+      const kept: [Node, string | null][] = [];
+      Object.assign(globalThis, { kept });
+      for (const table of document.querySelectorAll("table")) {
+        if (
+          !table.checkVisibility() ||
+          table.getAttribute("aria-label") === "Hesap dökümü"
+        )
+          continue;
+        const heads = [...table.querySelectorAll("thead tr:last-child > *")];
+        for (const row of [
+          ...table.querySelectorAll<HTMLTableRowElement>("tbody tr"),
+        ].slice(0, 30)) {
+          if (row.cells.length !== heads.length) continue;
+          for (const [at, cell] of [...row.cells].entries()) {
+            const text = document
+              .createTreeWalker(cell, NodeFilter.SHOW_TEXT)
+              .nextNode();
+            const said = text?.nodeValue ?? "";
+            if (text === null) continue;
+            kept.push([text, said]);
+            const label = heads[at]?.textContent.trim() ?? "";
+            if (/^-?\d[\d.]*,\d\d\sTL/u.test(said))
+              text.nodeValue = said.replace(/\d[\d.]*,\d\d/u, "1.234.567,89");
+            // A count under such a heading ("3 çeşit") stays one.
+            else if (/^\d/u.test(said)) continue;
+            else if (label.startsWith("Açıklama")) text.nodeValue = long;
+            else if (new RegExp(named, "u").test(label)) text.nodeValue = name;
+          }
+        }
+      }
+    },
+    { long: LONG, name: NAME, named: NAMED }
+  );
+
+/** The rows say again what they said: the next step finds them by it. */
+const putBack = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    const { kept } = globalThis as unknown as { kept: [Node, string][] };
+    for (const [text, said] of kept) text.nodeValue = said;
+  });
+
+/**
+ * The tables whose last column of money is cut at the edge of what is seen of them: a sum nobody reads without scrolling sideways. So is one its own cell cuts.
  */
 const cutSums = (page: Page): Promise<{ cut: string[]; count: number }> =>
-  page.evaluate((long) => {
+  page.evaluate(() => {
     // "1.200,00 TL borçlu" is money too.
     const money = /\d,\d{2}(?:\s(?:TL|USD|EUR|GBP|g))?(?:\s\p{L}+)?$/u;
     const isSeen = (element: Element): boolean =>
@@ -156,20 +210,6 @@ const cutSums = (page: Page): Promise<{ cut: string[]; count: number }> =>
       .filter(isSeen)
       .flatMap((table) => {
         const heads = [...table.querySelectorAll("thead th")];
-        const told = heads.findIndex((head) =>
-          /^Açıklama/u.test((head.textContent ?? "").trim())
-        );
-        if (told !== -1)
-          for (const row of table.querySelectorAll("tbody tr")) {
-            const cell = row.children[told];
-            const text =
-              cell === undefined || row.children.length !== heads.length
-                ? null
-                : document
-                    .createTreeWalker(cell, NodeFilter.SHOW_TEXT)
-                    .nextNode();
-            if (text !== null) text.nodeValue = long;
-          }
         const sums = [
           ...table.querySelectorAll<HTMLElement>("tbody td"),
         ].filter((cell) => money.test(cell.innerText.trim()));
@@ -196,7 +236,7 @@ const cutSums = (page: Page): Promise<{ cut: string[]; count: number }> =>
         ];
       });
     return { cut, count };
-  }, LONG);
+  });
 /** How many tables of money each host had. */
 const sums = { people: 0, animals: 0, plans: 0 };
 /** The page has what it asked for: nothing is loading any more, nothing failed, no sum is cut. */
@@ -209,7 +249,9 @@ const isLoaded = async (
   await page.waitForTimeout(250);
   await expect(page.locator('[aria-busy="true"]:visible'), name).toHaveCount(0);
   await expect.soft(failed(page), name).toHaveCount(0);
+  await fill(page);
   const { cut, count } = await cutSums(page);
+  await putBack(page);
   sums[kind] += count;
   expect.soft(cut, name).toEqual([]);
 };
@@ -313,5 +355,52 @@ test("every page and every tab of it loads", async () => {
       main.getByRole("button", { name: "Tüm verileri sil" }).first()
     ).toBeVisible();
   });
+  await app.close();
+});
+
+test("saved long names leave the amounts of the files, the till and a statement in sight", async () => {
+  const { app, page } = await launchHost();
+  page.setDefaultTimeout(10_000);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await passFirstStart(page, { company: "Demir Klinik", isSample: true });
+  const { id: client } = await op<{ id: string }>(page, "party.enroll", {
+    client: { name: NAME, phone: "0532 111 22 33" },
+  });
+  const { accountId: account } = await op<{ accountId: string }>(
+    page,
+    "party.open",
+    { client }
+  );
+  for (const description of [LONG, NAME])
+    await op(page, "party.charge", { account, amount: AMOUNT, description });
+  await op(page, "billing.collect", {
+    account,
+    amount: AMOUNT,
+    method: "cash",
+    note: LONG,
+  });
+  const main = page.getByRole("main");
+  const look = async (where: string, words: string): Promise<void> => {
+    await expect(
+      main
+        .locator("tbody tr:visible")
+        .filter({ hasText: words })
+        .filter({ hasText: "1.234.567,89" })
+        .first()
+    ).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: test.info().outputPath(`${where}.png`) });
+    expect.soft((await cutSums(page)).cut, where).toEqual([]);
+  };
+  await menu(page, "Danışanlar");
+  await tab(page, /^Tümü/);
+  await main.getByRole("searchbox").first().fill("Küçükosmanoğulları");
+  await look("list", NAME);
+  await openRow(page, new RegExp(NAME, "u"));
+  await tab(page, /^Hesap/);
+  await look("statement", LONG);
+  await menu(page, "Tahsilat ve kasa");
+  await tab(page, /^Kasa/);
+  await look("till", NAME);
   await app.close();
 });

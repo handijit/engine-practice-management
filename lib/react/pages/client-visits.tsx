@@ -27,6 +27,7 @@ import {
   state,
   text,
   useRefColumn,
+  words,
 } from "../columns";
 import { useEngine } from "../kit";
 import type { Row } from "../kit";
@@ -91,7 +92,7 @@ const VisitsTab = ({
         columns={closed("page", [
           { ...day("date", "Tarih"), isAlwaysVisible: true },
           text("time", "Saat"),
-          text("service_name", term("service")),
+          words("service_name", term("service")),
           refColumn("staff", term("staff"), "employee"),
           state("appointment_status", APPOINTMENT_STATUSES, VISIT_TONES),
         ])}
@@ -122,12 +123,12 @@ const VisitsTab = ({
               render: (row) => formatDateTime(String(row["started_at"])),
             },
             text("encounter_kind", "Tür"),
-            text("services", term("service.plural")),
+            words("services", term("service.plural")),
             money("total", "Tutar"),
             owed,
             refColumn("staff", term("staff"), "employee"),
             ...(profile.isModuleOn("diagnoses")
-              ? [text("diagnoses", term("diagnosisCode"))]
+              ? [words("diagnoses", term("diagnosisCode"))]
               : []),
             day("next_control_on", term("control.next")),
             state("encounter_status", ENCOUNTER_STATUSES, ENCOUNTER_TONES),

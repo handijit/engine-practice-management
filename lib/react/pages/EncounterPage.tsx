@@ -1029,6 +1029,7 @@ const EncounterPage = ({
                       columns={closed("page", [
                         {
                           key: "name",
+                          isWrapped: true,
                           label: "Form",
                           isAlwaysVisible: true,
                           render: (row) => row.templateName,
@@ -1070,6 +1071,7 @@ const EncounterPage = ({
                       columns={closed("page", [
                         {
                           key: "name",
+                          isWrapped: true,
                           label: "Ölçüm",
                           isAlwaysVisible: true,
                           render: (row) =>
@@ -1108,6 +1110,7 @@ const EncounterPage = ({
                       columns={closed("final", [
                         {
                           key: "name",
+                          isWrapped: true,
                           label: term("service"),
                           isAlwaysVisible: true,
                           render: (row) => (

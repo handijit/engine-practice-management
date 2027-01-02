@@ -106,6 +106,7 @@ const ServicesPage = ({
                 nameColumn,
                 {
                   key: "institution",
+                  isWrapped: true,
                   label: term("institution"),
                   render: (row) => institutionOf(row["institution"]),
                 },

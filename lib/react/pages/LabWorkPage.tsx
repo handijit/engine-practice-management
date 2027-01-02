@@ -9,7 +9,7 @@ import type { StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { day, money, state, text, useRefColumn } from "../columns";
+import { day, money, state, useRefColumn, words } from "../columns";
 import type { Column } from "../columns";
 import {
   LabReturnDialog,
@@ -238,7 +238,7 @@ const LabWorkPage = ({
   const again = (): void => setRevision((round) => round + 1);
   const columns: readonly Column[] = [
     { ...refColumn("client", term("client"), "client"), isAlwaysVisible: true },
-    { ...text("work_type", "İş"), isAlwaysVisible: true },
+    { ...words("work_type", "İş"), isAlwaysVisible: true },
     {
       ...money("cost", "Maliyet"),
       // Known when it comes back.
@@ -254,7 +254,7 @@ const LabWorkPage = ({
       render: (row) =>
         row["is_late"] === true ? <LateBadge row={row} /> : "–",
     },
-    text("laboratory_name", "Laboratuvar"),
+    words("laboratory_name", "Laboratuvar"),
     day("expected_on", "Beklenen"),
     day("sent_on", "Gönderim"),
   ];

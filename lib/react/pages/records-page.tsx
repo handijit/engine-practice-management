@@ -14,6 +14,7 @@ type NamedRow = Row & Named;
 
 const nameColumn: DataTableColumn<NamedRow> = {
   key: "name",
+  isWrapped: true,
   label: "Ad",
   isAlwaysVisible: true,
   render: (row) => row.name,

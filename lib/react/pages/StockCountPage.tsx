@@ -89,6 +89,7 @@ const StockCountPage = (): ReactElement => {
           columns={[
             {
               key: "name",
+              isWrapped: true,
               label: term("product"),
               isAlwaysVisible: true,
               render: (row) => row.name,

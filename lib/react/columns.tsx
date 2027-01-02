@@ -16,9 +16,14 @@ const text = (key: string, label: string): Column => ({
   label,
   render: (row) => textOf(row, key) ?? "–",
 });
+/** Words without an end take a second line: the amounts after them stay in sight at 1280 pixels. */
+const words = (key: string, label: string): Column => ({
+  ...text(key, label),
+  isWrapped: true,
+});
 /** What a row is told by; it is never hidden on a narrow window. */
 const name = (label = "Ad", key = "name"): Column => ({
-  ...text(key, label),
+  ...words(key, label),
   isAlwaysVisible: true,
 });
 const day = (key: string, label: string): Column => ({
@@ -114,6 +119,7 @@ const useRefColumn = (): ((
   return (key, label, view) => ({
     key,
     label,
+    isWrapped: true,
     render: (row) => (
       <Reference
         text={textOf(row, `${key}_name`)}
@@ -148,5 +154,6 @@ export {
   state,
   text,
   textOf,
+  words,
   useRefColumn,
 };

@@ -361,6 +361,7 @@ const PlanPage = ({
   const itemColumns: Column[] = [
     {
       key: "service",
+      isWrapped: true,
       label: term("service"),
       isAlwaysVisible: true,
       render: (row) => (row as Item).service_name,
@@ -398,6 +399,7 @@ const PlanPage = ({
       ? [
           {
             key: "reason",
+            isWrapped: true,
             label: "Nedeni",
             render: (row: Row) => {
               const { reason, remind_on } = row as Item;
@@ -875,6 +877,7 @@ const PlanPage = ({
                         },
                         {
                           key: "reason",
+                          isWrapped: true,
                           label: "Nedeni",
                           render: (row) => row.reason || "–",
                         },

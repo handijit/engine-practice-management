@@ -41,6 +41,7 @@ import {
   text,
   textOf,
   useRefColumn,
+  words,
 } from "../columns";
 import { ChargeAddDialog, ChargeDrawer } from "../dialogs/charge";
 import { DepositDialog } from "../dialogs/collect";
@@ -310,7 +311,7 @@ const BillingPage = ({
                 ...refColumn("client", term("client"), "client"),
                 isAlwaysVisible: true,
               },
-              { ...text("what", "Ne için"), isAlwaysVisible: true },
+              { ...words("what", "Ne için"), isAlwaysVisible: true },
               discountColumn(
                 async ({ id }, discount) => {
                   await call("billing.discount.set", {
@@ -341,7 +342,7 @@ const BillingPage = ({
             placeholder: "Ödeyenin adı",
             columns: [
               name("Ödeyen", "payer"),
-              text("line", "Taksit"),
+              words("line", "Taksit"),
               money("amount", "Tutar"),
               money("paid", "Ödenen"),
               money("open", "Kalan"),

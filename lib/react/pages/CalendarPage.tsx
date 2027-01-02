@@ -43,9 +43,9 @@ import {
   day as dayColumn,
   phone,
   state,
-  text,
   textOf,
   useRefColumn,
+  words,
 } from "../columns";
 import { BookingDialog } from "../dialogs/booking";
 import type { BookingAsk } from "../dialogs/booking";
@@ -553,7 +553,7 @@ const CalendarTabs = ({
                   dayColumn("wanted_from", "Bu günden"),
                   dayColumn("wanted_to", "Bu güne"),
                   ref("staff", term("staff"), "employee"),
-                  text("note", "Not"),
+                  words("note", "Not"),
                   {
                     ...rowActions,
                     render: (row) =>

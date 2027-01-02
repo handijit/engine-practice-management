@@ -141,6 +141,7 @@ const ClientsPage = ({
   const columns: DataTableColumn<ClientRow>[] = [
     {
       key: "name",
+      isWrapped: true,
       label: "Ad",
       isAlwaysVisible: true,
       render: (row) => row.name,
@@ -149,6 +150,7 @@ const ClientsPage = ({
       ? [
           {
             key: "owner",
+            isWrapped: true,
             label: term("owner"),
             render: (row: ClientRow) => (
               <Reference
@@ -207,6 +209,7 @@ const ClientsPage = ({
       : []),
     {
       key: "primary_staff",
+      isWrapped: true,
       label: term("staff"),
       render: (row) => (
         <Reference
@@ -347,6 +350,7 @@ const ClientsPage = ({
             columns={[
               {
                 key: "name",
+                isWrapped: true,
                 label: "Ad",
                 isAlwaysVisible: true,
                 render: (row) => row.name,
@@ -380,6 +384,7 @@ const ClientsPage = ({
             columns={[
               {
                 key: "name",
+                isWrapped: true,
                 label: "Ad",
                 isAlwaysVisible: true,
                 render: (row) => row.name,

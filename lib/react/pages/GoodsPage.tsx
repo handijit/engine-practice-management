@@ -166,6 +166,7 @@ const GoodsPage = ({ id }: { readonly id: string }): ReactElement => {
                   columns={closed("final", [
                     {
                       key: "name",
+                      isWrapped: true,
                       label: term("product"),
                       isAlwaysVisible: true,
                       render: (line) => (
@@ -481,6 +482,7 @@ const ReceiveGoodsPage = ({
           columns={[
             {
               key: "name",
+              isWrapped: true,
               label: term("product"),
               isAlwaysVisible: true,
               render: (line) => line.name,

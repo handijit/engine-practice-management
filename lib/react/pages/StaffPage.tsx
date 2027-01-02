@@ -27,6 +27,7 @@ const CommissionRules = (): ReactElement => {
         nameColumn,
         {
           key: "employee",
+          isWrapped: true,
           label: "Kimin",
           render: (row) =>
             row["employee"] === null ? "Herkes" : personOf(row["employee"]),

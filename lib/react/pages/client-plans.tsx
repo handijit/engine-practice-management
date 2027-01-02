@@ -163,12 +163,14 @@ const PlansTab = ({
           columns={closed("computed", [
             {
               key: "service",
+              isWrapped: true,
               label: term("service"),
               isAlwaysVisible: true,
               render: (row) => row.serviceName,
             },
             {
               key: "source",
+              isWrapped: true,
               label: "Neye göre",
               render: (row) =>
                 [SOURCES[row.source], row.note].filter(Boolean).join(" · "),

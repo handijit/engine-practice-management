@@ -23,6 +23,7 @@ import {
   text,
   textOf,
   useRefColumn,
+  words,
 } from "../columns";
 import type { Column } from "../columns";
 import { SaleDialog } from "../dialogs/sale";
@@ -198,7 +199,7 @@ const StockPage = ({
             onOpen: ({ id }) => navigation.navigate({ view: "goods", id }),
             columns: [
               name("Tedarikçi", "supplier"),
-              text("products", term("product.plural")),
+              words("products", term("product.plural")),
               money("total", "Tutar (KDV dahil)"),
               state(
                 "receipt_status",

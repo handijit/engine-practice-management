@@ -270,6 +270,7 @@ const AccountTab = ({
             columns={closed("final", [
               {
                 key: "label",
+                isWrapped: true,
                 label: "Taksit",
                 isAlwaysVisible: true,
                 render: ({ label }) => label,

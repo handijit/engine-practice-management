@@ -13,9 +13,9 @@ import {
   money,
   name,
   state,
-  text,
   textOf,
   useRefColumn,
+  words,
 } from "../columns";
 import type { Column } from "../columns";
 import { discountColumn } from "../dialogs/discount";
@@ -180,12 +180,12 @@ const PlansPage = ({
                   columns: [
                     client,
                     {
-                      ...text("service_name", term("service")),
+                      ...words("service_name", term("service")),
                       isAlwaysVisible: true,
                     },
-                    text("plan_name", term("plan")),
+                    words("plan_name", term("plan")),
                     money("total", "Tutar"),
-                    text("reason", "Nedeni"),
+                    words("reason", "Nedeni"),
                     day("remind_on", "Hatırlatma"),
                   ],
                   onOpen: (row) => open(textOf(row, "plan") as string),

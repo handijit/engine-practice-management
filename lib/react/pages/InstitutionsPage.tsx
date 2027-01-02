@@ -56,12 +56,14 @@ const InstitutionsPage = ({
               columns={[
                 {
                   key: "name",
+                  isWrapped: true,
                   label: term("institution"),
                   isAlwaysVisible: true,
                   render: (row) => institutionOf(row["institution"]),
                 },
                 {
                   key: "service",
+                  isWrapped: true,
                   label: term("service"),
                   render: (row) =>
                     row["service"] === null
